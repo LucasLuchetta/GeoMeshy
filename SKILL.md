@@ -63,3 +63,25 @@ def build() -> Mesh:
 - Name layers with `.named("robe")`: each becomes its own GLB node.
 - A failing check is not optional: fix it or explain in the critique why the
   range was wrong.
+
+## Guard a targeted edit
+
+Build the baseline and candidate into different output directories. Compare
+their JSON reports before accepting the candidate:
+
+```bash
+python -m meshcraft build old.py --out out/baseline
+python -m meshcraft build new.py --out out/candidate
+python -m meshcraft.quality out/baseline/old.json out/candidate/new.json --allow-change eye
+```
+
+Repeat `--allow-change` for every component intentionally edited or added.
+Use `--allow-removal` only for an intentional deletion. A nonzero exit means
+a scope regression; keep the baseline and revise the candidate. A zero exit
+does not prove visual quality: inspect the fixed-view renders and investigate
+warnings. Component reports aggregate repeated names; use unique names for
+independently editable parts. See [ROADMAP.md](ROADMAP.md).
+
+## Structured runs and game assets
+
+For larger builds, follow [docs/agent-pipeline.md](docs/agent-pipeline.md): initialize a named-part plan, submit a candidate, inspect the Studio and explicitly accept or reject. A successful geometry gate is not a substitute for visual critique. Only execute trusted Python.

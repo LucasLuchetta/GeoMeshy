@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 from . import check, html, sheet
+from .quality import component_report
 
 
 def load(path: Path):
@@ -38,16 +39,50 @@ def build(path: Path, out: Path, formats=("glb", "obj", "stl")):
     secs = time.time() - t
     out.mkdir(parents=True, exist_ok=True)
     name = path.stem
+    materials, rig = getattr(mod, "MATERIALS", None), getattr(mod, "RIG", None)
+    glb = None
+    if materials or rig:
+        from .assets import enrich_glb
+        glb = enrich_glb(m, materials, rig)
     for f in formats:
-        m.export(out / f"{name}.{f}")
+        if f == "glb" and glb is not None:
+            (out / f"{name}.glb").write_bytes(glb)
+        else:
+            m.export(out / f"{name}.{f}")
     title = getattr(mod, "TITLE", name)
-    html(m, out / f"{name}.html", title)
+    html(m, out / f"{name}.html", title, glb=glb)
     sheet(m, title=title, notes=getattr(mod, "NOTES", ()), ruler=getattr(mod, "RULER", None),
           style=getattr(mod, "STYLE", "studio"),
           **({"views": mod.VIEWS} if hasattr(mod, "VIEWS") else {})).save(out / f"{name}.png")
     rep = check.report(m, getattr(mod, "EXPECT", None))
     if hasattr(mod, "extra_checks"):  # e.g. clothing penetration per layer
         rep["extra"] = mod.extra_checks(m)
+    rep["quality"] = component_report(m)
+    for part, info in rep["quality"]["components"].items():
+        if materials and part in materials:
+            info["material"] = materials[part]
+        if rig:
+            if part in rig.get("joints", {}):
+                info["joint"] = rig["joints"][part]
+            tracks = [{"clip": clip["name"], "track": track}
+                      for clip in rig.get("animations", []) for track in clip["tracks"]
+                      if track["part"] == part]
+            if tracks:
+                info["animation_tracks"] = tracks
+    rep["asset_exports"] = {}
+    if hasattr(mod, "build_lods"):
+        for level, lod in mod.build_lods().items():
+            level = str(level)
+            if not level.isascii() or not level.isdigit():
+                raise ValueError("LOD level must be numeric")
+            filename = f"{name}_lod{level}.glb"
+            lod.export(out / filename)
+            rep["asset_exports"]["lod" + level] = {"file": filename, "triangles": len(lod.f)}
+    if hasattr(mod, "build_collision"):
+        collision = mod.build_collision()
+        filename = f"{name}_collision.glb"
+        collision.export(out / filename)
+        rep["asset_exports"]["collision"] = {"file": filename, "triangles": len(collision.f)}
     rep["build_seconds"] = round(secs, 2)
     (out / f"{name}.json").write_text(json.dumps(rep, indent=2))
     return m, rep
