@@ -20,7 +20,8 @@ mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 k = float(sys.argv[3]) if len(sys.argv) > 3 else 0.6
 parts = mod.build_parts()
-center = np.array([0.0, 0.95, 0.0])
+allv = np.vstack([m.v for m in parts.values()])
+center = (allv.min(0) + allv.max(0)) / 2
 moved = []
 for name, m in parts.items():
     used = m.v[np.unique(m.f)]
@@ -37,6 +38,9 @@ for name, m in parts.items():
     moved.append(mm)
 scene = Mesh.join(moved)
 lo, hi = scene.v.min(0), scene.v.max(0)
-im = render(scene, (0, 0), (900, 1100), frame=((lo + hi) / 2, (hi - lo).max() / 2 * 1.05), style="toon", ss=2)
+span = hi - lo
+size = (1100, 900) if span[0] > span[1] else (900, 1100)
+half = max(span[0] / 2 * size[1] / size[0], span[1] / 2) * 1.05 if span[0] > span[1] else max(span[0] / 2 * size[1] / size[0], span[1] / 2) * 1.05
+im = render(scene, (0, 0), size, frame=((lo + hi) / 2, half), style="toon", ss=2)
 im.save(sys.argv[2])
 print("ok", len(parts), "parts")

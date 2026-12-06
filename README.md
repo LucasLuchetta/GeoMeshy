@@ -35,6 +35,20 @@ columned halls with lattice windows and dougong brackets, stone platforms,
 stairs, balustrades, rammed-earth walls with crenellations, lanterns,
 banners. Ported from the RTS *Ascensão das Seitas*.
 
+## Machine: the mechanical crab
+
+![Mechanical crab](docs/img/crab.png)
+
+`examples/crab/`: a non-humanoid RTS explorer in three iterations, about 3,000
+triangles. The faceted shell is a low-poly sphere cut into panels, and each
+panel is its own part, so the toon ink line draws the plate seams. The claws
+are six-sided tubes swept along an arc and flattened. Visor, tank, lamp and
+antenna are cylinders, cones and spheres.
+
+![Crab sheet](docs/img/crab_sheet.png)
+
+<img src="docs/img/crab_exploded.png" width="520">
+
 ## Creature: the lantern guardian
 
 ![Lantern guardian](docs/img/guardian.png)

@@ -1,8 +1,8 @@
-out/
+*.egg-info/
 *.log
 __pycache__/
-*.egg-info/
-examples/diorama/*.png
-examples/island/*.png
 examples/*/reference.png
 examples/*/reference_*.png
+examples/diorama/*.png
+examples/island/*.png
+out/
