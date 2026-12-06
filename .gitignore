@@ -5,3 +5,4 @@ __pycache__/
 examples/diorama/*.png
 examples/island/*.png
 examples/*/reference.png
+examples/*/reference_*.png

@@ -35,6 +35,19 @@ columned halls with lattice windows and dougong brackets, stone platforms,
 stairs, balustrades, rammed-earth walls with crenellations, lanterns,
 banners. Ported from the RTS *Ascensão das Seitas*.
 
+## Creature: the lantern guardian
+
+![Lantern guardian](docs/img/guardian.png)
+
+![Guardian views](docs/img/guardian_views.png)
+
+`examples/guardian/guardiao.py`: a forest spirit that carries a lantern,
+built by another agent (Codex) from this repo's method alone. Leaves are swept
+blades with a quadratic midrib, the legs end in roots, the hood is a ring of
+sepals, and the lantern has amber panes, pillars and rivets. All of it comes
+from `prims.sphere`, `prims.tube`, boxes and one custom leaf mesh. Download
+the model: [guardiao.glb](examples/guardian/guardiao.glb).
+
 ## Characters for games: toon knights
 
 ![Knights](docs/img/knights.png)
@@ -57,6 +70,18 @@ on parts marked `.metallic()`.
 | [05 final](examples/knight/iter_05_final.py) | hair floating above the skull, tabard hidden behind the skirt |
 
 ![Knight sheet](docs/img/knight_iter_05_final.png)
+
+## Iterating against a reference: the paladin
+
+![Paladin](docs/img/paladin.png)
+
+`examples/paladin/`: six iterations against reference sheets (kept local, not
+in the repo). `tools/compare.py` stacks the reference over our sheet, and each
+critique names the gap: helm and plume, then mass, then cloth fit, legs,
+palette (navy under-cloth, gold on every plate end), and emblems.
+Equipment is separate and swappable:
+
+![Equipment](docs/img/paladin_equipment.png)
 
 ## The loop
 
