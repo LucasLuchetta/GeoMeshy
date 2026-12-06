@@ -4,3 +4,4 @@ __pycache__/
 *.egg-info/
 examples/diorama/*.png
 examples/island/*.png
+examples/*/reference.png
