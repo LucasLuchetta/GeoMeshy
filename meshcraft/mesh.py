@@ -30,12 +30,14 @@ class Mesh:
         self.name = name
         self.groups = None  # [(name, first_face, end_face)] -> separate GLB nodes
         self.smooth = set()  # layer names exported with smooth normals and blended colors
+        self.metal = set()   # layer names that get a specular band in the toon renderer
 
     # ---------------------------------------------------------------- basics
     def copy(self) -> "Mesh":
         m = Mesh(self.v.copy(), self.f.copy(), self.c.copy(), self.name)
         m.groups = list(self.groups) if self.groups else None
         m.smooth = set(self.smooth)
+        m.metal = set(self.metal)
         return m
 
     def _grp(self):
@@ -47,6 +49,13 @@ class Mesh:
         n = len(self.f)
         m.groups = self._grp() + [(g, a + n, b + n) for g, a, b in o._grp()]
         m.smooth = self.smooth | o.smooth
+        m.metal = self.metal | o.metal
+        return m
+
+    def metallic(self) -> "Mesh":
+        """Mark this (named) layer as metal: toon renders add a hard specular band."""
+        m = self.copy()
+        m.metal.add(m.name or "part")
         return m
 
     def shade_smooth(self) -> "Mesh":

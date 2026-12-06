@@ -28,31 +28,6 @@ grid.resize((1200, 1200), Image.LANCZOS).save(IMG / "dioramas.png")
 # 2. island
 subprocess.run([py, str(ROOT / "tools/shot.py"), str(ROOT / "examples/island/island.py"), str(IMG / "island.png")], check=True)
 
-# 3. character: every iteration, its sheet, and an evolution strip at one scale
-iters = sorted((ROOT / "examples" / "cultivator").glob("iter_*.py"))
-meshes = []
-for p in iters:
-    m, rep = build(p, p.parent / "out")
-    meshes.append(m)
-    shutil.copy(p.parent / "out" / f"{p.stem}.png", IMG / f"cultivator_{p.stem}.png")
-    print(p.stem, rep["triangles"], rep.get("extra", ""))
-lo = np.min([m.bounds()[0] for m in meshes], 0)
-hi = np.max([m.bounds()[1] for m in meshes], 0)
-frame = ((lo + hi) / 2, (hi - lo).max() / 2 * 1.02)
-tiles = [render(m, "three_quarter", 520, frame=frame) for m in meshes]
-labels = [" ".join(p.stem.split("_")[1:]) for p in iters]
-strip(tiles, labels, 400).save(IMG / "evolution.png")
-
-# 4. layers of the final character, added one by one
-final = meshes[-1]
-names = [g for g, _, _ in final._grp()]
-steps = [["body"], ["body", "boots"], ["body", "boots", "robe", "sash"], names]
-shots = []
-for s in steps:
-    m = Mesh.join([final.layer(n) for n in s])
-    shots.append(render(m, "three_quarter", 420, frame=frame))
-strip(shots, ["body", "+ boots", "+ robe, sash", "+ hair, sword"], 400).save(IMG / "layers.png")
-
 # 5. pagoda (hard surface)
 pm, _ = build(ROOT / "examples" / "pagoda" / "pagoda.py", ROOT / "examples" / "pagoda" / "out")
 render(pm, (30, -20), 600).save(IMG / "pagoda.png")

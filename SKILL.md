@@ -13,7 +13,7 @@ once; this file is the working checklist.
 
 ```bash
 pip install -e .            # numpy + pillow, nothing else
-python -m meshcraft build examples/cultivator/iter_05_polish.py
+python -m meshcraft build examples/knight/iter_05_final.py
 ```
 
 ## A model file

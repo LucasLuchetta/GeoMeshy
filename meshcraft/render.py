@@ -129,8 +129,19 @@ def render(m: Mesh, view="three_quarter", size=512, frame=None, outline=True, ss
         dark = m.c * 0.55 * 0.75 + cool * 0.25
         shade_rgb = np.where((lam > 0.62)[:, None], lit, np.where((lam > 0.22)[:, None], mid, dark))
         pid = np.zeros(len(m.f), np.int64)
-        for gi, (_, a, b) in enumerate(m._grp()):
-            pid[a:b] = gi + 1
+        names = {}
+        for g, a, b in m._grp():
+            pid[a:b] = names.setdefault(g, len(names) + 1)
+        if m.metal:  # hard specular band on metal: half vector toward the camera
+            Lv = (np.array([-0.45, 0.65, 0.62]) / np.linalg.norm([-0.45, 0.65, 0.62])) if sun is None else (L @ R.T)
+            Hv = Lv + np.array([0, 0, 1.0])
+            Hv /= np.linalg.norm(Hv)
+            spec = (N @ Hv) > 0.93
+            metal = np.zeros(len(m.f), bool)
+            for g, a, b in m._grp():
+                if g in m.metal:
+                    metal[a:b] = True
+            shade_rgb = np.where((spec & metal)[:, None], np.clip(m.c * 0.35 + 0.72, 0, 1), shade_rgb)
 
     front = N[:, 2] > -1e-6
     zbuf, fid = _raster(sx, sy, sz, m.f, Wd, Ht, front)
@@ -175,22 +186,30 @@ def render(m: Mesh, view="three_quarter", size=512, frame=None, outline=True, ss
     out = np.where(cover[..., None], img, back)
 
     if outline and style == "toon":
+        # comic convention: thick outer silhouette, thinner lines between parts
         pp = np.where(cover, pid[np.maximum(fid, 0)], 0)
         zs_ = np.where(cover, zbuf, -1e9)
-        edge = np.zeros((Ht, Wd), bool)
-        thr = half * 0.015
+        inner = np.zeros((Ht, Wd), bool)
+        outer = np.zeros((Ht, Wd), bool)
+        thr = half * 0.03
         for dy, dx in ((0, 1), (1, 0)):
             a, b = pp[: Ht - dy, : Wd - dx], pp[dy:, dx:]
             za, zb2 = zs_[: Ht - dy, : Wd - dx], zs_[dy:, dx:]
-            e = (a != b) | (np.abs(za - zb2) > thr)
-            edge[: Ht - dy, : Wd - dx] |= e
-            edge[dy:, dx:] |= e
-        r = max(int(round(line * ss / 2)), 0)
-        thick = edge.copy()
-        for dy in range(-r, r + 1):
-            for dx in range(-r, r + 1):
-                if dy * dy + dx * dx <= r * r:
-                    thick |= np.roll(np.roll(edge, dy, 0), dx, 1)
+            ca, cb = cover[: Ht - dy, : Wd - dx], cover[dy:, dx:]
+            sil = (ca != cb) | (np.abs(za - zb2) > thr)
+            e = (a != b) & ~sil
+            for msk, dst in ((sil, outer), (e, inner)):
+                dst[: Ht - dy, : Wd - dx] |= msk
+                dst[dy:, dx:] |= msk
+
+        def dilate(mask, r):
+            out_ = mask.copy()
+            for dy in range(-r, r + 1):
+                for dx in range(-r, r + 1):
+                    if dy * dy + dx * dx <= r * r:
+                        out_ |= np.roll(np.roll(mask, dy, 0), dx, 1)
+            return out_
+        thick = dilate(outer, max(int(round(line * ss / 2)), 0)) | dilate(inner, max(int(round(line * ss * 0.28)), 0))
         out[thick] = np.array([0.09, 0.07, 0.08])
     elif outline:
         nb = np.zeros((Ht, Wd, 3))

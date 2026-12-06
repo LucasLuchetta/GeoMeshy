@@ -39,46 +39,24 @@ banners. Ported from the RTS *Ascensão das Seitas*.
 
 ![Knights](docs/img/knights.png)
 
-`examples/knight/`: a stylized knight in three iterations, rendered with
+`examples/knight/`: a stylized knight in five iterations, rendered with
 `style="toon"`: three flat tones, cool shadows and an ink line around every
 named part, the comic look of hand-painted action RPGs. Every armor piece is
 its own part, so the lines appear where a painter would draw them. The same
 file builds both teams (`MESHCRAFT_TEAM=red|white`). The critique sheet now
 includes a `game` view, which shows the hero at the size and angle a player
-actually sees.
-
-![Knight sheet](docs/img/knight_iter_03_polish.png)
-
-## The hard part: realistic characters
-
-Organic shapes are where code-built models usually fail. MeshCraft's answer
-is the loop. Below is a cultivator character built in six iterations. Each
-file opens with a written critique of the previous render and **imports**
-the previous iteration instead of rewriting it.
-
-![Evolution](docs/img/evolution.png)
+actually sees. Thick silhouette, thin inner lines, and a hard specular band
+on parts marked `.metallic()`.
 
 | iteration | critique that drove it |
 | --- | --- |
-| [01 blockout](examples/cultivator/iter_01_blockout.py) | proportions only: 7.5 heads, landmarks |
-| [02 organic](examples/cultivator/iter_02_organic.py) | torso was one block, arms detached at the elbow |
-| [03 robes](examples/cultivator/iter_03_robes.py) | shoulder bulge, thin neck, read as a mannequin |
-| [04 face, sword](examples/cultivator/iter_04_final.py) | hands lost in the sleeves, blank face, bald forehead |
-| [05 polish](examples/cultivator/iter_05_polish.py) | **width check failed** (sword), stray trim patches |
-| [06 layers](examples/cultivator/iter_06_layers.py) | body and clothes were one surface |
+| [01 parts](examples/knight/iter_01_parts.py) | realistic proportions read as a mannequin; one surface has no inner lines |
+| [02 character](examples/knight/iter_02_character.py) | beanie hair, blank face, hilt across the face, board cape, stiff stance |
+| [03 polish](examples/knight/iter_03_polish.py) | at game scale: helmet-like stubble, stick legs, small sword |
+| [04 refine](examples/knight/iter_04_refine.py) | face hidden from above, tube arms, blob breastplate, sphere pauldrons |
+| [05 final](examples/knight/iter_05_final.py) | hair floating above the skull, tabard hidden behind the skirt |
 
-The agent looks at sheets like this one, which show the same four views at
-the same scale with a ruler in head units:
-
-![Sheet](docs/img/cultivator_iter_05_polish.png)
-
-### Clothes are layers
-
-![Layers](docs/img/layers.png)
-
-The body is a full anatomical surface. Each piece of clothing is a
-`shell` of the body plus its own volumes, exported as a separate GLB node.
-`check.penetration()` reports any place where the body pokes through.
+![Knight sheet](docs/img/knight_iter_05_final.png)
 
 ## The loop
 
@@ -97,8 +75,8 @@ Full write-up: [METHOD.md](METHOD.md). Agent checklist: [SKILL.md](SKILL.md).
 
 ```bash
 pip install -e .
-python -m meshcraft build examples/cultivator/iter_06_layers.py
-# -> examples/cultivator/out/iter_06_layers.{png,json,glb,obj,stl,html}
+python -m meshcraft build examples/knight/iter_05_final.py
+# -> examples/knight/out/iter_05_final.{png,json,glb,obj,stl,html}
 ```
 
 A model file is plain Python:

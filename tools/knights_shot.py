@@ -10,9 +10,9 @@ from meshcraft.noise import Rng
 
 def knight(team):
     os.environ["MESHCRAFT_TEAM"] = team
-    for n in ("iter_01_parts", "iter_02_character", "iter_03_polish"):
+    for n in ("iter_01_parts", "iter_02_character", "iter_03_polish", "iter_04_refine", "iter_05_final"):
         sys.modules.pop(n, None)
-    import iter_03_polish as k
+    import iter_05_final as k
     return k.build()
 
 red, white = knight("red"), knight("white")
