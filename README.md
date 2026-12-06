@@ -73,12 +73,19 @@ on parts marked `.metallic()`.
 
 ## Iterating against a reference: the paladin
 
-![Paladin](docs/img/paladin.png)
+![Paladins](docs/img/paladins.png)
 
-`examples/paladin/`: six iterations against reference sheets (kept local, not
+![Paladin sheet](docs/img/paladin.png)
+
+`examples/paladin/`: seven iterations against reference sheets (kept local, not
 in the repo). `tools/compare.py` stacks the reference over our sheet, and each
 critique names the gap: helm and plume, then mass, then cloth fit, legs,
 palette (navy under-cloth, gold on every plate end), and emblems.
+Every piece is its own part; `tools/exploded.py` pulls them apart for
+review (mirrored parts move each side on its own):
+
+<img src="docs/img/paladin_exploded.png" width="420">
+
 Equipment is separate and swappable:
 
 ![Equipment](docs/img/paladin_equipment.png)

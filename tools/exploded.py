@@ -23,9 +23,18 @@ parts = mod.build_parts()
 center = np.array([0.0, 0.95, 0.0])
 moved = []
 for name, m in parts.items():
-    c = (m.v.min(0) + m.v.max(0)) / 2
-    d = (c - center) * np.array([1.0, 0.45, 0.6])
-    moved.append(m.move(*(d * k)))
+    used = m.v[np.unique(m.f)]
+    mirrored = (np.abs(used[:, 0]) < 0.015).sum() == 0 and used[:, 0].min() < 0 < used[:, 0].max()
+    sides = (1, -1) if mirrored else (0,)
+    v = m.v.copy()
+    for s in sides:  # a mirrored part (two pauldrons in one mesh) moves each side on its own
+        sel = (np.sign(m.v[:, 0]) == s) if s else np.ones(len(v), bool)
+        c = (m.v[sel].min(0) + m.v[sel].max(0)) / 2
+        d = (c - center) * np.array([1.0, 0.45, 0.6]) * k
+        v[sel] += d
+    mm = m.copy()
+    mm.v = v
+    moved.append(mm)
 scene = Mesh.join(moved)
 lo, hi = scene.v.min(0), scene.v.max(0)
 im = render(scene, (0, 0), (900, 1100), frame=((lo + hi) / 2, (hi - lo).max() / 2 * 1.05), style="toon", ss=2)
