@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+from html import escape
 from pathlib import Path
 
 from .mesh import Mesh
@@ -29,22 +30,24 @@ s.add(new THREE.HemisphereLight(0xfff4e0,0x403020,1.6));
 const d=new THREE.DirectionalLight(0xffffff,2.2);d.position.set(-2,3,3);s.add(d);
 const g=new THREE.GridHelper(4,40,0x6a5a48,0x3a3028);s.add(g);
 const o=new OrbitControls(c,r.domElement);o.enableDamping=true;
+const clock=new THREE.Clock();let mixer=null;
 const bin=Uint8Array.from(atob("{b64}"),ch=>ch.charCodeAt(0)).buffer;
 new GLTFLoader().parse(bin,'',gl=>{{
-  gl.scene.traverse(m=>{{if(m.isMesh){{m.material.vertexColors=true;m.material.flatShading=true;}}}});
+  gl.scene.traverse(m=>{{if(m.isMesh){{m.material.vertexColors=true;}}}});
   s.add(gl.scene);
+  if(gl.animations.length){{mixer=new THREE.AnimationMixer(gl.scene);mixer.clipAction(gl.animations[0]).play();}}
   const b=new THREE.Box3().setFromObject(gl.scene),z=b.getSize(new THREE.Vector3()),m=b.getCenter(new THREE.Vector3());
   o.target.copy(m);c.position.set(m.x+z.y*1.1,m.y+z.y*0.3,m.z+z.y*1.9);o.update();
 }});
 addEventListener('resize',()=>{{c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix();r.setSize(innerWidth,innerHeight);}});
-(function f(){{requestAnimationFrame(f);o.update();r.render(s,c);}})();
+(function f(){{requestAnimationFrame(f);if(mixer)mixer.update(clock.getDelta());o.update();r.render(s,c);}})();
 </script></body></html>
 """
 
 
-def html(m: Mesh, path, title="model") -> Path:
+def html(m: Mesh, path, title="model", *, glb=None) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    b64 = base64.b64encode(m.to_glb()).decode()
-    path.write_text(TEMPLATE.format(title=title, tris=f"{len(m.f):,}", b64=b64), encoding="utf-8")
+    b64 = base64.b64encode(m.to_glb() if glb is None else glb).decode()
+    path.write_text(TEMPLATE.format(title=escape(str(title)), tris=f"{len(m.f):,}", b64=b64), encoding="utf-8")
     return path

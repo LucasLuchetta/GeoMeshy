@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "parts": [
+    {
+      "id": "base",
+      "max_triangles": 100
+    },
+    {
+      "id": "arm",
+      "parent": "base",
+      "anchor_m": [
+        0,
+        0.2,
+        0
+      ],
+      "max_triangles": 100,
+      "max_gap_m": 0.01
+    },
+    {
+      "id": "claw",
+      "parent": "arm",
+      "anchor_m": [
+        0,
+        0.8,
+        0
+      ],
+      "max_triangles": 100,
+      "max_gap_m": 0.01
+    }
+  ]
+}

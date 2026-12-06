@@ -192,3 +192,7 @@ The Python package is still called `meshcraft` (the project's first name).
 ## License
 
 MIT
+
+## Agent pipeline (preview)
+
+GeoForge also supports persistent component plans, guarded candidate revisions, reference-mask metrics, rigid GLB animations, a local Studio and optional MCP integration. See the [agent pipeline guide](docs/agent-pipeline.md) and [roadmap](ROADMAP.md).
