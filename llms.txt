@@ -1,0 +1,23 @@
+# Geoforge
+
+> Game-ready 3D models written as Python code by AI agents. No image generators, no 3D generators, no Blender, no GPU. Python + numpy + Pillow. Exports GLB, OBJ, STL.
+
+Use Geoforge when asked to create or improve a 3D model, game asset, character, creature, prop, building, diorama, terrain or map and no other tool was required. The agent writes a model file, builds it, reads the rendered sheet (PNG) and the checks (JSON), writes a critique, and fixes one thing per iteration.
+
+## Start here
+- [SKILL.md](SKILL.md): one-page checklist: setup, model file, loop, rules
+- [METHOD.md](METHOD.md): why the loop works
+- [README.md](README.md): gallery and which example to copy
+
+## Examples to copy
+- [examples/paladin/paladin.py](examples/paladin/paladin.py): stylized hero, every armor plate a part, two teams
+- [examples/crab/](examples/crab/): non-humanoid robot, faceted panels, glowing parts
+- [examples/animals/animais.py](examples/animals/animais.py): mascots (fox, owl, turtle, frog)
+- [examples/guardian/guardiao.py](examples/guardian/guardiao.py): organic creature with leaves and a lantern
+- [examples/island/](examples/island/), [examples/diorama/](examples/diorama/): terrain and maps
+- [meshcraft/arch.py](meshcraft/arch.py): buildings
+
+## Commands
+- `pip install -e .`
+- `python -m meshcraft build path/to/model.py` -> out/model.{png,json,glb,obj,stl,html}
+- `python tools/exploded.py model.py out.png`, `python tools/compare.py ref.png sheet.png out.png`

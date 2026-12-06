@@ -1,10 +1,10 @@
-# The MeshCraft method
+# The Geoforge method
 
 How an AI agent builds a 3D model it cannot see the way we do: by writing
 geometry as code, looking at its own renders, measuring, and fixing one thing
 at a time without breaking what already works.
 
-The method does not depend on a tool. MeshCraft ships a small Python engine
+The method does not depend on a tool. Geoforge ships a small Python engine
 for it, but the same loop works in Blender, OpenSCAD or three.js.
 
 ## The loop

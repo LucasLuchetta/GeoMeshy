@@ -1,4 +1,4 @@
-# Agents
+# Agents (Geoforge)
 
 Read `SKILL.md` (working checklist) and `METHOD.md` (why it works).
 

@@ -1,21 +1,21 @@
-"""Two knights (both teams) at the game camera, toon style: python tools/knights_shot.py out.png"""
+"""Two paladins (both teams) at the game camera: python tools/paladins_shot.py out.png"""
 import importlib, os, sys
 from pathlib import Path
 import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "examples/knight")); sys.path.insert(0, str(ROOT / "examples/paladin"))
+sys.path.insert(0, str(ROOT)); sys.path.insert(0, str(ROOT / "examples/paladin"))
 from meshcraft import Mesh, render, prims as P
 from meshcraft.scenery import blob, hx
 from meshcraft.noise import Rng
 
-def knight(team):
+def paladin(team):
     os.environ["MESHCRAFT_TEAM"] = team
-    for n in [n for n in list(sys.modules) if n.startswith("iter_")]:
+    for n in ["paladin"]:
         sys.modules.pop(n, None)
-    import iter_07_silhouette as k
+    import paladin as k
     return k.build()
 
-red, white = knight("red"), knight("white")
+red, white = paladin("red"), paladin("white")
 ground = P.box(14, 0.1, 12, hx(0x4f6b3a)).move(0, -0.05, 0).named("ground")
 r = Rng(4)
 pebbles = [blob((r.range(-2.2, 2.2), 0.02, r.range(-1.8, 1.8)), (0.07, 0.04, 0.06),

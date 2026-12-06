@@ -1,9 +1,9 @@
 ---
-name: meshcraft
-description: Build 3D models (characters, props, buildings, scenery) with code using the MeshCraft loop - plan, build, render, measure, critique, fix. Use when asked to create or improve a 3D model, game asset, diorama or map without image or 3D generators.
+name: geoforge
+description: Build 3D models (characters, creatures, props, buildings, terrain, maps) as Python code with the Geoforge loop - plan, build, render, measure, critique, fix. Use when asked to create or improve a 3D model, game asset, diorama or map without image or 3D generators.
 ---
 
-# MeshCraft
+# Geoforge
 
 You build 3D models by writing geometry as Python, then looking at your own
 renders and numbers, and improving one iteration at a time. Read `METHOD.md`
@@ -13,7 +13,7 @@ once; this file is the working checklist.
 
 ```bash
 pip install -e .            # numpy + pillow, nothing else
-python -m meshcraft build examples/knight/iter_05_final.py
+python -m meshcraft build examples/paladin/paladin.py
 ```
 
 ## A model file
