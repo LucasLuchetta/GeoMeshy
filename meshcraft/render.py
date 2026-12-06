@@ -7,7 +7,7 @@ agent can compare proportions between iterations.
 from __future__ import annotations
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageFilter, ImageDraw, ImageFont
 
 from .mesh import Mesh, _rot
 
@@ -143,6 +143,13 @@ def render(m: Mesh, view="three_quarter", size=512, frame=None, outline=True, ss
                     metal[a:b] = True
             shade_rgb = np.where((spec & metal)[:, None], np.clip(m.c * 0.35 + 0.72, 0, 1), shade_rgb)
 
+    glow_f = np.zeros(len(m.f), bool)
+    if getattr(m, "glow", None):
+        for g, a, b in m._grp():
+            if g in m.glow:
+                glow_f[a:b] = True
+        shade_rgb = np.where(glow_f[:, None], np.clip(m.c * 1.08, 0, 1), shade_rgb)
+
     front = N[:, 2] > -1e-6
     zbuf, fid = _raster(sx, sy, sz, m.f, Wd, Ht, front)
     cover = fid >= 0
@@ -173,6 +180,7 @@ def render(m: Mesh, view="three_quarter", size=512, frame=None, outline=True, ss
         shadow = (PL[:, 2] < smap[v, u] - bias) & lit_face
         import os
         if os.environ.get('MC_DEBUG'): print('shadow frac', shadow.mean(), 'lit', lit_face.mean(), 'k', k)
+        shadow &= ~glow_f[fid[yy, xx]]
         dim = np.where(shadow, 0.62, 1.0)
         img[yy, xx] *= dim[:, None]
         # cool the shadows slightly
@@ -227,6 +235,13 @@ def render(m: Mesh, view="three_quarter", size=512, frame=None, outline=True, ss
         inkc = np.array([0.16, 0.13, 0.11])
         out[edge] = out[edge] * (1 - ink) + inkc * ink
 
+    if glow_f.any() and cover.any():
+        # halo: blur the emissive pixels and add them on top (ink lines included)
+        gm = np.zeros((Ht, Wd, 3))
+        gpx = cover & glow_f[np.maximum(fid, 0)]
+        gm[gpx] = m.c[fid[gpx]]
+        halo = Image.fromarray((gm * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(max(Ht, Wd) * 0.012))
+        out = out + np.asarray(halo, float) / 255 * 0.9
     im = Image.fromarray((np.clip(out, 0, 1) * 255).astype(np.uint8))
     return im.resize((Wo, Ho), Image.LANCZOS)
 

@@ -31,6 +31,7 @@ class Mesh:
         self.groups = None  # [(name, first_face, end_face)] -> separate GLB nodes
         self.smooth = set()  # layer names exported with smooth normals and blended colors
         self.metal = set()   # layer names that get a specular band in the toon renderer
+        self.glow = set()    # layer names that emit light: unshaded, never in shadow, with a halo
 
     # ---------------------------------------------------------------- basics
     def copy(self) -> "Mesh":
@@ -38,6 +39,7 @@ class Mesh:
         m.groups = list(self.groups) if self.groups else None
         m.smooth = set(self.smooth)
         m.metal = set(self.metal)
+        m.glow = set(self.glow)
         return m
 
     def _grp(self):
@@ -50,6 +52,13 @@ class Mesh:
         m.groups = self._grp() + [(g, a + n, b + n) for g, a, b in o._grp()]
         m.smooth = self.smooth | o.smooth
         m.metal = self.metal | o.metal
+        m.glow = self.glow | o.glow
+        return m
+
+    def glowing(self) -> "Mesh":
+        """Mark this (named) layer as emissive: eyes, lamps, energy tanks."""
+        m = self.copy()
+        m.glow.add(m.name or "part")
         return m
 
     def metallic(self) -> "Mesh":
