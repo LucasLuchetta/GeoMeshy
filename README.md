@@ -35,7 +35,21 @@ columned halls with lattice windows and dougong brackets, stone platforms,
 stairs, balustrades, rammed-earth walls with crenellations, lanterns,
 banners. Ported from the RTS *Ascensão das Seitas*.
 
-## The hard part: characters
+## Characters for games: toon knights
+
+![Knights](docs/img/knights.png)
+
+`examples/knight/`: a stylized knight in three iterations, rendered with
+`style="toon"`: three flat tones, cool shadows and an ink line around every
+named part, the comic look of hand-painted action RPGs. Every armor piece is
+its own part, so the lines appear where a painter would draw them. The same
+file builds both teams (`MESHCRAFT_TEAM=red|white`). The critique sheet now
+includes a `game` view, which shows the hero at the size and angle a player
+actually sees.
+
+![Knight sheet](docs/img/knight_iter_03_polish.png)
+
+## The hard part: realistic characters
 
 Organic shapes are where code-built models usually fail. MeshCraft's answer
 is the loop. Below is a cultivator character built in six iterations. Each

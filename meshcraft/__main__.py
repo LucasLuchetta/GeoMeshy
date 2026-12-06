@@ -42,8 +42,9 @@ def build(path: Path, out: Path, formats=("glb", "obj", "stl")):
         m.export(out / f"{name}.{f}")
     title = getattr(mod, "TITLE", name)
     html(m, out / f"{name}.html", title)
-    sheet(m, title=title, notes=getattr(mod, "NOTES", ()), ruler=getattr(mod, "RULER", None)
-          ).save(out / f"{name}.png")
+    sheet(m, title=title, notes=getattr(mod, "NOTES", ()), ruler=getattr(mod, "RULER", None),
+          style=getattr(mod, "STYLE", "studio"),
+          **({"views": mod.VIEWS} if hasattr(mod, "VIEWS") else {})).save(out / f"{name}.png")
     rep = check.report(m, getattr(mod, "EXPECT", None))
     if hasattr(mod, "extra_checks"):  # e.g. clothing penetration per layer
         rep["extra"] = mod.extra_checks(m)

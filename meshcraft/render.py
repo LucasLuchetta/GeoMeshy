@@ -17,6 +17,7 @@ VIEWS = {
     "back": (180, 0),
     "three_quarter": (35, -15),
     "top": (0, -89.9),
+    "game": (35, -52),   # RTS / action-RPG camera
 }
 
 BG_TOP = np.array([0.93, 0.91, 0.86])
@@ -74,7 +75,7 @@ def _basis(d):
 
 
 def render(m: Mesh, view="three_quarter", size=512, frame=None, outline=True, ss=2,
-           sun=None, bg=None, ink=0.75) -> Image.Image:
+           sun=None, bg=None, ink=0.75, style="studio", line=1.6) -> Image.Image:
     """Render one orthographic view.
 
     view:  name from VIEWS or (yaw, pitch) in degrees.
@@ -83,6 +84,9 @@ def render(m: Mesh, view="three_quarter", size=512, frame=None, outline=True, ss
     sun:   world-space direction TO the sun -> world lighting + cast shadows
            (for scenery). None = studio light attached to the camera (for sheets).
     bg:    rgb for a flat background, or None for the paper gradient.
+    style: "studio" (smooth light) or "toon": 3 flat tones, cool hue-shifted
+           shadows and a thick ink line around every named part (comic look).
+    line:  ink thickness in output pixels for the toon style.
     """
     yaw, pitch = VIEWS[view] if isinstance(view, str) else view
     R = _rot("x", -pitch) @ _rot("y", -yaw)
@@ -116,6 +120,17 @@ def render(m: Mesh, view="three_quarter", size=512, frame=None, outline=True, ss
         lam = np.clip(Nw @ L, 0, 1)
         shade = 0.42 + 0.68 * lam + 0.10 * np.clip(Nw[:, 1], 0, 1)
     shade_rgb = np.clip(m.c * shade[:, None], 0, 1)
+    if style == "toon":
+        if sun is None:
+            lam = np.clip(N @ (np.array([-0.45, 0.65, 0.62]) / np.linalg.norm([-0.45, 0.65, 0.62])), 0, 1)
+        lit = np.clip(m.c * 1.07 + 0.03, 0, 1)
+        mid = m.c * 0.84
+        cool = np.array([0.22, 0.18, 0.36])
+        dark = m.c * 0.55 * 0.75 + cool * 0.25
+        shade_rgb = np.where((lam > 0.62)[:, None], lit, np.where((lam > 0.22)[:, None], mid, dark))
+        pid = np.zeros(len(m.f), np.int64)
+        for gi, (_, a, b) in enumerate(m._grp()):
+            pid[a:b] = gi + 1
 
     front = N[:, 2] > -1e-6
     zbuf, fid = _raster(sx, sy, sz, m.f, Wd, Ht, front)
@@ -159,7 +174,25 @@ def render(m: Mesh, view="three_quarter", size=512, frame=None, outline=True, ss
         back = np.broadcast_to(np.asarray(bg, float), (Ht, Wd, 3))
     out = np.where(cover[..., None], img, back)
 
-    if outline:
+    if outline and style == "toon":
+        pp = np.where(cover, pid[np.maximum(fid, 0)], 0)
+        zs_ = np.where(cover, zbuf, -1e9)
+        edge = np.zeros((Ht, Wd), bool)
+        thr = half * 0.015
+        for dy, dx in ((0, 1), (1, 0)):
+            a, b = pp[: Ht - dy, : Wd - dx], pp[dy:, dx:]
+            za, zb2 = zs_[: Ht - dy, : Wd - dx], zs_[dy:, dx:]
+            e = (a != b) | (np.abs(za - zb2) > thr)
+            edge[: Ht - dy, : Wd - dx] |= e
+            edge[dy:, dx:] |= e
+        r = max(int(round(line * ss / 2)), 0)
+        thick = edge.copy()
+        for dy in range(-r, r + 1):
+            for dx in range(-r, r + 1):
+                if dy * dy + dx * dx <= r * r:
+                    thick |= np.roll(np.roll(edge, dy, 0), dx, 1)
+        out[thick] = np.array([0.09, 0.07, 0.08])
+    elif outline:
         nb = np.zeros((Ht, Wd, 3))
         nb[cover] = N[fid[cover]]
         zs_ = np.where(cover, zbuf, (zbuf[cover].min() - half) if cover.any() else 0)
@@ -180,7 +213,7 @@ def render(m: Mesh, view="three_quarter", size=512, frame=None, outline=True, ss
 
 
 def sheet(m: Mesh, views=("front", "side", "back", "three_quarter"), size=420,
-          title="", notes=(), ruler=None) -> Image.Image:
+          title="", notes=(), ruler=None, style="studio") -> Image.Image:
     """Contact sheet for critique: several views at the SAME scale + a ruler.
 
     ruler: unit length in meters to draw tick marks (e.g. head height).
@@ -188,7 +221,13 @@ def sheet(m: Mesh, views=("front", "side", "back", "three_quarter"), size=420,
     lo, hi = m.bounds()
     center = (lo + hi) / 2
     half = (hi - lo).max() / 2 * 1.12
-    tiles = [render(m, v, size, frame=(center, half)) for v in views]
+    tiles = []
+    for v in views:
+        if v == "game":  # what the player sees: small, then scaled up without smoothing
+            small = render(m, v, size // 2, frame=(center, half * 1.15), style=style, line=1.2, ss=3)
+            tiles.append(small.resize((size, size), Image.LANCZOS))
+        else:
+            tiles.append(render(m, v, size, frame=(center, half), style=style))
     head = 46
     foot = 18 + 18 * len(notes)
     S = Image.new("RGB", (size * len(tiles), size + head + foot), (36, 32, 28))
