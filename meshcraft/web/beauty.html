@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>loading</title>
+<style>html,body{margin:0;overflow:hidden;background:#000} canvas{position:fixed;left:0;top:0}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/":"./vendor/three/addons/"}}</script>
+</head><body>
+<script src="./job.js"></script>
+<script type="module">
+// MeshCraft beauty renderer: PBR, soft sun shadows, ACES tone mapping, sky, distance fog.
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+
+const J = window.JOB;
+const W = J.width, H = J.height;
+const r = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true});
+r.setPixelRatio(1); r.setSize(W, H);
+r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = J.exposure ?? 1.05;
+r.outputColorSpace = THREE.SRGBColorSpace;
+r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.appendChild(r.domElement);
+
+const s = new THREE.Scene();
+// sky: vertical gradient texture, fog fades into the horizon color
+const cv = document.createElement('canvas'); cv.width = 2; cv.height = 256;
+const g = cv.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
+gr.addColorStop(0, J.sky[0]); gr.addColorStop(0.75, J.sky[1]); gr.addColorStop(1, J.sky[1]);
+g.fillStyle = gr; g.fillRect(0, 0, 2, 256);
+const sky = new THREE.CanvasTexture(cv); sky.colorSpace = THREE.SRGBColorSpace;
+s.background = sky;
+if (J.fog) s.fog = new THREE.Fog(new THREE.Color(J.sky[1]), J.fog[0], J.fog[1]);
+
+s.add(new THREE.HemisphereLight(J.hemi?.[0] ?? 0xdfefff, J.hemi?.[1] ?? 0x5a4a32, J.hemi?.[2] ?? 1.25));
+const sun = new THREE.DirectionalLight(J.sunColor ?? 0xfff1d6, J.sunPower ?? 3.0);
+sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
+s.add(sun); s.add(sun.target);
+
+const bin = Uint8Array.from(atob(J.glb), c => c.charCodeAt(0)).buffer;
+new GLTFLoader().parse(bin, '', gl => {
+  gl.scene.traverse(o => {
+    if (!o.isMesh) return;
+    const smooth = o.userData?.smooth || o.parent?.userData?.smooth;
+    o.material = new THREE.MeshStandardMaterial({vertexColors: true, roughness: J.roughness ?? 0.92,
+                                                 metalness: 0, flatShading: !smooth});
+    o.castShadow = true; o.receiveShadow = true;
+  });
+  s.add(gl.scene);
+  const box = new THREE.Box3().setFromObject(gl.scene);
+  const size = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3());
+  const tgt = new THREE.Vector3(...(J.target ?? [mid.x, mid.y, mid.z]));
+  const R = size.length() * 0.5;
+  const SR = J.shadowRadius ?? R;
+  // sun shadow camera fitted to the model
+  const L = new THREE.Vector3(...J.sun).normalize();
+  const sc = new THREE.Vector3(...(J.shadowCenter ?? [mid.x, mid.y, mid.z]));
+  sun.position.copy(sc).addScaledVector(L, SR * 2); sun.target.position.copy(sc);
+  Object.assign(sun.shadow.camera, {left: -SR, right: SR, top: SR, bottom: -SR, near: 0.1, far: SR * 4});
+  sun.shadow.camera.updateProjectionMatrix();
+  // camera on a sphere around the target
+  const yaw = THREE.MathUtils.degToRad(J.yaw), pitch = THREE.MathUtils.degToRad(J.pitch);
+  const dist = J.dist ?? R / Math.sin(THREE.MathUtils.degToRad((J.fov ?? 30) / 2)) * (J.fit ?? 0.95);
+  const cam = new THREE.PerspectiveCamera(J.fov ?? 30, W / H, 0.1, dist * 10);
+  cam.position.set(tgt.x + dist * Math.cos(pitch) * Math.sin(yaw), tgt.y + dist * Math.sin(pitch),
+                   tgt.z + dist * Math.cos(pitch) * Math.cos(yaw));
+  cam.lookAt(tgt);
+  r.render(s, cam);
+  document.title = 'done';
+});
+</script></body></html>

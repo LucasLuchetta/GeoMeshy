@@ -1,0 +1,2 @@
+three.js r170 (https://threejs.org), MIT License, Copyright 2010-2024 three.js authors.
+Vendored unchanged so beauty renders work offline.

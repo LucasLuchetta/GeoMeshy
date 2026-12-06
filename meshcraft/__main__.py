@@ -1,0 +1,76 @@
+"""python -m meshcraft build <model.py> [--out DIR]
+
+A model file defines `build() -> Mesh` and may define:
+  TITLE   = "Cultivator · iteration 3"
+  EXPECT  = {"height": (1.7, 1.85)}      # checked by meshcraft.check
+  RULER   = 0.235                         # tick unit on the sheet (e.g. head height)
+  NOTES   = ["what changed", ...]         # printed under the sheet
+  extra_checks(mesh) -> dict              # model-specific checks (layers, clearances)
+
+Writes <name>.glb/.obj/.stl, <name>.html (viewer), <name>.png (sheet),
+<name>.json (checks). The agent looks at the PNG and JSON, then edits.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib.util
+import json
+import sys
+import time
+from pathlib import Path
+
+from . import check, html, sheet
+
+
+def load(path: Path):
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(path.parent))
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def build(path: Path, out: Path, formats=("glb", "obj", "stl")):
+    mod = load(path)
+    t = time.time()
+    m = mod.build()
+    m.name = m.name or path.stem
+    secs = time.time() - t
+    out.mkdir(parents=True, exist_ok=True)
+    name = path.stem
+    for f in formats:
+        m.export(out / f"{name}.{f}")
+    title = getattr(mod, "TITLE", name)
+    html(m, out / f"{name}.html", title)
+    sheet(m, title=title, notes=getattr(mod, "NOTES", ()), ruler=getattr(mod, "RULER", None)
+          ).save(out / f"{name}.png")
+    rep = check.report(m, getattr(mod, "EXPECT", None))
+    if hasattr(mod, "extra_checks"):  # e.g. clothing penetration per layer
+        rep["extra"] = mod.extra_checks(m)
+    rep["build_seconds"] = round(secs, 2)
+    (out / f"{name}.json").write_text(json.dumps(rep, indent=2))
+    return m, rep
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="meshcraft")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    b = sub.add_parser("build", help="build a model file and write renders + exports")
+    b.add_argument("model", nargs="+", type=Path)
+    b.add_argument("--out", type=Path, default=None)
+    a = ap.parse_args(argv)
+    for p in a.model:
+        out = a.out or p.parent / "out"
+        _, rep = build(p, out)
+        ok = all(c["ok"] for c in rep["checks"].values())
+        print(f"{p.name}: {rep['triangles']:,} tris, {rep['size_m']}, parts={rep['parts']}, "
+              f"open_edges={rep['open_edges']}, checks={'OK' if ok else 'FAIL'} -> {out}")
+        for k, v in rep.get("extra", {}).items():
+            print(f"  {k}: {v}")
+        for k, c in rep["checks"].items():
+            if not c["ok"]:
+                print(f"  FAIL {k}: {c['value']} not in {c['range']}")
+
+
+if __name__ == "__main__":
+    main()

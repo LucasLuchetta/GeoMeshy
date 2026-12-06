@@ -1,0 +1,6 @@
+out/
+*.log
+__pycache__/
+*.egg-info/
+examples/diorama/*.png
+examples/island/*.png
