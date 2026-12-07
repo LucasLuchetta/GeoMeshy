@@ -1,0 +1,1022 @@
+//! Script API: vectors, colors, primitives, mesh operations, SDF, noise, procedural
+//! generators and checks. Numeric parameters accept integers and floats, points
+//! accept `vec3(x, y, z)` or `[x, y, z]`, colors accept `[r, g, b]` (0..1) or `0xRRGGBB`.
+
+use std::f64::consts::PI;
+
+use rhai::{Array, Dynamic, Engine, EvalAltResult, FnPtr, Map, Module, NativeCallContext, INT};
+
+use geomeshy_core::{hx, mix, noise, Axis, Rgb, Rng, Vec3};
+use geomeshy_mesh::{prims, Mesh, DEFAULT_COLOR};
+use geomeshy_procedural::{arch, scenery};
+use geomeshy_sdf::{self as sdf, MeshOptions, Part, Scene, Sdf};
+
+type Res<T> = Result<T, Box<EvalAltResult>>;
+
+fn err<T>(msg: impl Into<String>) -> Res<T> {
+    Err(msg.into().into())
+}
+
+/// Integer or float as f64.
+pub fn num(d: &Dynamic) -> Res<f64> {
+    if let Ok(f) = d.as_float() {
+        Ok(f)
+    } else if let Ok(i) = d.as_int() {
+        Ok(i as f64)
+    } else {
+        err(format!("expected a number, got {}", d.type_name()))
+    }
+}
+
+fn count(d: &Dynamic, what: &str) -> Res<usize> {
+    let x = num(d)?;
+    if x < 0.0 || x.fract() != 0.0 {
+        return err(format!("{what} must be a whole number >= 0"));
+    }
+    Ok(x as usize)
+}
+
+/// `vec3(...)` or `[x, y, z]`.
+pub fn pt(d: &Dynamic) -> Res<Vec3> {
+    if let Some(v) = d.clone().try_cast::<Vec3>() {
+        return Ok(v);
+    }
+    if let Some(a) = d.read_lock::<Array>() {
+        if a.len() == 3 {
+            return Ok(Vec3::new(num(&a[0])?, num(&a[1])?, num(&a[2])?));
+        }
+    }
+    err(format!(
+        "expected a point: vec3(x, y, z) or [x, y, z], got {}",
+        d.type_name()
+    ))
+}
+
+/// `[r, g, b]` in 0..1 or `0xRRGGBB`.
+pub fn rgb(d: &Dynamic) -> Res<Rgb> {
+    if let Ok(i) = d.as_int() {
+        return Ok(hx(i as u32));
+    }
+    if let Some(v) = d.clone().try_cast::<Vec3>() {
+        return Ok(v.to_array());
+    }
+    if let Some(a) = d.read_lock::<Array>() {
+        if a.len() == 3 {
+            return Ok([num(&a[0])?, num(&a[1])?, num(&a[2])?]);
+        }
+    }
+    err(format!(
+        "expected a color: [r, g, b] or 0xRRGGBB, got {}",
+        d.type_name()
+    ))
+}
+
+fn color_dyn(c: Rgb) -> Dynamic {
+    Dynamic::from_array(c.iter().map(|x| Dynamic::from_float(*x)).collect())
+}
+
+fn points(d: &Dynamic) -> Res<Vec<Vec3>> {
+    let a = d.read_lock::<Array>().ok_or("expected a list of points")?;
+    a.iter().map(pt).collect()
+}
+
+fn nums(d: &Dynamic) -> Res<Vec<f64>> {
+    if let Ok(x) = num(d) {
+        return Ok(vec![x]);
+    }
+    let a = d
+        .read_lock::<Array>()
+        .ok_or("expected a number or a list of numbers")?;
+    a.iter().map(num).collect()
+}
+
+fn axis(s: &str) -> Res<Axis> {
+    match s {
+        "x" | "X" => Ok(Axis::X),
+        "y" | "Y" => Ok(Axis::Y),
+        "z" | "Z" => Ok(Axis::Z),
+        _ => err(format!("axis must be \"x\", \"y\" or \"z\", got \"{s}\"")),
+    }
+}
+
+fn pair_list(d: &Dynamic) -> Res<Vec<(f64, f64)>> {
+    let a = d
+        .read_lock::<Array>()
+        .ok_or("expected a list of [a, b] pairs")?;
+    a.iter()
+        .map(|p| {
+            let q = p.read_lock::<Array>().ok_or("expected [a, b]")?;
+            if q.len() != 2 {
+                return err("expected [a, b]");
+            }
+            Ok((num(&q[0])?, num(&q[1])?))
+        })
+        .collect()
+}
+
+fn get(o: &Map, k: &str) -> Option<Dynamic> {
+    o.get(k).cloned().filter(|d| !d.is_unit())
+}
+
+fn call_bool(ctx: &NativeCallContext, f: &FnPtr, args: impl rhai::FuncArgs) -> Res<bool> {
+    f.call_within_context::<bool>(ctx, args)
+}
+
+macro_rules! reg {
+    ($e:ident, $name:expr, |$($a:ident),*| $body:expr) => {
+        $e.register_fn($name, move |$($a: Dynamic),*| -> Res<_> { $body });
+    };
+}
+
+fn register_math(e: &mut Engine) {
+    e.register_type_with_name::<Vec3>("Vec3")
+        .register_get_set("x", |v: &mut Vec3| v.x, |v: &mut Vec3, x: f64| v.x = x)
+        .register_get_set("y", |v: &mut Vec3| v.y, |v: &mut Vec3, x: f64| v.y = x)
+        .register_get_set("z", |v: &mut Vec3| v.z, |v: &mut Vec3, x: f64| v.z = x)
+        .register_fn("to_string", |v: &mut Vec3| {
+            format!("vec3({}, {}, {})", v.x, v.y, v.z)
+        })
+        .register_fn("to_debug", |v: &mut Vec3| {
+            format!("vec3({}, {}, {})", v.x, v.y, v.z)
+        })
+        .register_fn("+", |a: Vec3, b: Vec3| a + b)
+        .register_fn("-", |a: Vec3, b: Vec3| a - b)
+        .register_fn("-", |a: Vec3| -a)
+        .register_fn("*", |a: Vec3, b: Vec3| a.mul_elem(b))
+        .register_fn("*", |a: Vec3, s: f64| a * s)
+        .register_fn("*", |a: Vec3, s: INT| a * s as f64)
+        .register_fn("*", |s: f64, a: Vec3| a * s)
+        .register_fn("*", |s: INT, a: Vec3| a * s as f64)
+        .register_fn("/", |a: Vec3, s: f64| a / s)
+        .register_fn("/", |a: Vec3, s: INT| a / s as f64)
+        .register_fn("==", |a: Vec3, b: Vec3| a == b)
+        .register_fn("dot", |a: Vec3, b: Vec3| a.dot(b))
+        .register_fn("cross", |a: Vec3, b: Vec3| a.cross(b))
+        .register_fn("length", |a: Vec3| a.length())
+        .register_fn("normalize", |a: Vec3| a.normalize())
+        .register_fn("to_array", |a: Vec3| color_dyn(a.to_array()));
+    reg!(e, "vec3", |x, y, z| Ok(Vec3::new(
+        num(&x)?,
+        num(&y)?,
+        num(&z)?
+    )));
+    reg!(e, "vec3", |p| pt(&p));
+    // points given as arrays mix with vectors
+    e.register_fn("+", |a: Vec3, b: Array| -> Res<Vec3> {
+        Ok(a + pt(&Dynamic::from_array(b))?)
+    });
+    e.register_fn("-", |a: Vec3, b: Array| -> Res<Vec3> {
+        Ok(a - pt(&Dynamic::from_array(b))?)
+    });
+
+    e.register_fn("PI", || PI);
+    reg!(e, "radians", |d| Ok(num(&d)?.to_radians()));
+    reg!(e, "degrees", |r| Ok(num(&r)?.to_degrees()));
+    reg!(e, "atan2", |y, x| Ok(num(&y)?.atan2(num(&x)?)));
+    reg!(e, "hypot", |a, b| Ok(num(&a)?.hypot(num(&b)?)));
+    reg!(e, "clamp", |x, lo, hi| Ok(
+        num(&x)?.clamp(num(&lo)?, num(&hi)?)
+    ));
+    reg!(e, "lerp", |a, b, t| {
+        let (a, b, t) = (num(&a)?, num(&b)?, num(&t)?);
+        Ok(a + (b - a) * t)
+    });
+    reg!(e, "smoothstep", |a, b, x| {
+        let t = ((num(&x)? - num(&a)?) / (num(&b)? - num(&a)?)).clamp(0.0, 1.0);
+        Ok(t * t * (3.0 - 2.0 * t))
+    });
+    reg!(e, "linspace", |a, b, n| {
+        let (a, b, n) = (num(&a)?, num(&b)?, count(&n, "linspace count")?);
+        Ok((0..n)
+            .map(|i| {
+                Dynamic::from_float(if n == 1 {
+                    a
+                } else {
+                    a + (b - a) * i as f64 / (n - 1) as f64
+                })
+            })
+            .collect::<Array>())
+    });
+    // np.interp: piecewise linear through (xs, ys), clamped at the ends; xs ascending
+    reg!(e, "interp", |x, xs, ys| {
+        let (x, xs, ys) = (num(&x)?, nums(&xs)?, nums(&ys)?);
+        if xs.len() != ys.len() || xs.is_empty() {
+            return err("interp: xs and ys need the same nonzero length");
+        }
+        if x <= xs[0] {
+            return Ok(ys[0]);
+        }
+        for i in 1..xs.len() {
+            if x <= xs[i] {
+                let t = (x - xs[i - 1]) / (xs[i] - xs[i - 1]).max(1e-300);
+                return Ok(ys[i - 1] + (ys[i] - ys[i - 1]) * t);
+            }
+        }
+        Ok(*ys.last().unwrap())
+    });
+    reg!(e, "fmin", |a, b| Ok(num(&a)?.min(num(&b)?)));
+    reg!(e, "fmax", |a, b| Ok(num(&a)?.max(num(&b)?)));
+
+    // colors
+    reg!(e, "hx", |c| Ok(color_dyn(rgb(&c)?)));
+    reg!(e, "mix", |a, b, t| Ok(color_dyn(mix(
+        rgb(&a)?,
+        rgb(&b)?,
+        num(&t)?
+    ))));
+
+    // noise and seeded randomness
+    reg!(e, "fbm", |x, y, seed| Ok(noise::fbm(
+        num(&x)?,
+        num(&y)?,
+        num(&seed)? as i64,
+        5
+    )));
+    reg!(e, "fbm", |x, y, seed, oct| Ok(noise::fbm(
+        num(&x)?,
+        num(&y)?,
+        num(&seed)? as i64,
+        count(&oct, "octaves")? as u32
+    )));
+    reg!(e, "value_noise", |x, y, seed| Ok(noise::value(
+        num(&x)?,
+        num(&y)?,
+        num(&seed)? as i64
+    )));
+    reg!(e, "hash2", |a, b| Ok(noise::hash2(
+        num(&a)? as i64,
+        num(&b)? as i64
+    )));
+    e.register_type_with_name::<Rng>("Rng")
+        .register_fn("f", |r: &mut Rng| r.next_f64())
+        .register_fn("pick", |r: &mut Rng, a: Array| -> Res<Dynamic> {
+            if a.is_empty() {
+                return err("pick from an empty list");
+            }
+            Ok(a[r.below(a.len() as u64) as usize].clone())
+        })
+        .register_fn("int", |r: &mut Rng, n: INT| -> Res<INT> {
+            if n <= 0 {
+                return err("rng.int(n) needs n > 0");
+            }
+            Ok(r.below(n as u64) as INT)
+        });
+    e.register_fn("range", |r: &mut Rng, a: Dynamic, b: Dynamic| -> Res<f64> {
+        Ok(r.range(num(&a)?, num(&b)?))
+    });
+    reg!(e, "rng", |seed| Ok(Rng::new(num(&seed)? as u64)));
+}
+
+fn register_prims(e: &mut Engine) {
+    reg!(e, "box", |w, h, d| Ok(prims::box_(
+        num(&w)?,
+        num(&h)?,
+        num(&d)?,
+        DEFAULT_COLOR
+    )));
+    reg!(e, "roundbox", |w, h, d, r, c| Ok(prims::roundbox(
+        num(&w)?,
+        num(&h)?,
+        num(&d)?,
+        num(&r)?,
+        rgb(&c)?,
+    )));
+    reg!(e, "box", |w, h, d, c| Ok(prims::box_(
+        num(&w)?,
+        num(&h)?,
+        num(&d)?,
+        rgb(&c)?
+    )));
+    reg!(e, "cylinder", |r, h| Ok(prims::cylinder(
+        num(&r)?,
+        num(&h)?,
+        24,
+        DEFAULT_COLOR
+    )));
+    reg!(e, "cylinder", |r, h, s| Ok(prims::cylinder(
+        num(&r)?,
+        num(&h)?,
+        count(&s, "segments")?,
+        DEFAULT_COLOR
+    )));
+    reg!(e, "cylinder", |r, h, s, c| Ok(prims::cylinder(
+        num(&r)?,
+        num(&h)?,
+        count(&s, "segments")?,
+        rgb(&c)?
+    )));
+    reg!(e, "cone", |r, h| Ok(prims::cone(
+        num(&r)?,
+        num(&h)?,
+        24,
+        DEFAULT_COLOR
+    )));
+    reg!(e, "cone", |r, h, s| Ok(prims::cone(
+        num(&r)?,
+        num(&h)?,
+        count(&s, "segments")?,
+        DEFAULT_COLOR
+    )));
+    reg!(e, "cone", |r, h, s, c| Ok(prims::cone(
+        num(&r)?,
+        num(&h)?,
+        count(&s, "segments")?,
+        rgb(&c)?
+    )));
+    reg!(e, "sphere", |r| Ok(prims::sphere(
+        num(&r)?,
+        24,
+        16,
+        DEFAULT_COLOR
+    )));
+    reg!(e, "sphere", |r, s, k| Ok(prims::sphere(
+        num(&r)?,
+        count(&s, "segments")?,
+        count(&k, "rings")?,
+        DEFAULT_COLOR
+    )));
+    reg!(e, "sphere", |r, s, k, c| Ok(prims::sphere(
+        num(&r)?,
+        count(&s, "segments")?,
+        count(&k, "rings")?,
+        rgb(&c)?
+    )));
+    reg!(e, "torus", |rr, r| Ok(prims::torus(
+        num(&rr)?,
+        num(&r)?,
+        32,
+        12,
+        DEFAULT_COLOR
+    )));
+    reg!(e, "torus", |rr, r, s, k, c| Ok(prims::torus(
+        num(&rr)?,
+        num(&r)?,
+        count(&s, "segments")?,
+        count(&k, "sides")?,
+        rgb(&c)?
+    )));
+    reg!(e, "lathe", |p, s| Ok(prims::lathe(
+        &pair_list(&p)?,
+        count(&s, "segments")?,
+        DEFAULT_COLOR,
+        true
+    )));
+    reg!(e, "lathe", |p, s, c| Ok(prims::lathe(
+        &pair_list(&p)?,
+        count(&s, "segments")?,
+        rgb(&c)?,
+        true
+    )));
+    reg!(e, "lathe", |p, s, c, cap| Ok(prims::lathe(
+        &pair_list(&p)?,
+        count(&s, "segments")?,
+        rgb(&c)?,
+        cap.as_bool().unwrap_or(true)
+    )));
+    let tube = |path: Dynamic, r: Dynamic, s: usize, c: Rgb| -> Res<Mesh> {
+        let (path, r) = (points(&path)?, nums(&r)?);
+        if path.len() < 2 || (r.len() != 1 && r.len() != path.len()) {
+            return err("tube: needs >= 2 points and one radius or one per point");
+        }
+        Ok(prims::tube(&path, &r, s, c))
+    };
+    e.register_fn("tube", move |p: Dynamic, r: Dynamic| {
+        tube(p, r, 12, DEFAULT_COLOR)
+    });
+    e.register_fn("tube", move |p: Dynamic, r: Dynamic, s: Dynamic| {
+        tube(p, r, count(&s, "sides")?, DEFAULT_COLOR)
+    });
+    e.register_fn(
+        "tube",
+        move |p: Dynamic, r: Dynamic, s: Dynamic, c: Dynamic| {
+            tube(p, r, count(&s, "sides")?, rgb(&c)?)
+        },
+    );
+    reg!(e, "icosphere", |r, sub, c| Ok(prims::icosphere(
+        num(&r)?,
+        count(&sub, "subdivisions")?.min(6),
+        rgb(&c)?
+    )));
+    reg!(e, "capsule", |r, h, c| Ok(prims::capsule(
+        num(&r)?,
+        num(&h)?,
+        16,
+        4,
+        rgb(&c)?
+    )));
+    reg!(e, "capsule", |r, h, s, k, c| Ok(prims::capsule(
+        num(&r)?,
+        num(&h)?,
+        count(&s, "segments")?,
+        count(&k, "rings")?,
+        rgb(&c)?
+    )));
+    reg!(e, "plane", |w, d, c| Ok(prims::plane(
+        num(&w)?,
+        num(&d)?,
+        rgb(&c)?
+    )));
+    // raw mesh from points and triangles
+    reg!(e, "mesh", |v, f, c| {
+        let v = points(&v)?;
+        let tris = f
+            .read_lock::<Array>()
+            .ok_or("faces: list of [a, b, c]")?
+            .iter()
+            .map(|t| {
+                let t = t.read_lock::<Array>().ok_or("face: [a, b, c]")?;
+                if t.len() != 3 {
+                    return err("face: [a, b, c]");
+                }
+                let ix: Vec<u32> = t
+                    .iter()
+                    .map(|x| {
+                        x.as_int()
+                            .map(|i| i as u32)
+                            .map_err(|_| "face index must be an integer".into())
+                    })
+                    .collect::<Res<_>>()?;
+                if ix.iter().any(|&i| i as usize >= v.len()) {
+                    return err("face index out of range");
+                }
+                Ok([ix[0], ix[1], ix[2]])
+            })
+            .collect::<Res<Vec<_>>>()?;
+        Ok(Mesh::new(v, tris, rgb(&c)?))
+    });
+}
+
+fn register_mesh(e: &mut Engine) {
+    e.register_type_with_name::<Mesh>("Mesh")
+        .register_get_set(
+            "name",
+            |m: &mut Mesh| rhai::ImmutableString::from(m.name.as_str()),
+            |m: &mut Mesh, n: rhai::ImmutableString| m.name = n.to_string(),
+        )
+        .register_get("triangles", |m: &mut Mesh| m.f.len() as INT)
+        .register_get("vertex_count", |m: &mut Mesh| m.v.len() as INT)
+        .register_fn("to_string", |m: &mut Mesh| {
+            format!("Mesh({:?}, {} triangles)", m.name, m.f.len())
+        })
+        .register_fn("to_debug", |m: &mut Mesh| {
+            format!("Mesh({:?}, {} triangles)", m.name, m.f.len())
+        })
+        .register_fn("+", |a: Mesh, b: Mesh| a.add(&b))
+        .register_fn("named", |m: &mut Mesh, n: &str| m.named(n))
+        .register_fn("glowing", |m: &mut Mesh| m.glowing())
+        .register_fn("metallic", |m: &mut Mesh| m.metallic())
+        .register_fn("shade_smooth", |m: &mut Mesh| m.shade_smooth())
+        .register_fn("mirror_x", |m: &mut Mesh| m.mirror_x())
+        .register_fn("copy", |m: &mut Mesh| m.clone())
+        .register_fn("is_empty", |m: &mut Mesh| m.is_empty())
+        .register_fn("volume", |m: &mut Mesh| m.volume())
+        .register_fn("layer", |m: &mut Mesh, n: &str| -> Res<Mesh> {
+            m.layer(n)
+                .ok_or_else(|| format!("no layer named \"{n}\"").into())
+        })
+        .register_fn("layer_names", |m: &mut Mesh| {
+            m.layers()
+                .into_iter()
+                .map(|(n, _)| Dynamic::from(n))
+                .collect::<Array>()
+        })
+        .register_fn("bounds", |m: &mut Mesh| {
+            let (lo, hi) = m.bounds();
+            vec![Dynamic::from(lo), Dynamic::from(hi)]
+        })
+        .register_fn("center", |m: &mut Mesh| {
+            let (lo, hi) = m.bounds();
+            (lo + hi) * 0.5
+        })
+        // mean of all vertices (numpy `m.v.mean(0)`)
+        .register_fn("mean", |m: &mut Mesh| {
+            let n = m.v.len().max(1) as f64;
+            m.v.iter().fold(Vec3::ZERO, |a, b| a + *b) / n
+        })
+        .register_fn("vertices", |m: &mut Mesh| {
+            m.v.iter().map(|p| Dynamic::from(*p)).collect::<Array>()
+        })
+        .register_fn(
+            "rotate",
+            |m: &mut Mesh, a: &str, deg: Dynamic| -> Res<Mesh> {
+                Ok(m.rotate(axis(a)?, num(&deg)?))
+            },
+        )
+        .register_fn(
+            "rotate",
+            |m: &mut Mesh, a: &str, deg: Dynamic, about: Dynamic| -> Res<Mesh> {
+                Ok(m.rotate_about(axis(a)?, num(&deg)?, pt(&about)?))
+            },
+        )
+        .register_fn("paint", |m: &mut Mesh, c: Dynamic| -> Res<Mesh> {
+            Ok(m.paint(rgb(&c)?))
+        });
+    e.register_fn(
+        "move",
+        |m: &mut Mesh, x: Dynamic, y: Dynamic, z: Dynamic| -> Res<Mesh> {
+            Ok(m.move_by(num(&x)?, num(&y)?, num(&z)?))
+        },
+    );
+    e.register_fn("move", |m: &mut Mesh, p: Dynamic| -> Res<Mesh> {
+        let p = pt(&p)?;
+        Ok(m.move_by(p.x, p.y, p.z))
+    });
+    e.register_fn("scale", |m: &mut Mesh, s: Dynamic| -> Res<Mesh> {
+        let s = num(&s)?;
+        Ok(m.scale(s, s, s))
+    });
+    e.register_fn(
+        "scale",
+        |m: &mut Mesh, x: Dynamic, y: Dynamic, z: Dynamic| -> Res<Mesh> {
+            Ok(m.scale(num(&x)?, num(&y)?, num(&z)?))
+        },
+    );
+    // callbacks: f(centroid) for faces, f(point) for vertices
+    e.register_fn(
+        "paint_where",
+        |ctx: NativeCallContext, m: &mut Mesh, f: FnPtr, c: Dynamic| -> Res<Mesh> {
+            let col = rgb(&c)?;
+            let mut out = m.clone();
+            for i in 0..out.f.len() {
+                if call_bool(&ctx, &f, (out.centroid(i),))? {
+                    out.c[i] = col;
+                }
+            }
+            Ok(out)
+        },
+    );
+    e.register_fn(
+        "drop_where",
+        |ctx: NativeCallContext, m: &mut Mesh, f: FnPtr| -> Res<Mesh> {
+            let mut drop = Vec::with_capacity(m.f.len());
+            for i in 0..m.f.len() {
+                drop.push(call_bool(&ctx, &f, (m.centroid(i),))?);
+            }
+            let mut it = drop.into_iter();
+            Ok(m.drop_where(|_| it.next().unwrap_or(false)))
+        },
+    );
+    // f(centroid, normal) -> color
+    e.register_fn(
+        "paint_by",
+        |ctx: NativeCallContext, m: &mut Mesh, f: FnPtr| -> Res<Mesh> {
+            let mut out = m.clone();
+            let normals = out.face_normals();
+            for i in 0..out.f.len() {
+                let c: Dynamic = f.call_within_context(&ctx, (out.centroid(i), normals[i]))?;
+                out.c[i] = rgb(&c)?;
+            }
+            Ok(out)
+        },
+    );
+    // f(centroid, normal) -> bool: reverse winding of the matching faces
+    e.register_fn(
+        "flip_where",
+        |ctx: NativeCallContext, m: &mut Mesh, f: FnPtr| -> Res<Mesh> {
+            let mut out = m.clone();
+            let normals = out.face_normals();
+            for i in 0..out.f.len() {
+                if call_bool(&ctx, &f, (out.centroid(i), normals[i]))? {
+                    out.f[i].reverse();
+                }
+            }
+            Ok(out)
+        },
+    );
+    // f(point) -> point
+    e.register_fn(
+        "map_vertices",
+        |ctx: NativeCallContext, m: &mut Mesh, f: FnPtr| -> Res<Mesh> {
+            let mut out = m.clone();
+            for p in out.v.iter_mut() {
+                let q: Dynamic = f.call_within_context(&ctx, (*p,))?;
+                *p = pt(&q)?;
+            }
+            Ok(out)
+        },
+    );
+    e.register_fn("outward", |m: &mut Mesh| m.clone().outward());
+    e.register_fn("join", |parts: Array| -> Res<Mesh> {
+        let ms: Vec<Mesh> = parts
+            .into_iter()
+            .filter(|d| !d.is_unit())
+            .map(|d| {
+                d.try_cast::<Mesh>()
+                    .ok_or_else(|| "join: every item must be a mesh".into())
+            })
+            .collect::<Res<_>>()?;
+        Ok(Mesh::join(&ms))
+    });
+}
+
+fn sdf_of(d: &Dynamic) -> Res<Sdf> {
+    d.clone()
+        .try_cast::<Sdf>()
+        .ok_or_else(|| format!("expected an sdf, got {}", d.type_name()).into())
+}
+
+fn sdf_list(a: &Array) -> Res<Vec<Sdf>> {
+    if a.is_empty() {
+        return err("needs at least one sdf");
+    }
+    a.iter().map(sdf_of).collect()
+}
+
+fn mesh_options(o: &Map) -> Res<MeshOptions> {
+    let mut m = MeshOptions::default();
+    for k in o.keys() {
+        if !["lo", "hi", "res", "color", "smooth_iter"].contains(&k.as_str()) {
+            return err(format!(
+                "sdf::mesh: unknown option \"{k}\" (lo, hi, res, color, smooth_iter)"
+            ));
+        }
+    }
+    if let Some(v) = get(o, "lo") {
+        m.lo = pt(&v)?;
+    }
+    if let Some(v) = get(o, "hi") {
+        m.hi = pt(&v)?;
+    }
+    if let Some(v) = get(o, "res") {
+        m.res = num(&v)?;
+        if !(m.res > 0.0005) {
+            return err("sdf::mesh: res must be > 0.0005 m");
+        }
+    }
+    if let Some(v) = get(o, "color") {
+        m.color = Some(rgb(&v)?);
+    }
+    if let Some(v) = get(o, "smooth_iter") {
+        m.smooth_iter = count(&v, "smooth_iter")?.min(8);
+    }
+    let cells = ((m.hi - m.lo).x / m.res) * ((m.hi - m.lo).y / m.res) * ((m.hi - m.lo).z / m.res);
+    if cells > 4e8 {
+        return err("sdf::mesh: search box too large for this res; tighten lo/hi or raise res");
+    }
+    Ok(m)
+}
+
+fn register_sdf(e: &mut Engine) {
+    e.register_type_with_name::<Sdf>("Sdf");
+    e.register_type_with_name::<Part>("Part");
+    e.register_type_with_name::<Scene>("Scene");
+    e.register_fn("eval", |f: &mut Sdf, p: Dynamic| -> Res<f64> {
+        Ok(f.eval(pt(&p)?))
+    });
+    let mut m = Module::new();
+    m.set_native_fn("sphere", |c: Dynamic, r: Dynamic| {
+        Ok(sdf::sphere(pt(&c)?, num(&r)?))
+    });
+    m.set_native_fn("ellipsoid", |c: Dynamic, r: Dynamic| {
+        Ok(sdf::ellipsoid(pt(&c)?, pt(&r)?))
+    });
+    m.set_native_fn("capsule", |a: Dynamic, b: Dynamic, r: Dynamic| {
+        let r = num(&r)?;
+        Ok(sdf::capsule(pt(&a)?, pt(&b)?, r, r))
+    });
+    m.set_native_fn(
+        "capsule",
+        |a: Dynamic, b: Dynamic, ra: Dynamic, rb: Dynamic| {
+            Ok(sdf::capsule(pt(&a)?, pt(&b)?, num(&ra)?, num(&rb)?))
+        },
+    );
+    m.set_native_fn("box", |c: Dynamic, h: Dynamic| {
+        Ok(sdf::box_(pt(&c)?, pt(&h)?, 0.0))
+    });
+    m.set_native_fn("box", |c: Dynamic, h: Dynamic, r: Dynamic| {
+        Ok(sdf::box_(pt(&c)?, pt(&h)?, num(&r)?))
+    });
+    m.set_native_fn(
+        "polygon_extrusion",
+        |pts: Array,
+         z: Dynamic,
+         depth: Dynamic,
+         curvature: Dynamic,
+         wave: Dynamic,
+         frequency: Dynamic| {
+            let points: Vec<(f64, f64)> = pts
+                .iter()
+                .map(|p| {
+                    let p = nums(p)?;
+                    if p.len() != 2 {
+                        return err("polygon_extrusion points must be [x,y]");
+                    }
+                    Ok((p[0], p[1]))
+                })
+                .collect::<Res<_>>()?;
+            if points.len() < 3 {
+                return err("polygon_extrusion needs at least 3 points");
+            }
+            Ok(sdf::polygon_extrusion(
+                &points,
+                num(&z)?,
+                num(&depth)?,
+                num(&curvature)?,
+                num(&wave)?,
+                num(&frequency)?,
+            ))
+        },
+    );
+    m.set_native_fn(
+        "cone_y",
+        |c: Dynamic, r0: Dynamic, r1: Dynamic, h: Dynamic| {
+            Ok(sdf::cone_y(pt(&c)?, num(&r0)?, num(&r1)?, num(&h)?))
+        },
+    );
+    m.set_native_fn("torus", |c: Dynamic, rr: Dynamic, r: Dynamic| {
+        Ok(sdf::torus(pt(&c)?, num(&rr)?, num(&r)?))
+    });
+    m.set_native_fn("union", |a: Array| Ok(sdf::union(&sdf_list(&a)?)));
+    m.set_native_fn("smooth", |a: Array, k: Dynamic| {
+        Ok(sdf::smooth(&sdf_list(&a)?, num(&k)?))
+    });
+    m.set_native_fn("cut", |f: Dynamic, g: Dynamic| {
+        Ok(sdf::cut(&sdf_of(&f)?, &sdf_of(&g)?))
+    });
+    m.set_native_fn("intersect", |f: Dynamic, g: Dynamic| {
+        Ok(sdf::intersect(&sdf_of(&f)?, &sdf_of(&g)?))
+    });
+    m.set_native_fn("mirror_x", |f: Dynamic| Ok(sdf::mirror_x(&sdf_of(&f)?)));
+    m.set_native_fn("shell", |f: Dynamic, gap: Dynamic| {
+        Ok(sdf::shell(&sdf_of(&f)?, num(&gap)?))
+    });
+    m.set_native_fn("slab_y", |f: Dynamic, y0: Dynamic, y1: Dynamic| {
+        let b = |d: &Dynamic, inf: f64| if d.is_unit() { Ok(inf) } else { num(d) };
+        Ok(sdf::slab_y(
+            &sdf_of(&f)?,
+            b(&y0, f64::NEG_INFINITY)?,
+            b(&y1, f64::INFINITY)?,
+        ))
+    });
+    m.set_native_fn("translate", |f: Dynamic, t: Dynamic| {
+        Ok(sdf::translate(&sdf_of(&f)?, pt(&t)?))
+    });
+    // twist around the Y axis: `rate` radians per meter
+    m.set_native_fn("twist_y", |f: Dynamic, rate: Dynamic| {
+        let rate = num(&rate)?;
+        Ok(sdf::warp(&sdf_of(&f)?, move |p| {
+            let (s, c) = (p.y * rate).sin_cos();
+            Vec3::new(c * p.x - s * p.z, p.y, s * p.x + c * p.z)
+        }))
+    });
+    m.set_native_fn("part", |f: Dynamic, c: Dynamic| {
+        Ok(sdf::part(sdf_of(&f)?, rgb(&c)?, "", None))
+    });
+    m.set_native_fn("part", |f: Dynamic, c: Dynamic, name: Dynamic| {
+        Ok(sdf::part(sdf_of(&f)?, rgb(&c)?, &name.to_string(), None))
+    });
+    m.set_native_fn(
+        "part",
+        |f: Dynamic, c: Dynamic, name: Dynamic, k: Dynamic| {
+            let k = if k.is_unit() { None } else { Some(num(&k)?) };
+            Ok(sdf::part(sdf_of(&f)?, rgb(&c)?, &name.to_string(), k))
+        },
+    );
+    let scene = |parts: Array, k: f64| -> Res<Sdf> {
+        if parts.is_empty() {
+            return err("sdf::scene needs at least one part");
+        }
+        let ps: Vec<Part> = parts
+            .into_iter()
+            .map(|d| {
+                d.try_cast::<Part>()
+                    .ok_or_else(|| "sdf::scene: items must be sdf::part(...)".into())
+            })
+            .collect::<Res<_>>()?;
+        Ok(Scene::new(ps, k).to_sdf())
+    };
+    m.set_native_fn("scene", move |parts: Array| scene(parts, 0.02));
+    m.set_native_fn("scene", move |parts: Array, k: Dynamic| {
+        scene(parts, num(&k)?)
+    });
+    m.set_native_fn("mirror_scene", |f: Dynamic| {
+        let f = sdf_of(&f)?;
+        match f.scene() {
+            Some(sc) => Ok(sc.mirrored().to_sdf()),
+            None => err("sdf::mirror_scene needs a scene"),
+        }
+    });
+    m.set_native_fn("mesh", |f: Dynamic| {
+        Ok(sdf::mesh(&sdf_of(&f)?, &MeshOptions::default()))
+    });
+    m.set_native_fn("mesh", |f: Dynamic, o: Map| {
+        Ok(sdf::mesh(&sdf_of(&f)?, &mesh_options(&o)?))
+    });
+    e.register_static_module("sdf", m.into());
+}
+
+fn register_procedural(e: &mut Engine) {
+    let mut s = Module::new();
+    s.set_native_fn("shell_scutes", || Ok(scenery::shell_scutes()));
+    s.set_native_fn("tree", |seed: Dynamic| {
+        Ok(scenery::tree(num(&seed)? as u64, false))
+    });
+    s.set_native_fn("tree", |seed: Dynamic, cherry: bool| {
+        Ok(scenery::tree(num(&seed)? as u64, cherry))
+    });
+    s.set_native_fn("pine", |seed: Dynamic| {
+        Ok(scenery::pine(num(&seed)? as u64))
+    });
+    s.set_native_fn("bamboo", |seed: Dynamic| {
+        Ok(scenery::bamboo(num(&seed)? as u64))
+    });
+    s.set_native_fn("rocks", |seed: Dynamic| {
+        Ok(scenery::rocks(num(&seed)? as u64, false))
+    });
+    s.set_native_fn("rocks", |seed: Dynamic, standing: bool| {
+        Ok(scenery::rocks(num(&seed)? as u64, standing))
+    });
+    s.set_native_fn("cloud", |seed: Dynamic| {
+        Ok(scenery::cloud(num(&seed)? as u64))
+    });
+    s.set_native_fn("house", |seed: Dynamic| {
+        Ok(scenery::house(num(&seed)? as u64))
+    });
+    s.set_native_fn("tower", |seed: Dynamic| {
+        Ok(scenery::tower(num(&seed)? as u64))
+    });
+    s.set_native_fn(
+        "pagoda",
+        |t: Dynamic, b: Dynamic, tp: Dynamic, st: Dynamic| {
+            Ok(scenery::pagoda(
+                count(&t, "tiers")?,
+                num(&b)?,
+                num(&tp)?,
+                num(&st)?,
+            ))
+        },
+    );
+    s.set_native_fn("roof", |w: Dynamic, d: Dynamic, h: Dynamic, c: Dynamic| {
+        Ok(scenery::roof(
+            num(&w)?,
+            num(&d)?,
+            num(&h)?,
+            rgb(&c)?,
+            4,
+            0.25,
+        ))
+    });
+    s.set_native_fn(
+        "roof",
+        |w: Dynamic, d: Dynamic, h: Dynamic, c: Dynamic, segs: Dynamic, curve: Dynamic| {
+            Ok(scenery::roof(
+                num(&w)?,
+                num(&d)?,
+                num(&h)?,
+                rgb(&c)?,
+                count(&segs, "segments")?,
+                num(&curve)?,
+            ))
+        },
+    );
+    s.set_native_fn("blob", |c: Dynamic, r: Dynamic, pal: Array, rng: Rng| {
+        let mut rng = rng;
+        Ok(scenery::blob(
+            pt(&c)?,
+            pt(&r)?,
+            palette(&pal)?,
+            &mut rng,
+            None,
+            0.18,
+        ))
+    });
+    s.set_native_fn("bezier", |ctrl: Dynamic, n: Dynamic| {
+        let p = points(&ctrl)?;
+        if p.len() != 4 {
+            return err("bezier needs 4 control points");
+        }
+        Ok(
+            scenery::bezier(&[p[0], p[1], p[2], p[3]], count(&n, "segments")?)
+                .into_iter()
+                .map(Dynamic::from)
+                .collect::<Array>(),
+        )
+    });
+    s.set_native_fn("island", |seed: Dynamic, radius: Dynamic| {
+        Ok(scenery::Island::new(
+            num(&seed)? as i64,
+            num(&radius)?,
+            170,
+            560,
+        ))
+    });
+    s.set_native_fn(
+        "island",
+        |seed: Dynamic, radius: Dynamic, rings: Dynamic, slices: Dynamic| {
+            Ok(scenery::Island::new(
+                num(&seed)? as i64,
+                num(&radius)?,
+                count(&rings, "rings")?.max(2),
+                count(&slices, "slices")?.max(8),
+            ))
+        },
+    );
+    e.register_static_module("scenery", s.into());
+
+    e.register_type_with_name::<scenery::Island>("Island")
+        .register_get("radius", |i: &mut scenery::Island| i.radius)
+        .register_fn("ground", |i: &mut scenery::Island| i.ground())
+        .register_fn("cliffs", |i: &mut scenery::Island| i.cliffs())
+        .register_fn("water", |i: &mut scenery::Island| i.water());
+    e.register_fn(
+        "border",
+        |i: &mut scenery::Island, a: Dynamic| -> Res<f64> { Ok(i.border(num(&a)?)) },
+    );
+    e.register_fn(
+        "height",
+        |i: &mut scenery::Island, x: Dynamic, z: Dynamic| -> Res<f64> {
+            Ok(i.height(num(&x)?, num(&z)?))
+        },
+    );
+    e.register_fn(
+        "inside",
+        |i: &mut scenery::Island, x: Dynamic, z: Dynamic, m: Dynamic| -> Res<bool> {
+            Ok(i.inside(num(&x)?, num(&z)?, num(&m)?))
+        },
+    );
+    e.register_fn(
+        "occupied",
+        |i: &mut scenery::Island, x: Dynamic, z: Dynamic, c: Dynamic| -> Res<bool> {
+            Ok(i.occupied(num(&x)?, num(&z)?, num(&c)?))
+        },
+    );
+    e.register_fn(
+        "path_dist",
+        |i: &mut scenery::Island, x: Dynamic, z: Dynamic| -> Res<f64> {
+            Ok(i.path_dist(num(&x)?, num(&z)?))
+        },
+    );
+    e.register_fn(
+        "add_path",
+        |i: &mut scenery::Island, pts: Dynamic| -> Res<()> {
+            let p = pair_list(&pts)?;
+            if p.len() < 2 {
+                return err("add_path needs >= 2 points");
+            }
+            i.add_path(&p, 40);
+            Ok(())
+        },
+    );
+    e.register_fn(
+        "add_pond",
+        |i: &mut scenery::Island, x: Dynamic, z: Dynamic, r: Dynamic| -> Res<()> {
+            i.ponds.push(((num(&x)?, num(&z)?), num(&r)?));
+            Ok(())
+        },
+    );
+    e.register_fn(
+        "add_flat",
+        |i: &mut scenery::Island, x: Dynamic, z: Dynamic, r: Dynamic| -> Res<()> {
+            i.flat.push(((num(&x)?, num(&z)?), num(&r)?));
+            Ok(())
+        },
+    );
+
+    let mut a = Module::new();
+    a.set_native_fn("hall", |seed: Dynamic| {
+        Ok(arch::hall(num(&seed)? as u64, arch::team_red()))
+    });
+    a.set_native_fn("hall", |seed: Dynamic, team: Dynamic| {
+        Ok(arch::hall(num(&seed)? as u64, rgb(&team)?))
+    });
+    a.set_native_fn("wall", |l: Dynamic| Ok(arch::wall(num(&l)?)));
+    a.set_native_fn("watchtower", |h: Dynamic| Ok(arch::watchtower(num(&h)?)));
+    a.set_native_fn("house", |seed: Dynamic| Ok(arch::house(num(&seed)? as u64)));
+    a.set_native_fn("pagoda", |floors: Dynamic| {
+        Ok(arch::pagoda(count(&floors, "floors")?))
+    });
+    e.register_static_module("arch", a.into());
+}
+
+fn palette(a: &Array) -> Res<[Rgb; 3]> {
+    if a.len() != 3 {
+        return err("palette: [below, side, top] colors");
+    }
+    Ok([rgb(&a[0])?, rgb(&a[1])?, rgb(&a[2])?])
+}
+
+fn register_checks(e: &mut Engine) {
+    // geometric report as a map (same keys as the build JSON)
+    e.register_fn("check", |m: &mut Mesh| -> Res<Dynamic> {
+        let r = geomeshy_validation::check::report(m, None)?;
+        rhai::serde::to_dynamic(r)
+    });
+    // clothing layer check for extra_checks(m): outer mesh vs inner sdf
+    e.register_fn(
+        "penetration",
+        |outer: Mesh, inner: Sdf, tol: Dynamic| -> Res<Dynamic> {
+            let r = geomeshy_validation::check::penetration(&outer, |p| inner.eval(p), num(&tol)?);
+            rhai::serde::to_dynamic(r)
+        },
+    );
+}
+
+/// Register the whole GeoMeshy API on an engine.
+pub fn register(e: &mut Engine) {
+    register_math(e);
+    register_prims(e);
+    register_mesh(e);
+    register_sdf(e);
+    register_procedural(e);
+    register_checks(e);
+}

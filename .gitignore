@@ -1,8 +1,4 @@
-*.egg-info/
 *.log
-__pycache__/
-examples/*/reference.png
-examples/*/reference_*.png
-examples/diorama/*.png
-examples/island/*.png
 out/
+/target/
+/node_modules/

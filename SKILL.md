@@ -1,87 +1,113 @@
 ---
 name: geoforge
-description: Build 3D models (characters, creatures, props, buildings, terrain, maps) as Python code with the Geoforge loop - plan, build, render, measure, critique, fix. Use when asked to create or improve a 3D model, game asset, diorama or map without image or 3D generators.
+description: Build 3D models with GeoMeshy's Rust engine, using compact .geo declarations or Rhai scripts. Use for characters, creatures, props, buildings, terrain, maps and dioramas when the user has not required a different tool.
 ---
 
-# Geoforge
+# GeoMeshy modeling checklist
 
-You build 3D models by writing geometry as Python, then looking at your own
-renders and numbers, and improving one iteration at a time. Read `METHOD.md`
-once; this file is the working checklist.
+Write static assemblies in the compact `.geo` language and computed models in
+`.rhai`; build through the Rust CLI, inspect the fixed-view render and report,
+then improve one visible issue at a time. Read `METHOD.md` once for the
+reasoning behind the loop.
+
+## Compact declarative models
+
+Use `.geo` for named boxes, rounded boxes, spheres, cylinders, cones, capsules
+and tori with placement, rotation, color and finish modifiers:
+
+```text
+model "Robot arm"
+style toon
+expect height 0.8..1.2
+box base 0.6 0.2 0.5 #b8b8b8 0 0.1 0
+box arm 0.2 0.6 0.2 #4d80cc 0 0.5 0
+```
+
+Each part line is `<shape> <name> <dimensions> <#RRGGBB> <x> <y> <z>`;
+append three Euler angles in degrees for local rotation and any `metal`,
+`smooth` or `glow` modifiers. Capsule and torus primitives make rounded
+mechanical links and finished joints without SDF meshing. Use `mirror source
+new_name x` for symmetric components.
+Use `.rhai` when loops, formulas, imported modules or procedural generators
+make a model shorter and clearer.
 
 ## Setup
 
 ```bash
-pip install -e .            # numpy + pillow, nothing else
-python -m meshcraft build examples/paladin/paladin.py
+cargo build --offline -p geomeshy-cli
+cargo run --offline -p geomeshy-cli -- build examples/paladin/paladin.rhai
 ```
 
-## A model file
+The CLI writes PNG, JSON checks, GLB, OBJ, STL and an HTML viewer under `out/`.
 
-```python
-from meshcraft import Mesh, prims as P, sdf as S, scenery as Sc
+## Model shape
 
-TITLE  = "Lantern · 02 form"
-EXPECT = {"height": (0.4, 0.6)}           # meters
-RULER  = 0.1                              # tick unit on the sheet
-NOTES  = ["what changed in this iteration"]
+```rhai
+const TITLE = "Lantern · 02";
+const EXPECT = #{ height: [0.4, 0.6] }; // meters
+const STYLE = "studio";
+const VIEWS = ["front", "side", "three_quarter"];
 
-def build() -> Mesh:
-    ...
+fn build() {
+    join([
+        cylinder(0.12, 0.32, 24, hx(0x64503a)).named("base"),
+        sphere(1, 24, 16, hx(0xf1c85a)).scale(0.12, 0.12, 0.12)
+            .move(0, 0.32, 0).glowing().named("light")
+    ])
+}
 ```
 
-`python -m meshcraft build file.py` writes, next to it in `out/`:
-`.png` (4-view sheet, same scale every time), `.json` (checks),
-`.glb/.obj/.stl`, `.html` (orbit viewer).
+Use one file per iteration (`iter_NN_<change>.rhai`). Import the preceding
+iteration and change only the parts called out by the critique. Keep units in
+meters, Y up and the model's front facing +Z. Give independently editable
+parts unique `.named("...")` names.
 
-## Every iteration
+## Review loop
 
-1. **Read** the last `.png` with your image tool and the last `.json`.
-2. **Write** the critique as the new file's docstring: worst problem first,
-   name the view or check where it shows.
-3. **Copy nothing**: `import iter_03 as base` and override only what the
-   critique names.
-4. **Build**, then look again. Stop when the critique list is cosmetic.
+1. Read the previous PNG and JSON report.
+2. Write the worst visible or measured issue in the next file's opening comment.
+3. Build the candidate into its own directory.
+4. Compare the fixed views at the same scale and check the JSON results.
+5. Keep iterating until remaining changes are cosmetic.
 
-## Picking the right tool
+```bash
+cargo run --offline -p geomeshy-cli -- build examples/crab/iter_03_claws.rhai --out out/candidate
+cargo run --offline -p geomeshy-cli -- compare out/baseline/model.json out/candidate/model.json --allow-change claw
+```
 
-| need | use |
+A passing geometry check does not establish visual quality. Inspect proportions,
+silhouette, material separation, attachments and the intended game camera.
+
+## Pick geometry by form
+
+| need | API |
 | --- | --- |
-| hard surface (buildings, furniture, weapons) | `prims.box/cylinder/lathe/tube`, `scenery.roof` |
-| organic (bodies, faces, creatures, rocks) | `sdf.capsule/ellipsoid` + `smooth`, then `sdf.mesh(res=0.006)` |
-| symmetric shapes | model +X only, `sdf.mirror_x` / `sdf.mirror_scene` |
-| clothes, armor | `sdf.shell(body, gap)` + own volumes, separate layer, `check.penetration` |
-| trims, eyes, patterns, snow | `Mesh.paint_where(mask, color)` |
-| terrain, islands, maps | `scenery.Island`, heightfields, `scenery.tree/pine/bamboo/rocks/house` |
-| beauty shot | `render(m, (yaw, pitch), (w, h), sun=(x, y, z), bg=rgb)` |
+| hard surface | `box`, `roundbox`, `cylinder`, `cone`, `lathe`, `tube` |
+| organic volumes | `sdf::ellipsoid`, `sdf::capsule`, `sdf::smooth`, `sdf::mesh` |
+| repeatable scenery | `scenery::tree`, `scenery::pine`, `scenery::rocks`, `scenery::island` |
+| surface markings | `paint_where`, projected mesh patches |
+| presentation | `render` for sheets, `beauty` for a PBR shot |
+
+Use meshes and SDFs for structural forms. Keep trims, emblems and small color
+areas on the surface when they do not change the silhouette.
+
+## Known Rhai module caveat
+
+Do not define a top-level function with the same name and argument count as a
+function from an imported module: Rhai can then break closures inside that
+module. Use distinct helper names, as in `iter_03_claws.rhai`. This is
+documented here; the current loader does not detect the collision.
+
+## Structured runs and MCP
+
+For guarded revisions, use the `geomeshy run` commands and inspect the generated
+Studio before accepting a candidate. See
+[`docs/agent-pipeline.md`](docs/agent-pipeline.md). The MCP server is local and
+can be launched with `geomeshy mcp --workspace <dir>`.
 
 ## Rules
 
-- Units are meters, Y is up, models face +Z, the ground is y = 0.
-- Never use image generators or 3D generation APIs. All geometry is code.
-- Keep every iteration file; never edit an old one to "fix history".
-- Name layers with `.named("robe")`: each becomes its own GLB node.
-- A failing check is not optional: fix it or explain in the critique why the
-  range was wrong.
-
-## Guard a targeted edit
-
-Build the baseline and candidate into different output directories. Compare
-their JSON reports before accepting the candidate:
-
-```bash
-python -m meshcraft build old.py --out out/baseline
-python -m meshcraft build new.py --out out/candidate
-python -m meshcraft.quality out/baseline/old.json out/candidate/new.json --allow-change eye
-```
-
-Repeat `--allow-change` for every component intentionally edited or added.
-Use `--allow-removal` only for an intentional deletion. A nonzero exit means
-a scope regression; keep the baseline and revise the candidate. A zero exit
-does not prove visual quality: inspect the fixed-view renders and investigate
-warnings. Component reports aggregate repeated names; use unique names for
-independently editable parts. See [ROADMAP.md](ROADMAP.md).
-
-## Structured runs and game assets
-
-For larger builds, follow [docs/agent-pipeline.md](docs/agent-pipeline.md): initialize a named-part plan, submit a candidate, inspect the Studio and explicitly accept or reject. A successful geometry gate is not a substitute for visual critique. Only execute trusted Python.
+- All generated geometry must come from code; do not use image or 3D generators.
+- Never rewrite a prior iteration to conceal its history.
+- A failing check must be fixed or its range corrected with an explanation.
+- Treat model scripts as executable code and only run trusted files.

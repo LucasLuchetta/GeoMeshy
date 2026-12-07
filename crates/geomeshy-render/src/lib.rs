@@ -1,0 +1,837 @@
+//! CPU renderer: the agent's eyes (port of `render.py`).
+//!
+//! No GPU, no Blender. Orthographic views with a key light, ink outlines from
+//! depth/normal breaks, a toon style, sun shadows, glow halos and contact sheets
+//! with a height ruler so an agent can compare proportions between iterations.
+
+use std::collections::HashMap;
+
+use geomeshy_core::{Mat3, Rgb, Vec3};
+use geomeshy_mesh::{rot, Axis, Mesh};
+
+pub mod beauty;
+pub mod image;
+
+pub use image::Image;
+
+/// Named camera angles: (yaw, pitch) in degrees.
+pub const VIEWS: [(&str, f64, f64); 6] = [
+    ("front", 0.0, 0.0),
+    ("side", 90.0, 0.0),
+    ("back", 180.0, 0.0),
+    ("three_quarter", 35.0, -15.0),
+    ("top", 0.0, -89.9),
+    ("game", 35.0, -52.0), // RTS / action-RPG camera
+];
+
+pub fn view_angles(name: &str) -> Option<(f64, f64)> {
+    VIEWS.iter().find(|v| v.0 == name).map(|v| (v.1, v.2))
+}
+
+const BG_TOP: Rgb = [0.93, 0.91, 0.86];
+const BG_BOT: Rgb = [0.80, 0.78, 0.73];
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    /// Smooth light, thin ink lines.
+    Studio,
+    /// 3 flat tones, cool shadows, thick ink line around every named part.
+    Toon,
+}
+
+impl Style {
+    pub fn parse(s: &str) -> Option<Style> {
+        match s {
+            "studio" => Some(Style::Studio),
+            "toon" => Some(Style::Toon),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct RenderOptions {
+    /// (yaw, pitch) in degrees.
+    pub view: (f64, f64),
+    pub size: (usize, usize),
+    /// (center, half height) to keep the scale fixed between renders.
+    pub frame: Option<(Vec3, f64)>,
+    pub outline: bool,
+    /// Supersampling factor.
+    pub ss: usize,
+    /// World-space direction TO the sun: world lighting and cast shadows (scenery).
+    /// `None` = studio light attached to the camera (for sheets).
+    pub sun: Option<Vec3>,
+    /// Flat background, or `None` for the paper gradient.
+    pub bg: Option<Rgb>,
+    pub ink: f64,
+    pub style: Style,
+    /// Ink thickness in output pixels for the toon style.
+    pub line: f64,
+}
+
+impl Default for RenderOptions {
+    fn default() -> Self {
+        RenderOptions {
+            view: (35.0, -15.0),
+            size: (512, 512),
+            frame: None,
+            outline: true,
+            ss: 2,
+            sun: None,
+            bg: None,
+            ink: 0.75,
+            style: Style::Studio,
+            line: 1.6,
+        }
+    }
+}
+
+fn mat_t(m: &Mat3) -> Mat3 {
+    let a = m.0;
+    Mat3([
+        [a[0][0], a[1][0], a[2][0]],
+        [a[0][1], a[1][1], a[2][1]],
+        [a[0][2], a[1][2], a[2][2]],
+    ])
+}
+
+fn clamp01(c: Rgb) -> Rgb {
+    c.map(|x| x.clamp(0.0, 1.0))
+}
+
+fn scale_rgb(c: Rgb, s: f64) -> Rgb {
+    c.map(|x| x * s)
+}
+
+/// Z-buffer rasterizer over screen-space vertices. Larger z = closer.
+/// Returns (zbuf, face id or -1).
+fn raster(
+    sx: &[f64],
+    sy: &[f64],
+    sz: &[f64],
+    f: &[[u32; 3]],
+    w: usize,
+    h: usize,
+    cull: Option<&[bool]>,
+) -> (Vec<f64>, Vec<i64>) {
+    let mut zbuf = vec![f64::NEG_INFINITY; w * h];
+    let mut fid = vec![-1i64; w * h];
+    for (t, tri) in f.iter().enumerate() {
+        if let Some(c) = cull {
+            if !c[t] {
+                continue;
+            }
+        }
+        let [a, b, c] = tri.map(|i| i as usize);
+        let (ax, bx, cx) = (sx[a], sx[b], sx[c]);
+        let (ay, by, cy) = (sy[a], sy[b], sy[c]);
+        // int() truncates toward zero, like the Python reference.
+        let x0 = (ax.min(bx).min(cx) as i64).max(0);
+        let x1 = (ax.max(bx).max(cx) as i64 + 1).min(w as i64 - 1);
+        let y0 = (ay.min(by).min(cy) as i64).max(0);
+        let y1 = (ay.max(by).max(cy) as i64 + 1).min(h as i64 - 1);
+        if x0 > x1 || y0 > y1 {
+            continue;
+        }
+        let den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+        if den.abs() < 1e-12 {
+            continue;
+        }
+        let (za, zb, zc) = (sz[a], sz[b], sz[c]);
+        for y in y0..=y1 {
+            let py = y as f64 + 0.5;
+            for x in x0..=x1 {
+                let px = x as f64 + 0.5;
+                let w0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / den;
+                let w1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / den;
+                let w2 = 1.0 - w0 - w1;
+                if w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6 {
+                    continue;
+                }
+                let z = w0 * za + w1 * zb + w2 * zc;
+                let i = y as usize * w + x as usize;
+                if z > zbuf[i] {
+                    zbuf[i] = z;
+                    fid[i] = t as i64;
+                }
+            }
+        }
+    }
+    (zbuf, fid)
+}
+
+/// Rotation whose third row is `d`: looking along -d.
+fn basis(d: Vec3) -> Mat3 {
+    let d = d.normalize();
+    let up = if d.y.abs() < 0.95 { Vec3::Y } else { Vec3::X };
+    let u = up.cross(d).normalize();
+    let v = d.cross(u);
+    Mat3([u.to_array(), v.to_array(), d.to_array()])
+}
+
+fn layer_mask(m: &Mesh, set: &std::collections::BTreeSet<String>) -> Vec<bool> {
+    let mut out = vec![false; m.f.len()];
+    if set.is_empty() {
+        return out;
+    }
+    for g in m.grp() {
+        if set.contains(&g.name) {
+            out[g.start..g.end].iter_mut().for_each(|x| *x = true);
+        }
+    }
+    out
+}
+
+fn dilate(mask: &[bool], w: usize, h: usize, r: i64) -> Vec<bool> {
+    if r <= 0 {
+        return mask.to_vec();
+    }
+    let mut out = mask.to_vec();
+    let offs: Vec<(i64, i64)> = (-r..=r)
+        .flat_map(|dy| (-r..=r).map(move |dx| (dy, dx)))
+        .filter(|(dy, dx)| dy * dy + dx * dx <= r * r)
+        .collect();
+    for y in 0..h as i64 {
+        for x in 0..w as i64 {
+            if !mask[(y * w as i64 + x) as usize] {
+                continue;
+            }
+            for &(dy, dx) in &offs {
+                let (nx, ny) = (x + dx, y + dy);
+                if nx >= 0 && ny >= 0 && nx < w as i64 && ny < h as i64 {
+                    out[(ny * w as i64 + nx) as usize] = true;
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Render one orthographic view.
+pub fn render(m: &Mesh, o: &RenderOptions) -> Image {
+    let (yaw, pitch) = o.view;
+    let r = rot(Axis::X, -pitch).mul_mat(&rot(Axis::Y, -yaw));
+    let rt = mat_t(&r);
+    let (wo, ho) = o.size;
+    let ss = o.ss.max(1);
+    let (wd, ht) = (wo * ss, ho * ss);
+    let vv: Vec<Vec3> = m.v.iter().map(|p| r.mul_vec(*p)).collect();
+    let (center, half) = match o.frame {
+        Some(fr) => fr,
+        None => {
+            let (mut lo, mut hi) = (
+                Vec3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY),
+                Vec3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY),
+            );
+            for p in &vv {
+                lo = lo.min(*p);
+                hi = hi.max(*p);
+            }
+            if vv.is_empty() {
+                (lo, hi) = (Vec3::ZERO, Vec3::new(1.0, 1.0, 1.0));
+            }
+            let vb = hi - lo;
+            let half = (vb.y / 2.0)
+                .max(vb.x / 2.0 * ht as f64 / wd as f64)
+                .max(1e-6)
+                * 1.12;
+            (rt.mul_vec((hi + lo) * 0.5), half)
+        }
+    };
+    let cv = r.mul_vec(center);
+    let scale = (ht as f64 / 2.0) / half;
+    let sx: Vec<f64> = vv
+        .iter()
+        .map(|p| (p.x - cv.x) * scale + wd as f64 / 2.0)
+        .collect();
+    let sy: Vec<f64> = vv
+        .iter()
+        .map(|p| ht as f64 / 2.0 - (p.y - cv.y) * scale)
+        .collect();
+    let sz: Vec<f64> = vv.iter().map(|p| p.z).collect();
+
+    let nw = m.face_normals();
+    let n: Vec<Vec3> = nw.iter().map(|p| r.mul_vec(*p)).collect();
+    let key = Vec3::new(-0.45, 0.65, 0.62).normalize();
+    let sun = o.sun.map(|s| s.normalize());
+    let lam: Vec<f64>;
+    let mut shade_rgb: Vec<Rgb> = match sun {
+        None => {
+            let fill = Vec3::new(0.6, 0.1, 0.4).normalize();
+            lam = n.iter().map(|q| q.dot(key).clamp(0.0, 1.0)).collect();
+            n.iter()
+                .zip(&m.c)
+                .map(|(q, c)| {
+                    let s = 0.38
+                        + 0.62 * q.dot(key).clamp(0.0, 1.0)
+                        + 0.12 * q.dot(fill).clamp(0.0, 1.0)
+                        + 0.08 * q.y.clamp(0.0, 1.0);
+                    clamp01(scale_rgb(*c, s))
+                })
+                .collect()
+        }
+        Some(l) => {
+            lam = nw.iter().map(|q| q.dot(l).clamp(0.0, 1.0)).collect();
+            nw.iter()
+                .zip(&m.c)
+                .zip(&lam)
+                .map(|((q, c), la)| {
+                    clamp01(scale_rgb(*c, 0.42 + 0.68 * la + 0.10 * q.y.clamp(0.0, 1.0)))
+                })
+                .collect()
+        }
+    };
+
+    let mut pid = vec![0usize; m.f.len()];
+    if o.style == Style::Toon {
+        let cool = [0.22, 0.18, 0.36];
+        for (i, c) in m.c.iter().enumerate() {
+            shade_rgb[i] = if lam[i] > 0.62 {
+                clamp01(c.map(|x| x * 1.07 + 0.03))
+            } else if lam[i] > 0.22 {
+                scale_rgb(*c, 0.84)
+            } else {
+                [0, 1, 2].map(|k| c[k] * 0.55 * 0.75 + cool[k] * 0.25)
+            };
+        }
+        let mut names: HashMap<String, usize> = HashMap::new();
+        for g in m.grp() {
+            let n_ = names.len() + 1;
+            let id = *names.entry(g.name).or_insert(n_);
+            pid[g.start..g.end].iter_mut().for_each(|x| *x = id);
+        }
+        if !m.metal.is_empty() {
+            // hard specular band on metal: half vector toward the camera
+            let lv = match sun {
+                None => key,
+                Some(l) => r.mul_vec(l),
+            };
+            let hv = (lv + Vec3::Z).normalize();
+            let metal = layer_mask(m, &m.metal);
+            for i in 0..m.f.len() {
+                if metal[i] && n[i].dot(hv) > 0.93 {
+                    shade_rgb[i] = clamp01(m.c[i].map(|x| x * 0.35 + 0.72));
+                }
+            }
+        }
+    }
+    let glow_f = layer_mask(m, &m.glow);
+    for i in 0..m.f.len() {
+        if glow_f[i] {
+            shade_rgb[i] = clamp01(scale_rgb(m.c[i], 1.08));
+        }
+    }
+
+    let front: Vec<bool> = n.iter().map(|q| q.z > -1e-6).collect();
+    let (zbuf, fid) = raster(&sx, &sy, &sz, &m.f, wd, ht, Some(&front));
+    let cover: Vec<bool> = fid.iter().map(|&f| f >= 0).collect();
+    let mut smooth_faces = vec![false; m.f.len()];
+    if o.style == Style::Studio && !m.smooth.is_empty() {
+        for group in m.grp() {
+            if m.smooth.contains(&group.name) {
+                smooth_faces[group.start..group.end].fill(true);
+            }
+        }
+    }
+    let mut vertex_normals = vec![Vec3::ZERO; m.v.len()];
+    if smooth_faces.iter().any(|&v| v) {
+        for (fi, tri) in m.f.iter().enumerate() {
+            if smooth_faces[fi] {
+                let raw = (vv[tri[1] as usize] - vv[tri[0] as usize])
+                    .cross(vv[tri[2] as usize] - vv[tri[0] as usize]);
+                for &vi in tri {
+                    vertex_normals[vi as usize] += raw;
+                }
+            }
+        }
+        vertex_normals
+            .iter_mut()
+            .for_each(|normal| *normal = normal.normalize());
+    }
+    let mut img = vec![[0.0; 3]; wd * ht];
+    for i in 0..wd * ht {
+        if cover[i] {
+            let fi = fid[i] as usize;
+            img[i] = shade_rgb[fi];
+            if smooth_faces[fi] {
+                let tri = m.f[fi].map(|v| v as usize);
+                let (x, y) = ((i % wd) as f64 + 0.5, (i / wd) as f64 + 0.5);
+                let (ax, ay) = (sx[tri[0]], sy[tri[0]]);
+                let (bx, by) = (sx[tri[1]], sy[tri[1]]);
+                let (cx, cy) = (sx[tri[2]], sy[tri[2]]);
+                let den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+                if den.abs() > 1e-12 {
+                    let a = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / den;
+                    let b = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / den;
+                    let c = 1.0 - a - b;
+                    let normal = (vertex_normals[tri[0]] * a
+                        + vertex_normals[tri[1]] * b
+                        + vertex_normals[tri[2]] * c)
+                        .normalize();
+                    let factor = if let Some(light) = sun {
+                        let world = rt.mul_vec(normal);
+                        0.42 + 0.68 * world.dot(light).max(0.0) + 0.10 * world.y.max(0.0)
+                    } else {
+                        0.38 + 0.62 * normal.dot(key).max(0.0)
+                            + 0.12 * normal.dot(Vec3::new(0.6, 0.1, 0.4).normalize()).max(0.0)
+                            + 0.08 * normal.y.max(0.0)
+                    };
+                    img[i] = clamp01(scale_rgb(m.c[fi], factor));
+                }
+            }
+        }
+    }
+
+    if let Some(l) = sun {
+        if cover.iter().any(|&c| c) {
+            // shadow map from the sun, then test every visible pixel against it
+            let rl = basis(l);
+            let vis: Vec<usize> = (0..wd * ht).filter(|&i| cover[i]).collect();
+            let pl: Vec<Vec3> = vis
+                .iter()
+                .map(|&i| {
+                    let (x, y) = ((i % wd) as f64, (i / wd) as f64);
+                    let vx = (x + 0.5 - wd as f64 / 2.0) / scale + cv.x;
+                    let vy = (ht as f64 / 2.0 - (y + 0.5)) / scale + cv.y;
+                    rl.mul_vec(rt.mul_vec(Vec3::new(vx, vy, zbuf[i])))
+                })
+                .collect();
+            let vl: Vec<Vec3> = m.v.iter().map(|p| rl.mul_vec(*p)).collect();
+            let (mut lo2, mut hi2) = (pl[0], pl[0]);
+            for p in &pl {
+                lo2 = lo2.min(*p);
+                hi2 = hi2.max(*p);
+            }
+            lo2 = lo2 - Vec3::new(2.0, 2.0, 2.0);
+            hi2 = hi2 + Vec3::new(2.0, 2.0, 2.0);
+            const SM: usize = 4096;
+            let k = (SM - 1) as f64 / (hi2.x - lo2.x).max(hi2.y - lo2.y);
+            let lx: Vec<f64> = vl.iter().map(|p| (p.x - lo2.x) * k).collect();
+            let ly: Vec<f64> = vl.iter().map(|p| (hi2.y - p.y) * k).collect();
+            let lz: Vec<f64> = vl.iter().map(|p| p.z).collect();
+            let (smap, _) = raster(&lx, &ly, &lz, &m.f, SM, SM, None);
+            let bias = 2.5 / k;
+            for (j, &i) in vis.iter().enumerate() {
+                let u = (((pl[j].x - lo2.x) * k) as i64).clamp(0, SM as i64 - 1) as usize;
+                let v = (((hi2.y - pl[j].y) * k) as i64).clamp(0, SM as i64 - 1) as usize;
+                let f = fid[i] as usize;
+                let lit_face = nw[f].dot(l) > 0.0;
+                let shadow = pl[j].z < smap[v * SM + u] - bias && lit_face && !glow_f[f];
+                if shadow {
+                    img[i] = [
+                        img[i][0] * 0.62,
+                        img[i][1] * 0.62 + 0.01,
+                        img[i][2] * 0.62 + 0.04,
+                    ];
+                }
+            }
+        }
+    }
+
+    let mut out: Vec<Rgb> = (0..wd * ht)
+        .map(|i| {
+            if cover[i] {
+                img[i]
+            } else {
+                match o.bg {
+                    Some(bg) => bg,
+                    None => {
+                        let t = if ht > 1 {
+                            (i / wd) as f64 / (ht - 1) as f64
+                        } else {
+                            0.0
+                        };
+                        [0, 1, 2].map(|c| BG_TOP[c] * (1.0 - t) + BG_BOT[c] * t)
+                    }
+                }
+            }
+        })
+        .collect();
+
+    let at = |x: usize, y: usize| y * wd + x;
+    if o.outline && o.style == Style::Toon {
+        // comic convention: thick outer silhouette, thinner lines between parts
+        let pp: Vec<usize> = (0..wd * ht)
+            .map(|i| if cover[i] { pid[fid[i] as usize] } else { 0 })
+            .collect();
+        let zs: Vec<f64> = (0..wd * ht)
+            .map(|i| if cover[i] { zbuf[i] } else { -1e9 })
+            .collect();
+        let mut inner = vec![false; wd * ht];
+        let mut outer = vec![false; wd * ht];
+        let thr = half * 0.03;
+        for (dy, dx) in [(0usize, 1usize), (1, 0)] {
+            for y in 0..ht - dy {
+                for x in 0..wd - dx {
+                    let (a, b) = (at(x, y), at(x + dx, y + dy));
+                    let sil = cover[a] != cover[b] || (zs[a] - zs[b]).abs() > thr;
+                    let e = pp[a] != pp[b] && !sil;
+                    if sil {
+                        outer[a] = true;
+                        outer[b] = true;
+                    }
+                    if e {
+                        inner[a] = true;
+                        inner[b] = true;
+                    }
+                }
+            }
+        }
+        let ro = (o.line * ss as f64 / 2.0).round() as i64;
+        let ri = (o.line * ss as f64 * 0.28).round() as i64;
+        let a = dilate(&outer, wd, ht, ro);
+        let b = dilate(&inner, wd, ht, ri);
+        for i in 0..wd * ht {
+            if a[i] || b[i] {
+                out[i] = [0.09, 0.07, 0.08];
+            }
+        }
+    } else if o.outline {
+        let any = cover.iter().any(|&c| c);
+        let zmin = (0..wd * ht)
+            .filter(|&i| cover[i])
+            .map(|i| zbuf[i])
+            .fold(f64::INFINITY, f64::min);
+        let zs: Vec<f64> = (0..wd * ht)
+            .map(|i| {
+                if cover[i] {
+                    zbuf[i]
+                } else if any {
+                    zmin - half
+                } else {
+                    0.0
+                }
+            })
+            .collect();
+        let nb: Vec<Vec3> = (0..wd * ht)
+            .map(|i| {
+                if cover[i] {
+                    n[fid[i] as usize]
+                } else {
+                    Vec3::ZERO
+                }
+            })
+            .collect();
+        let mut edge = vec![false; wd * ht];
+        let thr = half * 0.02;
+        for (dy, dx) in [(0usize, 1usize), (1, 0), (1, 1)] {
+            for y in 0..ht - dy {
+                for x in 0..wd - dx {
+                    let (a, b) = (at(x, y), at(x + dx, y + dy));
+                    let both = cover[a] && cover[b];
+                    if (zs[a] - zs[b]).abs() > thr
+                        || (nb[a].dot(nb[b]) < 0.55 && both)
+                        || cover[a] != cover[b]
+                    {
+                        edge[a] = true;
+                    }
+                }
+            }
+        }
+        let inkc = [0.16, 0.13, 0.11];
+        for i in 0..wd * ht {
+            if edge[i] {
+                out[i] = [0, 1, 2].map(|c| out[i][c] * (1.0 - o.ink) + inkc[c] * o.ink);
+            }
+        }
+    }
+
+    if glow_f.iter().any(|&g| g) && cover.iter().any(|&c| c) {
+        // halo: blur the emissive pixels and add them on top (ink lines included)
+        let mut gm = Image::new(wd, ht, [0.0; 3]);
+        for i in 0..wd * ht {
+            if cover[i] && glow_f[fid[i] as usize] {
+                gm.px[i] = m.c[fid[i] as usize];
+            }
+        }
+        let halo = gm.quantized().blur(wd.max(ht) as f64 * 0.012).quantized();
+        for i in 0..wd * ht {
+            out[i] = [0, 1, 2].map(|c| out[i][c] + halo.px[i][c] * 0.9);
+        }
+    }
+    let im = Image {
+        w: wd,
+        h: ht,
+        px: out.into_iter().map(clamp01).collect(),
+    }
+    .quantized();
+    im.resize(wo, ho)
+}
+
+/// Options for [`sheet`].
+#[derive(Clone, Debug)]
+pub struct SheetOptions {
+    pub views: Vec<String>,
+    pub size: usize,
+    pub title: String,
+    pub notes: Vec<String>,
+    /// Unit length in meters for tick marks (e.g. head height).
+    pub ruler: Option<f64>,
+    pub style: Style,
+}
+
+impl Default for SheetOptions {
+    fn default() -> Self {
+        SheetOptions {
+            views: ["front", "side", "back", "three_quarter"]
+                .map(String::from)
+                .to_vec(),
+            size: 420,
+            title: String::new(),
+            notes: Vec::new(),
+            ruler: None,
+            style: Style::Studio,
+        }
+    }
+}
+
+fn rgb8(r: u8, g: u8, b: u8) -> Rgb {
+    [r as f64 / 255.0, g as f64 / 255.0, b as f64 / 255.0]
+}
+
+/// Contact sheet for critique: several views at the SAME scale and a ruler.
+pub fn sheet(m: &Mesh, o: &SheetOptions) -> Result<Image, String> {
+    let (lo, hi) = m.bounds();
+    let center = (lo + hi) * 0.5;
+    let dims = hi - lo;
+    // Use one shared scale, but fit the projected bounds of every requested
+    // view. The model-space largest axis underestimates diagonal 3/4 views and
+    // can let ears, weapons or scenery overlap the view label or panel edge.
+    let mut half: f64 = 0.0;
+    for name in &o.views {
+        let (yaw, pitch) = view_angles(name).ok_or_else(|| format!("unknown view: {name}"))?;
+        let r = rot(Axis::X, -pitch).mul_mat(&rot(Axis::Y, -yaw));
+        let (mut min, mut max) = (
+            Vec3::new(f64::INFINITY, f64::INFINITY, f64::INFINITY),
+            Vec3::new(f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY),
+        );
+        for x in [lo.x, hi.x] {
+            for y in [lo.y, hi.y] {
+                for z in [lo.z, hi.z] {
+                    let p = r.mul_vec(Vec3::new(x, y, z));
+                    min = min.min(p);
+                    max = max.max(p);
+                }
+            }
+        }
+        let projected = max - min;
+        half = half.max(projected.x.max(projected.y) / 2.0);
+    }
+    let half = half.max(dims.x.max(dims.y).max(dims.z) / 2.0).max(1e-6) * 1.12;
+    let size = o.size;
+    let mut tiles = Vec::new();
+    for v in &o.views {
+        let view = view_angles(v).ok_or_else(|| format!("unknown view: {v}"))?;
+        let base = RenderOptions {
+            view,
+            style: o.style,
+            ..Default::default()
+        };
+        if v == "game" {
+            // what the player sees: small, then scaled up
+            let small = render(
+                m,
+                &RenderOptions {
+                    size: (size / 2, size / 2),
+                    frame: Some((center, half * 1.15)),
+                    line: 1.2,
+                    ss: 3,
+                    ..base
+                },
+            );
+            tiles.push(small.resize(size, size));
+        } else {
+            tiles.push(render(
+                m,
+                &RenderOptions {
+                    size: (size, size),
+                    frame: Some((center, half)),
+                    ..base
+                },
+            ));
+        }
+    }
+    let (head, foot) = (46usize, 18 + 18 * o.notes.len());
+    let mut s = Image::new(
+        size * tiles.len().max(1),
+        size + head + foot,
+        rgb8(36, 32, 28),
+    );
+    let title = if !o.title.is_empty() {
+        o.title.as_str()
+    } else if !m.name.is_empty() {
+        m.name.as_str()
+    } else {
+        "GeoMeshy"
+    };
+    s.text(12.0, 12.0, title, rgb8(240, 228, 200), 20.0, "la");
+    let info = format!(
+        "{:.2} x {:.2} x {:.2} m · {} tris",
+        dims.x,
+        dims.y,
+        dims.z,
+        geomeshy_export::viewer::thousands(m.f.len())
+    );
+    s.text(
+        (size * tiles.len()) as f64 - 12.0,
+        16.0,
+        &info,
+        rgb8(190, 180, 160),
+        14.0,
+        "ra",
+    );
+    let red = rgb8(120, 40, 30);
+    for (i, (v, im)) in o.views.iter().zip(&tiles).enumerate() {
+        let x0 = (i * size) as f64;
+        s.paste(im, (i * size) as i64, head as i64);
+        s.text(
+            x0 + 8.0,
+            head as f64 + 6.0,
+            &v.replace('_', " "),
+            rgb8(60, 50, 40),
+            14.0,
+            "la",
+        );
+        if let Some(ruler) = o.ruler.filter(|r| *r > 0.0) {
+            if ["front", "side", "back"].contains(&v.as_str()) {
+                // ticks every `ruler` meters, from the ground
+                let px_per_m = (size as f64 / 2.0) / half;
+                let y_ground = head as f64 + size as f64 / 2.0 + (center.y - lo.y) * px_per_m;
+                let n = (dims.y / ruler).ceil() as usize;
+                for k in 0..=n {
+                    let y = y_ground - k as f64 * ruler * px_per_m;
+                    s.line(
+                        (x0 + size as f64 - 26.0, y),
+                        (x0 + size as f64 - 12.0, y),
+                        red,
+                        2.0,
+                    );
+                    s.text(x0 + size as f64 - 30.0, y, &k.to_string(), red, 14.0, "rm");
+                }
+            }
+        }
+    }
+    for (j, note) in o.notes.iter().enumerate() {
+        s.text(
+            12.0,
+            (size + head + 8 + 18 * j) as f64,
+            note,
+            rgb8(210, 200, 180),
+            14.0,
+            "la",
+        );
+    }
+    Ok(s)
+}
+
+/// Side-by-side evolution strip (one image per iteration).
+pub fn strip(images: &[Image], labels: &[String], height: usize) -> Image {
+    let ims: Vec<Image> = images
+        .iter()
+        .map(|im| im.resize((im.w * height / im.h.max(1)).max(1), height))
+        .collect();
+    let w: usize = ims.iter().map(|i| i.w).sum();
+    let mut s = Image::new(w.max(1), height + 34, rgb8(36, 32, 28));
+    let mut x = 0;
+    for (im, lb) in ims.iter().zip(labels) {
+        s.paste(im, x as i64, 34);
+        s.text(
+            (x + im.w / 2) as f64,
+            8.0,
+            lb,
+            rgb8(240, 228, 200),
+            16.0,
+            "ma",
+        );
+        x += im.w;
+    }
+    s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use geomeshy_mesh::prims;
+
+    fn sample() -> Mesh {
+        Mesh::join([
+            &prims::box_(1.0, 1.0, 1.0, [0.8, 0.2, 0.2])
+                .move_by(0.0, 0.5, 0.0)
+                .named("body")
+                .metallic(),
+            &prims::sphere(0.2, 12, 8, [0.2, 0.9, 1.0])
+                .move_by(0.0, 1.2, 0.0)
+                .named("eye")
+                .glowing(),
+        ])
+    }
+
+    fn covered(im: &Image) -> usize {
+        let bg = Image::new(1, 1, BG_TOP).quantized().px[0];
+        im.px
+            .iter()
+            .filter(|p| (p[0] - bg[0]).abs() > 0.05 || (p[2] - bg[2]).abs() > 0.05)
+            .count()
+    }
+
+    #[test]
+    fn renders_every_style() {
+        let m = sample();
+        for style in [Style::Studio, Style::Toon] {
+            let im = render(
+                &m,
+                &RenderOptions {
+                    size: (96, 96),
+                    style,
+                    ..Default::default()
+                },
+            );
+            assert_eq!((im.w, im.h), (96, 96));
+            assert!(covered(&im) > 1000, "{style:?}");
+        }
+        let sun = render(
+            &m,
+            &RenderOptions {
+                size: (64, 64),
+                sun: Some(Vec3::new(-0.5, 0.8, 0.4)),
+                ..Default::default()
+            },
+        );
+        assert!(covered(&sun) > 300);
+    }
+
+    #[test]
+    fn deterministic() {
+        let m = sample();
+        let o = RenderOptions {
+            size: (64, 64),
+            style: Style::Toon,
+            ..Default::default()
+        };
+        assert_eq!(render(&m, &o).encode_png(), render(&m, &o).encode_png());
+    }
+
+    #[test]
+    fn sheet_layout() {
+        let s = sheet(
+            &sample(),
+            &SheetOptions {
+                size: 80,
+                notes: vec!["a".into()],
+                ruler: Some(0.5),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!((s.w, s.h), (320, 80 + 46 + 36));
+        assert!(sheet(
+            &sample(),
+            &SheetOptions {
+                views: vec!["nope".into()],
+                ..Default::default()
+            }
+        )
+        .is_err());
+    }
+}

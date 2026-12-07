@@ -1,0 +1,11 @@
+[package]
+name = "geomeshy-sdf"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+geomeshy-core.workspace = true
+geomeshy-mesh.workspace = true

@@ -1,4 +1,4 @@
-name: GeoForge checks
+name: Rust checks
 on:
   push:
   pull_request:
@@ -9,32 +9,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            python: "3.10"
-          - os: ubuntu-latest
-            python: "3.12"
-          - os: windows-latest
-            python: "3.12"
-          - os: macos-latest
-            python: "3.12"
+        os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-      - run: python -m pip install -e .
-      - run: python -m unittest discover -s tests -v
-      - run: python -m meshcraft build examples/robot_arm/robot.py --out smoke-output
-      - run: python -m meshcraft.workflow smoke-run init examples/robot_arm/plan.json
-      - run: python -m meshcraft.workflow smoke-run candidate examples/robot_arm/robot.py
-      - run: python -m meshcraft.workflow smoke-run accept "CI artifact smoke; not artistic approval"
-      - run: python -m meshcraft.workflow smoke-run finish
-      - run: python -m meshcraft.workflow smoke-run studio
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked --workspace
+      - run: cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/robot_arm/robot.geo examples/robot_arm/robot_detail.geo --out smoke-geo
+      - run: cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/robot_arm/robot.rhai examples/robot_arm/robot_detail.rhai examples/crab/iter_04_glow.rhai examples/diorama/diorama.rhai --out smoke-output
+      - run: cargo run --locked -p geomeshy-cli --bin geomeshy -- compare smoke-geo/robot_detail.json smoke-output/robot_detail.json
       - uses: actions/upload-artifact@v4
         with:
-          name: smoke-${{ matrix.os }}-${{ matrix.python }}
-          path: |
-            smoke-output/
-            smoke-run/
+          name: smoke-${{ matrix.os }}
+          path: smoke-*/
