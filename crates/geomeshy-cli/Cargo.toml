@@ -1,0 +1,22 @@
+[package]
+name = "geomeshy-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "geomeshy"
+path = "src/main.rs"
+
+[dependencies]
+geomeshy-core.workspace = true
+geomeshy-mesh.workspace = true
+geomeshy-export.workspace = true
+geomeshy-render.workspace = true
+geomeshy-validation.workspace = true
+geomeshy-lang.workspace = true
+geomeshy-workflow.workspace = true
+geomeshy-mcp.workspace = true
+serde_json.workspace = true

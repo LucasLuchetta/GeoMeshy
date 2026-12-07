@@ -1,0 +1,16 @@
+[package]
+name = "geomeshy-lang"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+geomeshy-core.workspace = true
+geomeshy-mesh.workspace = true
+geomeshy-sdf.workspace = true
+geomeshy-procedural.workspace = true
+geomeshy-validation.workspace = true
+serde_json.workspace = true
+rhai.workspace = true

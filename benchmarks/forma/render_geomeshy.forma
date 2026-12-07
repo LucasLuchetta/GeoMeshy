@@ -1,0 +1,1 @@
+model = load("out/geo-final/robot_detail.glb", yup=true)

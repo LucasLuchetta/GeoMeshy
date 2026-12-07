@@ -4,8 +4,9 @@ How an AI agent builds a 3D model it cannot see the way we do: by writing
 geometry as code, looking at its own renders, measuring, and fixing one thing
 at a time without breaking what already works.
 
-The method does not depend on a tool. Geoforge ships a small Python engine
-for it, but the same loop works in Blender, OpenSCAD or three.js.
+GeoMeshy implements this loop with its Rust geometry engine, compact `.geo`
+language for static assemblies and Rhai API for computed models. The method
+also applies when working in another 3D tool.
 
 ## The loop
 
@@ -66,14 +67,16 @@ A failed check is a critique the agent did not have to notice by itself.
 
 Each iteration starts with a docstring:
 
-```python
-"""Iteration 4 · face, hands, flying sword.
+```rhai
+// Iteration 4 · face, hands, flying sword.
+// Critique of 03 -> fixes: wrists were hidden; move hands forward and down.
+import "iter_03_claws" as base;
 
-Critique of 03 -> fixes:
-  - hands lost inside the sleeves  -> wrists forward/down, fists clasped
-  - side view: bald forehead       -> hairline forward, ponytail
-Kept from 03 (imported, not rewritten): palette, robe, sash, collar.
-"""
+fn build() {
+    let old = base::build();
+    // Keep parts that passed review and replace only the named hand geometry.
+    old
+}
 ```
 
 Worst problem first. Each line names what is wrong **and** where it shows

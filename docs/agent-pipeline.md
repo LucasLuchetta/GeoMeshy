@@ -1,82 +1,77 @@
-# GeoForge agent pipeline
+# GeoMeshy agent pipeline
 
-The geometry engine remains Python, NumPy and Pillow. A coding agent authors
-trusted Python; the tools measure and manage revisions. No dedicated AI API,
-image generator, Blender or GPU is required for geometry.
+The geometry engine is Rust. Use `.geo` for compact static assemblies and
+trusted `.rhai` scripts for computed geometry. Builds render, measure, compare
+and export models locally without a GPU or Blender.
 
-## Local workflow
-
-```bash
-pip install -e .
-geoforge-run runs/robot init examples/robot_arm/plan.json
-geoforge-run runs/robot candidate examples/robot_arm/robot.py
-geoforge-run runs/robot status
-geoforge-run runs/robot studio
-```
-
-Open runs/robot/studio.html and inspect the candidate. If it meets the visual
-goal, run:
+## Local build and review
 
 ```bash
-geoforge-run runs/robot accept "Front and side: proportions and attachment checked"
-geoforge-run runs/robot finish
+cargo build --offline -p geomeshy-cli
+cargo run --offline -p geomeshy-cli -- build examples/robot_arm/robot.geo
 ```
 
-For an incremental build use the same plan and candidate files with a subset
-of the planned named parts. The parent must appear before a child. Use
-phase-appropriate EXPECT ranges. After the first accepted revision, supply
-`--change arm` (repeat for each intentionally changed or added part) and
-`--remove name` for explicit removals. Reject a failed or visually poor candidate
-using `geoforge-run runs/robot reject "reason"`. The accepted revision stays
-unchanged. The final plan must be complete. The run records candidate artifacts,
-source snapshots, decisions and evidence; imported modules are not snapshotted.
-A stale .lock can be removed manually only after verifying no active writer.
-Anchor coordinates are planning metadata. Optional max_gap_m rejects parts whose bounding boxes are too far apart; it is a lower-bound test, not exact contact.
+Open the generated PNG, inspect the JSON report and review the GLB in a glTF
+viewer or game engine. A passing geometry gate is not a substitute for visual
+critique.
+
+## Guarded revisions
+
+```bash
+cargo run --offline -p geomeshy-cli -- run runs/robot init examples/robot_arm/plan.json
+cargo run --offline -p geomeshy-cli -- run runs/robot candidate examples/robot_arm/robot.geo
+cargo run --offline -p geomeshy-cli -- run runs/robot status
+cargo run --offline -p geomeshy-cli -- run runs/robot studio
+```
+
+Inspect `runs/robot/studio.html`. Accept only after the model meets the visual
+goal:
+
+```bash
+cargo run --offline -p geomeshy-cli -- run runs/robot accept "Front and side proportions checked"
+cargo run --offline -p geomeshy-cli -- run runs/robot finish
+```
+
+For incremental edits, pass `--change PART` for every intentionally changed
+part and `--remove PART` for each intentional deletion. Keep baselines and
+candidates in separate directories. The run records artifacts, source
+snapshots, decisions and evidence; imported modules are not snapshotted.
 
 ## Reference diagnostics
 
 ```bash
-python -m meshcraft.critic reference_mask.png candidate_mask.png --view front
+cargo run --offline -p geomeshy-cli -- critic reference.png candidate.png --view front
 ```
 
-Supply aligned binary masks (white foreground, black background; same
-resolution). Optional `--landmarks landmarks.json` uses {"reference":
-{"eye":[0.4,0.3]}, "candidate":{"eye":[0.42,0.3]}} with coordinates normalized
-to the image. The report includes IoU, missing/extra coverage, landmark
-distances and structured issues. Alignment, segmentation and artistic review
-remain the caller's responsibility.
+Optional landmark JSON reports normalized point distances. Inputs must already
+be aligned. Segmentation and artistic review remain the caller's responsibility.
 
 ## Game assets
 
-See examples/robot_arm/robot.py for named PBR material factors (linear color
-multipliers), parent-child pivots in model/world rest coordinates and rigid
-rotation tracks ([seconds, degrees]). GLB contains the hierarchy and animation;
-the orbit viewer plays its first clip. Optional build_lods() returns a mapping
-of numeric levels to meshes; build_collision() returns a collision proxy mesh.
-They export separate GLBs. LODs are authored, not automatically simplified;
-the demo includes a hand-authored simplified LOD. No skeletal
-deformation, UV generator or physics simulation is included.
+The Rust exporter supports named parts, material factors, parent-child pivots,
+rigid rotation tracks, authored LODs and collision meshes. LODs are authored,
+not automatically simplified. The current pipeline does not generate UVs,
+skeletal deformation or physics simulation.
 
-## Local agent integration
+## MCP
+
+Launch the local stdio server with:
 
 ```bash
-pip install -e ".[mcp]"
-geoforge-mcp --workspace /absolute/path/to/workspace
+cargo run --offline -p geomeshy-cli -- mcp --workspace /absolute/path/to/workspace
 ```
 
-Configure the agent's MCP client to run the command with stdio transport.
-By default the server exposes read-only run status and inspection. Add
-`--allow-build` only for a trusted local workspace to enable run initialization,
-candidate builds, decisions, finalization and Studio generation. MCP paths are
-workspace-relative. This is not a sandbox; Python runs with your user permissions.
-Never execute untrusted source or expose this as a public service.
+By default it exposes read-only run status and inspection. Add `--allow-build`
+only for trusted local model scripts. This is not a sandbox; Rhai scripts run
+with the process's local permissions. Do not expose the server as a public
+service.
 
 ## Verification
 
 ```bash
-python -m unittest discover -s tests -v
-python -m meshcraft build examples/robot_arm/robot.py
+cargo test --offline --workspace
+cargo run --offline -p geomeshy-cli -- build examples/robot_arm/robot.geo
 ```
 
-Check the GLB in a glTF viewer and Godot before claiming engine compatibility.
-The static Studio uses saved files; the orbit viewer requires its Three.js CDN.
+Check the GLB in a target engine before claiming engine compatibility. The
+static Studio reads saved files; the orbit viewer requires its Three.js CDN.
