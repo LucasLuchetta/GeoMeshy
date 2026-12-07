@@ -83,12 +83,13 @@ palette, while keeping distinct silhouettes.
 The seeded layout places paths, buildings, vegetation, ponds and water before
 the terrain and dressing are built.
 
-### Biome diorama
+### One generator, four biomes
 
-![Diorama](docs/img/diorama.png)
+![Dioramas](docs/img/dioramas.png)
 
-A cutaway valley shows its river, waterfall, village and planted forest. The
-Rhai example has spring, autumn, winter and desert entry points.
+A terrain block with soil strata and a river that becomes a waterfall where the
+plateau ends. Props are chosen by biome, with spring, autumn, winter and desert
+entry points in the Rhai example.
 
 ## CLI
 
