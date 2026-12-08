@@ -79,7 +79,8 @@ def skin(mesh,size=1024,eyes=None,apertures=None,mouth_curve=None,facial_hair=No
             width=a.get('width',.125); upper=a.get('upper',.095); tilt=a.get('tilt',sign*.06)
             q=(X-cx)/width
             yy=Y-cy-tilt*(X-cx)
-            arc=np.sqrt(np.clip(1-q*q,0,1))
+            from .orbit import lid_arc
+            arc=lid_arc(q,a.get("corner_power",.5))
             top=upper*arc
             end=np.clip((1-np.abs(q))*12,0,1)
             liner=np.exp(-.5*((yy-top)/.0075)**2)*end*front*np.clip((yy+.005)/.022,0,1)
@@ -100,16 +101,22 @@ def skin(mesh,size=1024,eyes=None,apertures=None,mouth_curve=None,facial_hair=No
                 C=mix(C,[.235,.13,.09],.96*mask)
     im=Image.fromarray(np.uint8(np.clip(C,0,1)*255));return uv_mesh(mesh,np.c_[u,v],im,'painted_skin',.79,wrap=True),im
 
-def eye(mesh,center,radii,size=512):
+def eye(mesh,center,radii,size=512,style="classic"):
     p=(mesh.vertices-np.array(center))/np.array(radii);uv=p[:,:2]*.5+.5
     U,V=np.meshgrid((np.arange(size)+.5)/size,1-(np.arange(size)+.5)/size);x=(U-.5)*2;y=(V-.5)*2
     # The iris is painted on the globe (not a stack of nested spheres).
-    r=np.sqrt((x/.67)**2+((y-.02)/.80)**2);ang=np.arctan2(y,x)
+    if style not in ("classic","illustrative"): raise ValueError("unknown eye style")
+    rx,ry=(.57,.72) if style=="illustrative" else (.67,.80)
+    r=np.sqrt((x/rx)**2+((y-.02)/ry)**2);ang=np.arctan2(y,x)
     C=np.broadcast_to([.96,.90,.83],(size,size,3)).copy();C=mix(C,[.66,.49,.45],.22*np.clip(y,0,1))
     a=np.clip((1-r)*45,0,1);iris=np.empty_like(C);t=np.clip((.8-y)/1.5,0,1);stri=.012*np.sin(ang*25+4*r)+.007*np.cos(ang*47-3*r)
     for k,(dark,light) in enumerate(zip([.24,.105,.055],[.77,.43,.17])):iris[:,:,k]=dark+(light-dark)*t+stri
     iris=mix(iris,[.15,.065,.035],np.clip((r-.82)*5,0,1)*.8);C=C*(1-a[...,None])+iris*a[...,None];C=mix(C,[.085,.045,.035],np.clip((.46-r)*55,0,1));
     C=mix(C,[1,.99,.95],.98*np.clip((.14-np.sqrt((x+.20)**2+(y-.32)**2))*75,0,1));C=mix(C,[1,.93,.80],.82*np.clip((.065-np.sqrt((x-.22)**2+(y+.25)**2))*90,0,1))
+    if style=="illustrative":
+        C=mix(C,[.065,.035,.025],np.clip((.53-r)*65,0,1))
+        C=mix(C,[1.,.99,.96],.99*np.clip((.17-np.sqrt((x+.16)**2+(y-.26)**2))*65,0,1))
+        C=mix(C,[1.,.96,.84],.90*np.clip((.072-np.sqrt((x-.19)**2+(y+.24)**2))*90,0,1))
     im=Image.fromarray(np.uint8(np.clip(C,0,1)*255));return uv_mesh(mesh,uv,im,'painted_eye',.42),im
 
 def sample(mesh):
