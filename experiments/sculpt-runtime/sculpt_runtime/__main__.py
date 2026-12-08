@@ -11,7 +11,7 @@ def build(recipe_path,out):
  for i,m in enumerate(parts):scene.add_geometry(m,node_name='head' if i==0 else f'eye_{i}',geom_name='head' if i==0 else f'eye_{i}')
  scene.export(out/'clay.glb');head.export(out/'surface.obj');sheet(parts,out/'clay.png',False)
  if recipe.get('eyes'):
-  painted,tex=skin(head,eyes=recipe['eyes'] if recipe.get('paint_eyelids') else None,apertures=[o for o in recipe['operations'] if o['op']=='aperture']);tex.save(out/'skin.png');finished=[painted]
+  painted,tex=skin(head,eyes=recipe['eyes'] if recipe.get('paint_eyelids') else None,apertures=[o for o in recipe['operations'] if o['op']=='aperture'],mouth_curve=recipe.get('mouth_curve'));tex.save(out/'skin.png');finished=[painted]
   for i,(m,info) in enumerate(zip(eyes,recipe['eyes'])):
    p,tex=eye(m,info['center'],info['radii']);finished.append(p);tex.save(out/f'eye_{i}.png')
   scene=trimesh.Scene()
