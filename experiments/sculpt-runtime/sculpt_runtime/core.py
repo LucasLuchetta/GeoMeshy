@@ -3,6 +3,7 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from skimage.measure import marching_cubes
 import trimesh
+from .curves import stroke_field
 
 def blend_min(a,b,k):
     if k<=0: return np.minimum(a,b)
@@ -47,6 +48,9 @@ class Sculpt:
         if self.field is None or min(r)<=0: raise ValueError('invalid brush')
         w=np.exp(-.5*sum(((a-b)/d)**2 for a,b,d in zip(self.xyz,c,r)))
         self.field-=strength*w.astype(np.float32);return self
+    def stroke(self,points,radii,strength,taper=(.35,1.,.35),steps=24):
+        if self.field is None or not np.isfinite(strength): raise ValueError("invalid stroke")
+        self.field-=strength*stroke_field(self.xyz,points,radii,taper,steps);return self
     def smooth(self,sigma=.7):
         if self.field is None or not 0<=sigma<=5: raise ValueError('invalid smoothing')
         self.field=gaussian_filter(self.field,sigma);return self
@@ -67,7 +71,7 @@ def audit(m):
 
 def execute(recipe):
     s=Sculpt(**recipe.get('grid',{}))
-    allowed={'clay','carve','brush','smooth','aperture'}
+    allowed={'clay','carve','brush','smooth','aperture','stroke'}
     for op in recipe['operations']:
         name=op['op']; params={k:v for k,v in op.items() if k!='op'}
         if name not in allowed: raise ValueError('unknown operation: '+name)
