@@ -51,6 +51,10 @@ class Sculpt:
     def stroke(self,points,radii,strength,taper=(.35,1.,.35),steps=24):
         if self.field is None or not np.isfinite(strength): raise ValueError("invalid stroke")
         self.field-=strength*stroke_field(self.xyz,points,radii,taper,steps);return self
+    def facial_hair(self,center=(0,0,0),scale=1.,fullness=1.,strength=.025,softness=0.):
+        if self.field is None: raise ValueError("clay required before facial hair")
+        from .facial_hair import grow_field
+        self.field-=grow_field(self.xyz,center,scale,fullness,strength,softness);return self
     def smooth(self,sigma=.7):
         if self.field is None or not 0<=sigma<=5: raise ValueError('invalid smoothing')
         self.field=gaussian_filter(self.field,sigma);return self
@@ -71,7 +75,7 @@ def audit(m):
 
 def execute(recipe):
     s=Sculpt(**recipe.get('grid',{}))
-    allowed={'clay','carve','brush','smooth','aperture','stroke'}
+    allowed={'clay','carve','brush','smooth','aperture','stroke','facial_hair'}
     for op in recipe['operations']:
         name=op['op']; params={k:v for k,v in op.items() if k!='op'}
         if name not in allowed: raise ValueError('unknown operation: '+name)
