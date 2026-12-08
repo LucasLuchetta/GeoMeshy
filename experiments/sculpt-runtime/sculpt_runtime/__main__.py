@@ -13,7 +13,7 @@ def build(recipe_path,out):
  if recipe.get('eyes'):
   painted,tex=skin(head,eyes=recipe['eyes'] if recipe.get('paint_eyelids') else None,apertures=[o for o in recipe['operations'] if o['op']=='aperture'],mouth_curve=recipe.get('mouth_curve'),facial_hair=recipe.get('facial_hair'));tex.save(out/'skin.png');finished=[painted]
   for i,(m,info) in enumerate(zip(eyes,recipe['eyes'])):
-   p,tex=eye(m,info['center'],info['radii']);finished.append(p);tex.save(out/f'eye_{i}.png')
+   p,tex=eye(m,info['center'],info['radii'],style=recipe.get('eye_style','classic'));finished.append(p);tex.save(out/f'eye_{i}.png')
   scene=trimesh.Scene()
   for i,m in enumerate(finished):scene.add_geometry(m,node_name=f'part_{i}',geom_name=f'part_{i}')
   scene.export(out/'painted.glb');sheet(finished,out/'painted.png',True)
