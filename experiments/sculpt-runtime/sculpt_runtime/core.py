@@ -29,7 +29,7 @@ class Sculpt:
     def carve(self,c,r,blend=.025):
         if self.field is None: raise ValueError('clay required before carve')
         self.field=-blend_min(-self.field,self.ellipsoid(c,r),blend);return self
-    def aperture(self,c,width,upper,lower,depth,tilt=0.,blend=.012):
+    def aperture(self,c,width,upper,lower,depth,tilt=0.,blend=.012,corner_power=None):
         """Carve a tilted asymmetric elliptical opening into an existing sculpt.
 
         c is the center in model space; depth is [back, front] relative to c.z.
@@ -41,6 +41,9 @@ class Sculpt:
         yy=y-tilt*x
         r=np.where(yy>=0,upper,lower)
         d=(np.sqrt((x/width)**2+(yy/r)**2)-1)*min(width,upper,lower)
+        if corner_power is not None:
+            from .orbit import aperture_distance
+            d=aperture_distance(x,y,width,upper,lower,tilt,corner_power)
         d=np.maximum(d,np.maximum(depth[0]-z,z-depth[1])).astype(np.float32)
         self.field=-blend_min(-self.field,d,blend);return self
 
