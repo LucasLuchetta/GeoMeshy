@@ -49,7 +49,7 @@ def bake_cylindrical_positions(mesh,uv,size):
     indices=distance_transform_edt(~valid,return_distances=False,return_indices=True)
     return p[tuple(indices)]
 
-def skin(mesh,size=1024,eyes=None,apertures=None,mouth_curve=None):
+def skin(mesh,size=1024,eyes=None,apertures=None,mouth_curve=None,facial_hair=None):
     x,y,z=mesh.vertices.T;lo,hi=mesh.bounds[:,1];u=np.arctan2(x,z)/(2*np.pi)+.5;v=(y-lo)/(hi-lo)
     U,V=np.meshgrid((np.arange(size)+.5)/size,1-(np.arange(size)+.5)/size);C=np.broadcast_to([.92,.68,.53],(size,size,3)).copy()
     C=mix(C,[1,.83,.67],.27*gaussian(U,V,.5,.72,.20,.35))
@@ -62,7 +62,7 @@ def skin(mesh,size=1024,eyes=None,apertures=None,mouth_curve=None):
     mx=(U-.5)/.05;my=.227+.021*mx**2
     lip=np.exp(-.5*((V-my)/.0055)**2)*np.clip((1-np.abs(mx))*7,0,1)
     if mouth_curve is None: C=mix(C,[.43,.20,.18],.80*lip)
-    if eyes or mouth_curve is not None:
+    if eyes or mouth_curve is not None or facial_hair is not None:
         # This head-specific UV is cylindrical: estimate front surface x from
         # angular coordinate using the sculpt's actual outer radial samples.
         X,Y,Z=bake_cylindrical_positions(mesh,np.c_[u,v],size).transpose(2,0,1)
@@ -88,7 +88,16 @@ def skin(mesh,size=1024,eyes=None,apertures=None,mouth_curve=None):
             brow_y=cy+.145+.030*np.clip(1-q2*q2,0,1)+sign*.04*(X-cx)
             taper=np.clip(1-q2*q2,0,1)**.8
             brow=np.exp(-.5*((Y-brow_y)/(.005+.014*taper))**2)*taper*front
-            C=mix(C,[.22,.102,.064],.90*brow)
+            C=mix(C,[.22,.102,.064],(.30 if facial_hair is not None else .90)*brow)
+        if facial_hair is not None:
+            from .facial_hair import paint_hair, smoothstep
+            C=paint_hair(C,(X,Y,Z),**facial_hair)
+            for e in eyes or []:
+                cx,cy,_=e['center']; q=(X-cx)*np.sign(cx)/.133
+                mid=cy+.143+.028*(1-np.clip(q,-1,1)**2)-.017*q
+                half=.019*np.sqrt(np.clip(1-q*q,0,1))+.004
+                mask=(1-smoothstep(.65,1.1,np.abs(Y-mid)/half))*(1-smoothstep(.92,1.03,np.abs(q)))*front
+                C=mix(C,[.235,.13,.09],.96*mask)
     im=Image.fromarray(np.uint8(np.clip(C,0,1)*255));return uv_mesh(mesh,np.c_[u,v],im,'painted_skin',.79,wrap=True),im
 
 def eye(mesh,center,radii,size=512):
