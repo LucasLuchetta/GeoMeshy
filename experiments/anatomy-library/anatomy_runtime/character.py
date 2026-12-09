@@ -89,9 +89,13 @@ class Character:
         p=self.engine.vertices(self._weights,"body")
         return {k:(binding.fit(v,f,p,clearance=clearance),faces.copy()) for k,(binding,faces) in self._attachments.items()}
 
-    def validate(self):
+    def validate(self, *, check_intersections=False, max_candidates=100000):
         report=self.engine.audit(self._weights,self.triangle_budget)
         report["surface_quality"]={k:enforce_surface(surface_metrics(v,self.engine.vertices(self._weights,k),f)) for k,(v,f,_) in self.engine.parts.items()}
+        if check_intersections:
+            from .intersections import self_intersections
+            report["intersection_diagnostics"]={k:self_intersections(self.engine.vertices(self._weights,k),f,max_candidates=max_candidates) for k,(_,f,_) in self.engine.parts.items()}
+            report["self_intersection_checked"]=all(m["complete"] for m in report["intersection_diagnostics"].values())
         v,f,_=self.engine.parts["body"]
         p=self.engine.vertices(self._weights,"body")
         report["equipment"]={k:clearance_report(p,f,gv) for k,(gv,_) in self.fitted_equipment().items()}
