@@ -4,10 +4,12 @@ import trimesh
 from .core import execute,ellipsoid,audit
 from .paint import skin,eye
 from .preview import sheet
+from .budget import mesh_limits, check_triangle_budget
 
 def build(recipe_path,out):
  t=time.monotonic();recipe=json.loads(Path(recipe_path).read_text());out=Path(out);out.mkdir(parents=True,exist_ok=True)
- head=execute(recipe);eyes=[ellipsoid(x['center'],x['radii'],4) for x in recipe.get('eyes',[])];parts=[head,*eyes];scene=trimesh.Scene()
+ subdivisions,budget=mesh_limits(recipe)
+ head=execute(recipe);eyes=[ellipsoid(x['center'],x['radii'],subdivisions) for x in recipe.get('eyes',[])];parts=[head,*eyes];total=check_triangle_budget(parts,budget);scene=trimesh.Scene()
  for i,m in enumerate(parts):scene.add_geometry(m,node_name='head' if i==0 else f'eye_{i}',geom_name='head' if i==0 else f'eye_{i}')
  scene.export(out/'clay.glb');head.export(out/'surface.obj');sheet(parts,out/'clay.png',False)
  if recipe.get('eyes'):
@@ -21,7 +23,7 @@ def build(recipe_path,out):
   portability=all(g.visual.kind=='texture' and g.visual.uv is not None and g.visual.material.baseColorTexture is not None for g in reload.geometry.values())
   if not portability:raise RuntimeError('UV or texture absent after GLB reload')
  else:portability=None
- report={'recipe':recipe['name'],'source_sha256':hashlib.sha256(Path(recipe_path).read_bytes()).hexdigest(),'parts':[audit(m) for m in parts],'total_triangles':sum(len(m.faces) for m in parts),'uv_textures_roundtrip':portability,'seconds':round(time.monotonic()-t,3),'native_rust_tested':False,'artistic_approval':False}
+ report={'recipe':recipe['name'],'source_sha256':hashlib.sha256(Path(recipe_path).read_bytes()).hexdigest(),'parts':[audit(m) for m in parts],'total_triangles':total,'triangle_budget':budget,'eye_subdivisions':subdivisions,'uv_textures_roundtrip':portability,'seconds':round(time.monotonic()-t,3),'native_rust_tested':False,'artistic_approval':False}
  (out/'audit.json').write_text(json.dumps(report,indent=2));print(json.dumps(report,indent=2))
 
 def main():

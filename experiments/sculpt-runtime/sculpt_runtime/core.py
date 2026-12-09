@@ -47,6 +47,11 @@ class Sculpt:
         d=np.maximum(d,np.maximum(depth[0]-z,z-depth[1])).astype(np.float32)
         self.field=-blend_min(-self.field,d,blend);return self
 
+    def eyelid(self, **params):
+        if self.field is None: raise ValueError('clay required before eyelid')
+        from .eyelids import lid_ridge_field
+        self.field-=lid_ridge_field(self.xyz,**params);return self
+
     def brush(self,c,r,strength):
         if self.field is None or min(r)<=0: raise ValueError('invalid brush')
         w=np.exp(-.5*sum(((a-b)/d)**2 for a,b,d in zip(self.xyz,c,r)))
@@ -78,7 +83,7 @@ def audit(m):
 
 def execute(recipe):
     s=Sculpt(**recipe.get('grid',{}))
-    allowed={'clay','carve','brush','smooth','aperture','stroke','facial_hair'}
+    allowed={'clay','carve','brush','smooth','aperture','stroke','facial_hair','eyelid'}
     for op in recipe['operations']:
         name=op['op']; params={k:v for k,v in op.items() if k!='op'}
         if name not in allowed: raise ValueError('unknown operation: '+name)
