@@ -104,3 +104,14 @@ class CharacterTests(unittest.TestCase):
             with self.subTest(name=name):
                 c.apply_preset(preset).morph(**overrides)
                 self.assertEqual(c.validate()["triangles"],14318)
+
+
+class IntersectionTests(unittest.TestCase):
+    def test_crossing_and_disjoint_triangles(self):
+        from anatomy_runtime.intersections import self_intersections
+        v=np.array([[0.,0,0],[1,0,0],[0,1,0],[.25,.25,-1],[.25,.25,1],[.8,.25,0],[3,3,3],[4,3,3],[3,4,3]])
+        f=np.array([[0,1,2],[3,4,5],[6,7,8]])
+        report=self_intersections(v,f)
+        self.assertTrue(report["complete"])
+        self.assertEqual(report["intersecting_or_touching_pairs"],1)
+        self.assertEqual(self_intersections(v,f[[0,2]])["intersecting_or_touching_pairs"],0)
