@@ -77,6 +77,11 @@ def main():
             raise RuntimeError("missing texture after export")
         if sum(len(m.faces) for m in reloaded.geometry.values()) != base["triangles"]:
             raise RuntimeError("triangle count changed")
+        previews = out/"previews"
+        previews.mkdir(exist_ok=True)
+        for view in ("front","back","left","right"):
+            rgba,_ = render(scene,cams[view],texture=tex)
+            Image.fromarray(rgba).save(previews/f"{view}.png")
         reports[name] = audit
     (args.out/"audit.json").write_text(json.dumps({"base":base,"fixtures":reports},indent=2))
 
