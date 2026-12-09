@@ -1,10 +1,10 @@
 // Closed armor pieces, rigid animation pivots, and swappable weapon kit.
-// This is not a skinned anatomy; articulation is by named mesh parts.
+// Each named mesh part receives a single rigid joint weight in GLB.
 const TITLE = "Ash Knight";
 const STYLE = "toon";
 const VIEWS = ["front","side","back","game"];
 const EXPECT = #{height:[1.75,2.15]};
-const RIG = #{joints: #{
+export const RIG = #{skin:true,joints: #{
     cuirass: #{pivot:[0,1.1,0]},
     helmet: #{parent:"cuirass",pivot:[0,1.62,0]},
     cape: #{parent:"cuirass",pivot:[0,1.50,-0.16]},
@@ -32,7 +32,7 @@ fn df_armor(s) {
         capsule(0.092,0.37,12,6,global::DARK).rotate("z",s*12).move(x,1.20,0),
         capsule(0.101,0.32,12,6,global::STEEL).rotate("z",s*15).move(s*0.47,1.00,0.035).metallic(),
         sphere(0.10,12,8,global::DARK).move(s*0.49,0.90,0.08)
-    ]).named(if s<0 {"arm_l"}else{"arm_r"})
+    ]).named(if s<0 {"arm_l"}else{"arm_r"}).metallic()
 }
 fn df_leg(s) {
     let x=s*0.14;
@@ -41,7 +41,7 @@ fn df_leg(s) {
         sphere(0.13,12,7,global::STEEL).scale(1,1,0.73).move(x,0.46,0.09).metallic(),
         capsule(0.10,0.39,12,6,global::STEEL).move(x,0.27,0).metallic(),
         roundbox(0.24,0.14,0.36,0.045,global::DARK).move(x,0.08,0.08)
-    ]).named(if s<0 {"leg_l"}else{"leg_r"})
+    ]).named(if s<0 {"leg_l"}else{"leg_r"}).metallic()
 }
 fn df_cape() {
     // Solid folded cloth with a tapered shoulder and flared hem.
@@ -78,7 +78,7 @@ fn df_sword() {
     p.push(box(0.32,0.06,0.08,global::BRASS).metallic());
     p.push(cylinder(0.038,0.19,10,global::DARK).move(0,0.11,0));
     p.push(sphere(0.048,8,6,global::BRASS).move(0,0.23,0).metallic());
-    join(p).rotate("z",22).move(0.49,1.02,0.20).named("sword")
+    join(p).rotate("z",22).move(0.49,1.02,0.20).named("sword").metallic()
 }
 fn build() {
     let p=[];
@@ -88,19 +88,19 @@ fn build() {
         box(0.42,0.08,0.29,global::BRASS).move(0,0.94,0).metallic(),
         box(0.085,0.31,0.045,global::BRASS).move(0,1.28,0.18).metallic(),
         box(0.27,0.06,0.045,global::BRASS).move(0,1.34,0.18).metallic()
-    ]).named("cuirass"));
+    ]).named("cuirass").metallic());
     p.push(join([
         sphere(1,16,12,global::STEEL).scale(0.145,0.19,0.145).move(0,1.77,0).metallic(),
         box(0.23,0.042,0.12,global::DARK).move(0,1.78,0.105),
         box(0.025,0.14,0.025,global::BRASS).move(0,1.78,0.168).metallic(),
         cone(0.058,0.22,8,global::BRASS).rotate("z",-35).move(-0.13,1.91,0).metallic(),
         cone(0.058,0.22,8,global::BRASS).rotate("z",35).move(0.13,1.91,0).metallic()
-    ]).named("helmet"));
+    ]).named("helmet").metallic());
     p.push(df_cape());p.push(df_armor(-1));p.push(df_armor(1));p.push(df_leg(-1));p.push(df_leg(1));p.push(df_sword());
     p.push(join([
         cylinder(0.27,0.07,8,global::BRASS).rotate("x",90).move(-0.49,1.05,0.25).metallic(),
         cylinder(0.23,0.085,8,global::DARK).rotate("x",90).move(-0.49,1.05,0.28),
         sphere(0.09,10,6,global::BRASS).scale(1,1,0.5).move(-0.49,1.05,0.34).metallic()
-    ]).named("shield"));
+    ]).named("shield").metallic());
     join(p)
 }

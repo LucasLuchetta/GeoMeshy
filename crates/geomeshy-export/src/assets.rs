@@ -296,7 +296,105 @@ pub fn enrich_glb(mesh: &Mesh, materials: Option<&Value>, rig: Option<&Value>) -
     if !animations.is_empty() {
         doc["animations"] = json!(animations);
     }
+    if rig.get("skin").and_then(Value::as_bool) == Some(true) {
+        apply_rigid_skin(&mut doc, &mut binary, &names, &nodes, &wrappers, &pivots)?;
+    }
     Ok(pack_glb(doc, binary))
+}
+
+/// Convert pivot-animated rigid parts into one glTF skin. Each vertex follows
+/// exactly one joint. Positions remain in world bind coordinates; inverse
+/// bind matrices cancel the rest-pose pivot. No smooth weights are inferred.
+fn apply_rigid_skin(
+    doc: &mut Value,
+    binary: &mut Vec<u8>,
+    names: &[String],
+    nodes: &HashMap<String, usize>,
+    wrappers: &HashMap<String, usize>,
+    pivots: &HashMap<&str, Vec<f64>>,
+) -> Result<()> {
+    if names.is_empty() || names.len() > u16::MAX as usize + 1 {
+        return Err(bad("rigid skin requires 1..65536 joints"));
+    }
+    let roots = doc["scenes"][0]["nodes"].as_array().unwrap().clone();
+    let root = doc["nodes"].as_array().unwrap().len();
+    doc["nodes"].as_array_mut().unwrap().push(json!({
+        "name": "skeleton_root", "children": roots
+    }));
+    let mut inverse = Vec::with_capacity(names.len() * 64);
+    for name in names {
+        let p = &pivots[name.as_str()];
+        let mat = [
+            1.0, 0.0, 0.0, 0.0,
+            0.0, 1.0, 0.0, 0.0,
+            0.0, 0.0, 1.0, 0.0,
+            -(p[0] as f32), -(p[1] as f32), -(p[2] as f32), 1.0,
+        ];
+        inverse.extend(mat.iter().flat_map(|x| x.to_le_bytes()));
+    }
+    let ibm = append_skin_accessor(doc, binary, &inverse, 5126, "MAT4", names.len());
+    let joints: Vec<usize> = names.iter().map(|n| wrappers[n]).collect();
+    doc["skins"] = json!([{"name": "Rigid parts", "joints": joints,
+        "inverseBindMatrices": ibm, "skeleton": root}]);
+    let mut scene_roots = vec![root];
+    for (joint, name) in names.iter().enumerate() {
+        let ni = nodes[name];
+        let wi = wrappers[name];
+        let children = doc["nodes"][wi]["children"].as_array_mut().unwrap();
+        children.retain(|c| c.as_u64() != Some(ni as u64));
+        if children.is_empty() {
+            doc["nodes"][wi].as_object_mut().unwrap().remove("children");
+        }
+        doc["nodes"][ni].as_object_mut().unwrap().remove("translation");
+        doc["nodes"][ni]["skin"] = json!(0);
+        scene_roots.push(ni);
+        let mi = doc["nodes"][ni]["mesh"].as_u64().unwrap() as usize;
+        let nprim = doc["meshes"][mi]["primitives"].as_array().unwrap().len();
+        for pi in 0..nprim {
+            let pos = doc["meshes"][mi]["primitives"][pi]["attributes"]["POSITION"]
+                .as_u64().unwrap() as usize;
+            let count = doc["accessors"][pos]["count"].as_u64().unwrap() as usize;
+            let mut indices = Vec::with_capacity(count * 8);
+            let mut weights = Vec::with_capacity(count * 16);
+            for _ in 0..count {
+                for j in [joint as u16, 0, 0, 0] {
+                    indices.extend(j.to_le_bytes());
+                }
+                for w in [1.0f32, 0.0, 0.0, 0.0] {
+                    weights.extend(w.to_le_bytes());
+                }
+            }
+            let j = append_skin_accessor(doc, binary, &indices, 5123, "VEC4", count);
+            let w = append_skin_accessor(doc, binary, &weights, 5126, "VEC4", count);
+            let a = &mut doc["meshes"][mi]["primitives"][pi]["attributes"];
+            a["JOINTS_0"] = json!(j);
+            a["WEIGHTS_0"] = json!(w);
+        }
+    }
+    doc["scenes"][0]["nodes"] = json!(scene_roots);
+    Ok(())
+}
+
+fn append_skin_accessor(
+    doc: &mut Value,
+    binary: &mut Vec<u8>,
+    data: &[u8],
+    component: u32,
+    kind: &str,
+    count: usize,
+) -> usize {
+    binary.resize(binary.len().next_multiple_of(4), 0);
+    let offset = binary.len();
+    binary.extend_from_slice(data);
+    let view = doc["bufferViews"].as_array().unwrap().len();
+    doc["bufferViews"].as_array_mut().unwrap().push(json!({
+        "buffer": 0, "byteOffset": offset, "byteLength": data.len()
+    }));
+    let acc = doc["accessors"].as_array().unwrap().len();
+    doc["accessors"].as_array_mut().unwrap().push(json!({
+        "bufferView": view, "componentType": component, "count": count, "type": kind
+    }));
+    acc
 }
 
 #[cfg(test)]
@@ -329,6 +427,36 @@ mod tests {
             doc["animations"][0]["channels"][0]["target"]["node"],
             json!(3)
         );
+    }
+
+    #[test]
+    fn rigid_skin_exports_joint_weights_and_bind_matrices() {
+        let rig = json!({"skin": true, "joints": {
+            "arm": {"parent": "base", "pivot": [0, 0.2, 0]}
+        }, "animations": [{"name": "wave", "tracks": [
+            {"part": "arm", "axis": [0, 0, 1], "keys": [[0, 0], [1, 40]]}
+        ]}]});
+        let (doc, bin) = unpack_glb(&enrich_glb(&arm(), None, Some(&rig)).unwrap()).unwrap();
+        assert_eq!(doc["skins"][0]["joints"], json!([2, 3]));
+        assert_eq!(doc["skins"][0]["skeleton"], json!(4));
+        assert_eq!(doc["scenes"][0]["nodes"], json!([4, 0, 1]));
+        assert_eq!(doc["nodes"][1]["skin"], json!(0));
+        assert!(doc["nodes"][1].get("translation").is_none());
+        assert_eq!(doc["nodes"][2]["children"], json!([3]));
+        assert!(doc["nodes"][3].get("children").is_none());
+        let attr = &doc["meshes"][1]["primitives"][0]["attributes"];
+        let accessor_offset = |idx: &Value| {
+            let a = &doc["accessors"][idx.as_u64().unwrap() as usize];
+            doc["bufferViews"][a["bufferView"].as_u64().unwrap() as usize]["byteOffset"]
+                .as_u64().unwrap() as usize
+        };
+        let j = accessor_offset(&attr["JOINTS_0"]);
+        let w = accessor_offset(&attr["WEIGHTS_0"]);
+        assert_eq!(&bin[j..j + 8], &[1, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(f32::from_le_bytes(bin[w..w+4].try_into().unwrap()), 1.0);
+        let i = accessor_offset(&doc["skins"][0]["inverseBindMatrices"]) + 64 + 13 * 4;
+        assert!((f32::from_le_bytes(bin[i..i+4].try_into().unwrap()) + 0.2).abs() < 1e-6);
+        assert_eq!(doc["animations"][0]["channels"][0]["target"]["node"], json!(3));
     }
 
     #[test]

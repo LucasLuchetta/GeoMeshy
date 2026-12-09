@@ -71,7 +71,7 @@ No generic MCP tool for arbitrary Rhai operations, Python character tools, image
 
 ## Retro RPG workflow
 
-Use [the dark fantasy guide](dark-fantasy-rpg.md) and `examples/dark_fantasy/` for modular stone, basalt, lava, armor and rigid animation. `render --preset dark-fantasy --pixel-scale 3` uses a low-resolution native raster and exact pixel replication. This is not weighted skeletal skinning or a playable HTML game exporter.
+Use [the dark fantasy guide](dark-fantasy-rpg.md) and `examples/dark_fantasy/` for modular stone, basalt, lava, armor and rigid animation. `render --preset dark-fantasy --pixel-scale 3` uses a low-resolution native raster and exact pixel replication. The opt-in RIG.skin mode exports a true glTF skin with rigid one-hot weights; it does not infer smooth anatomy weights or create a playable HTML game.
 
 ## Rhai tool map
 

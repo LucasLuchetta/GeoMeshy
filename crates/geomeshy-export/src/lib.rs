@@ -174,6 +174,7 @@ pub fn to_glb(m: &Mesh) -> Vec<u8> {
     let (mut blobs, mut views, mut accs, mut meshes, mut nodes) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut off = 0usize;
+    let mut materials = vec![json!({"pbrMetallicRoughness": {"metallicFactor": 0.0, "roughnessFactor": 0.85}})];
     for (gi, (g, idx)) in m.layers().into_iter().enumerate() {
         let smooth = m.smooth.contains(&g);
         let (pos, nrm, col): (Vec<Vec3>, Vec<Vec3>, Vec<[f64; 3]>) = if smooth {
@@ -226,9 +227,32 @@ pub fn to_glb(m: &Mesh) -> Vec<u8> {
             blobs.push(b);
         }
         let a0 = accs.len() - 3;
+        let is_metal = m.metal.contains(&g);
+        let is_glow = m.glow.contains(&g);
+        let material = if is_metal || is_glow {
+            let mut mat = json!({"name": g, "pbrMetallicRoughness": {
+                "metallicFactor": if is_metal { 0.65 } else { 0.0 },
+                "roughnessFactor": if is_metal { 0.43 } else { 0.85 }
+            }});
+            if is_glow {
+                let mut mean = [0.0; 3];
+                for &i in &idx {
+                    let c = linear(m.c[i]);
+                    for k in 0..3 {
+                        mean[k] += c[k];
+                    }
+                }
+                let n = idx.len().max(1) as f64;
+                mat["emissiveFactor"] = json!(mean.map(|v| (v / n * 0.55).clamp(0.0, 1.0)));
+            }
+            materials.push(mat);
+            materials.len() - 1
+        } else {
+            0
+        };
         meshes.push(
             json!({"name": g, "extras": {"smooth": smooth}, "primitives": [{"attributes": {
-            "POSITION": a0, "NORMAL": a0 + 1, "COLOR_0": a0 + 2}, "material": 0}]}),
+            "POSITION": a0, "NORMAL": a0 + 1, "COLOR_0": a0 + 2}, "material": material}]}),
         );
         nodes.push(json!({"mesh": gi, "name": g}));
     }
@@ -236,7 +260,7 @@ pub fn to_glb(m: &Mesh) -> Vec<u8> {
         "asset": {"version": "2.0", "generator": "GeoMeshy"},
         "scene": 0, "scenes": [{"nodes": (0..nodes.len()).collect::<Vec<_>>()}],
         "nodes": nodes, "meshes": meshes,
-        "materials": [{"pbrMetallicRoughness": {"metallicFactor": 0.0, "roughnessFactor": 0.85}}],
+        "materials": materials,
         "buffers": [{"byteLength": off}],
         "bufferViews": views,
         "accessors": accs,
@@ -282,6 +306,16 @@ mod tests {
         );
         assert_eq!(doc["meshes"][1]["extras"]["smooth"], json!(true));
         assert_eq!(raw.len() % 4, 0);
+    }
+
+    #[test]
+    fn native_finish_flags_survive_glb_export() {
+        let a = prims::box_(1.0, 1.0, 1.0, [0.8, 0.3, 0.1]).named("lava").glowing();
+        let b = prims::box_(1.0, 1.0, 1.0, [0.5; 3]).named("steel").metallic();
+        let (doc, _) = unpack_glb(&to_glb(&Mesh::join([&a, &b]))).unwrap();
+        let mat = |i: usize| &doc["materials"][doc["meshes"][i]["primitives"][0]["material"].as_u64().unwrap() as usize];
+        assert!(mat(0)["emissiveFactor"][0].as_f64().unwrap() > 0.0);
+        assert_eq!(mat(1)["pbrMetallicRoughness"]["metallicFactor"], json!(0.65));
     }
 
     #[test]

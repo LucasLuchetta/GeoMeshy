@@ -54,7 +54,7 @@ describe the review loop.
 
 ## Retro isometric RPG assets
 
-Build modular 3D ruins and a rigidly articulated knight, then render with a low-resolution pixel grid and nearest-neighbor scaling:
+Build modular 3D ruins and a rigidly skinned knight, then render with a low-resolution pixel grid and nearest-neighbor scaling:
 
 ```bash
 cargo run --locked -p geomeshy-cli --bin geomeshy -- render examples/dark_fantasy/showcase.rhai -o out/ash-knight.png --preset dark-fantasy --pixel-scale 3
