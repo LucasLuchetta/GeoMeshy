@@ -186,11 +186,11 @@ class SourceCharacter:
         before,after = degenerates(v,f),degenerates(p,f)
         if not np.isfinite(p).all() or after > before:
             raise ValueError("invalid deformed body")
-        from .geometry_quality import surface_metrics
+        from .geometry_quality import surface_metrics, enforce_surface
         return {"anatomy":"makehuman_cc0","reference_sha256":self.reference_digest,
                 "source_revision":REV,"triangles":len(f),"triangle_budget":triangle_budget,
                 "degenerate_before":before,"degenerate_after":after,
-                "surface":surface_metrics(v,p,f),"uv_preserved":True,
+                "surface":enforce_surface(surface_metrics(v,p,f)),"uv_preserved":True,
                 "rig_preserved":False,"artistic_approval":False,"self_intersection_checked":False}
 
     def scene(self,weights,triangle_budget=20000):
