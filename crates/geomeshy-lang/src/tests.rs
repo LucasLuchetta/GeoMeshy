@@ -159,3 +159,17 @@ fn time_limit_stops_runaway_scripts() {
     .unwrap_err();
     assert!(e.contains("time limit"), "{e}");
 }
+
+#[test]
+fn native_mesh_modifiers_are_available_to_rhai() {
+    let m = mesh("box(2,2,2).taper(\"y\", 0.5).twist(\"y\", 30).pattern_linear(3, [3,0,0])");
+    assert_eq!(m.f.len(), 36);
+    let m = mesh("box(1,1,1).move(3,0,0).pattern_radial(4, \"y\", [0,0,0])");
+    assert_eq!(m.f.len(), 48);
+    let m = mesh("box(1,1,1).align(\"x\", \"min\", 2).place_on(box(2,2,2), 0.25)");
+    assert!((m.used_bounds().0.x - 2.0).abs() < 1e-10);
+    assert!((m.used_bounds().0.y - 1.25).abs() < 1e-10);
+    assert!(eval_mesh("box(1,1,1).taper(\"y\", 0)").is_err());
+    assert!(eval_mesh("box(1,1,1).pattern_linear(257, [1,0,0])").is_err());
+    assert!(eval_mesh("box(1,1,1).align(\"x\", \"middle\", 0)").is_err());
+}

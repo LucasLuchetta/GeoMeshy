@@ -595,6 +595,47 @@ fn register_mesh(e: &mut Engine) {
             Ok(out)
         },
     );
+    // Native mesh modifiers: all are non-mutating and return a new mesh.
+    e.register_fn("twist", |m: &mut Mesh, a: &str, degrees: Dynamic| -> Res<Mesh> {
+        m.twist(axis(a)?, num(&degrees)?).map_err(|msg| msg.into())
+    });
+    e.register_fn("taper", |m: &mut Mesh, a: &str, scale: Dynamic| -> Res<Mesh> {
+        m.taper(axis(a)?, num(&scale)?).map_err(|msg| msg.into())
+    });
+    e.register_fn(
+        "align",
+        |m: &mut Mesh, a: &str, anchor: &str, target: Dynamic| -> Res<Mesh> {
+            use geomeshy_mesh::modifiers::Anchor;
+            let anchor = match anchor {
+                "min" => Anchor::Min,
+                "center" => Anchor::Center,
+                "max" => Anchor::Max,
+                _ => return err("anchor must be min, center or max"),
+            };
+            m.align(axis(a)?, anchor, num(&target)?)
+                .map_err(|msg| msg.into())
+        },
+    );
+    e.register_fn(
+        "place_on",
+        |m: &mut Mesh, base: Mesh, gap: Dynamic| -> Res<Mesh> {
+            m.place_on(&base, num(&gap)?).map_err(|msg| msg.into())
+        },
+    );
+    e.register_fn(
+        "pattern_linear",
+        |m: &mut Mesh, n: Dynamic, step: Dynamic| -> Res<Mesh> {
+            m.pattern_linear(count(&n, "count")?, pt(&step)?)
+                .map_err(|msg| msg.into())
+        },
+    );
+    e.register_fn(
+        "pattern_radial",
+        |m: &mut Mesh, n: Dynamic, a: &str, pivot: Dynamic| -> Res<Mesh> {
+            m.pattern_radial(count(&n, "count")?, axis(a)?, pt(&pivot)?)
+                .map_err(|msg| msg.into())
+        },
+    );
     e.register_fn("outward", |m: &mut Mesh| m.clone().outward());
     e.register_fn("join", |parts: Array| -> Res<Mesh> {
         let ms: Vec<Mesh> = parts

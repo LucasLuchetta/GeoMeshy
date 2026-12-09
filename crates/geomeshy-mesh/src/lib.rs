@@ -9,6 +9,7 @@ pub use geomeshy_core::{hx, mix, Axis, Rgb, Transform, Vec3};
 use geomeshy_core::{Aabb, Mat3};
 
 pub mod kit;
+pub mod modifiers;
 pub mod prims;
 
 pub const DEFAULT_COLOR: Rgb = [0.8, 0.8, 0.8];
