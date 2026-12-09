@@ -1,0 +1,29 @@
+name: Anatomy library experiment
+on:
+  pull_request:
+    paths:
+      - 'experiments/anatomy-library/**'
+      - '.github/workflows/anatomy-library.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  skin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: experiments/anatomy-library
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
+      - run: python -m anatomy_runtime.skin checker --out outputs/checker --texture-size 512
+      - run: python -m anatomy_runtime.skin_demo --out outputs/showcase --size 256 --texture-size 512
+      - uses: actions/upload-artifact@v4
+        with:
+          name: anatomy-skin-showcase
+          path: experiments/anatomy-library/outputs/
