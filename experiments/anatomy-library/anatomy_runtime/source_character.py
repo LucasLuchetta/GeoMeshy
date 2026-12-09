@@ -110,6 +110,7 @@ class SourceCharacter:
     def __init__(self, root):
         self.root = Path(root)
         self.catalog = catalog()
+        self.manifest_sha256 = hashlib.sha256(json.dumps(self.catalog,sort_keys=True,separators=(",",":")).encode()).hexdigest()
         raw = checked_file(root,self.catalog["base"])
         self.reference_digest = hashlib.sha256(raw).hexdigest()
         self.source, f, self.mapping, uv, self.joints = parse_visible_obj(raw)
@@ -127,7 +128,7 @@ class SourceCharacter:
 
     def discover(self):
         return {"anatomy":"makehuman_cc0", "reference_sha256":self.reference_digest,
-                "source_revision":REV,"triangles":len(self.parts["body"][1]),
+                "source_revision":REV,"manifest_sha256":self.manifest_sha256,"triangles":len(self.parts["body"][1]),
                 "controls":[{"id":k,"category":v["category"],"signed":v["negative"] is not None,
                              "installed":self.available(k),"positive_source":v["positive"]["path"],
                              "negative_source":v["negative"]["path"] if v["negative"] else None}
