@@ -69,6 +69,10 @@ MCP: initialize, call tools/list and use the advertised schemas. All file argume
 
 No generic MCP tool for arbitrary Rhai operations, Python character tools, image generation or texture baking is implied. Use the corresponding CLI/API instead. Keep the server local and run trusted scripts only.
 
+## Retro RPG workflow
+
+Use [the dark fantasy guide](dark-fantasy-rpg.md) and `examples/dark_fantasy/` for modular stone, basalt, lava, armor and rigid animation. `render --preset dark-fantasy --pixel-scale 3` uses a low-resolution native raster and exact pixel replication. This is not weighted skeletal skinning or a playable HTML game exporter.
+
 ## Rhai tool map
 
 Use [api.rs](../crates/geomeshy-lang/src/api.rs) to check overloaded signatures and [the .geo reference](geo-language.md) for the smaller declarative subset. Names below are registered on the reviewed main checkout; they are grouped for discovery, not exhaustive signatures.

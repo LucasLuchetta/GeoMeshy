@@ -5,7 +5,9 @@ a compact declarative language for static assemblies, Rhai for computed models,
 fixed-view CPU renders, geometry checks and GLB/OBJ/STL exports. It needs no GPU,
 Blender or image-generation service.
 
-![A seeded island](docs/img/island.png)
+![Ash Knight — dark fantasy isometric RPG visual target](docs/img/ash-knight-reference.webp)
+
+*Ash Knight — visual target from an external prototype, not a native render. See the [native RPG workflow](docs/dark-fantasy-rpg.md) for the reproducible geometry and pixel renderer.*
 
 ## Why GeoMeshy
 
@@ -34,6 +36,7 @@ Start from an example close to the requested asset:
 
 | request | example |
 | --- | --- |
+| dark fantasy isometric RPG | [`examples/dark_fantasy/`](examples/dark_fantasy/) |
 | articulated robot | [`examples/robot_arm/robot.geo`](examples/robot_arm/robot.geo) |
 | detailed robot arm | [`examples/robot_arm/robot_detail.geo`](examples/robot_arm/robot_detail.geo) |
 | mechanical creature, iterative workflow | [`examples/crab/`](examples/crab/) |
@@ -48,6 +51,16 @@ For each model, render, inspect the image and JSON report, then improve the
 silhouette, materials and details. A passing size check does not prove visual
 quality. The [modeling method](METHOD.md) and [agent checklist](SKILL.md)
 describe the review loop.
+
+## Retro isometric RPG assets
+
+Build modular 3D ruins and a rigidly articulated knight, then render with a low-resolution pixel grid and nearest-neighbor scaling:
+
+```bash
+cargo run --locked -p geomeshy-cli --bin geomeshy -- render examples/dark_fantasy/showcase.rhai -o out/ash-knight.png --preset dark-fantasy --pixel-scale 3
+```
+
+See [the RPG workflow](docs/dark-fantasy-rpg.md) for capabilities, export limitations and validation steps.
 
 ## Gallery
 

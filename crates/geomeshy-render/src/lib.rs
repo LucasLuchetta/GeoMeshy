@@ -11,6 +11,7 @@ use geomeshy_mesh::{rot, Axis, Mesh};
 
 pub mod beauty;
 pub mod image;
+pub mod pixel;
 
 pub use image::Image;
 
