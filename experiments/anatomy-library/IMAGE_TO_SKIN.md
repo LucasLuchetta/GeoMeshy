@@ -45,6 +45,39 @@ python -m anatomy_runtime.skin bake --preset neutral --guides outputs/guides --i
 python -m anatomy_runtime.skin_demo --out outputs/showcase
 ```
 
-Guides contain six calibrated orthographic renders and cameras.json, including a signature of the exact morphed mesh. The baker uses a software depth buffer, face-normal weights and alpha masks. Missing surface texels stay neutral and are identified by confidence.png. UV border padding is not seam optimization. No automatic concept-image alignment, intrinsic-color extraction, learned inpainting, eye/eyebrow texturing, hair/clothing geometry or rig transfer is provided. Input concept images must match the guide silhouette, pose, pixel dimensions and camera orientation. Lighting or background contamination in supplied images is not automatically corrected.
+Guides contain six calibrated orthographic renders and cameras.json, including a signature of the exact morphed mesh. The baker uses a software depth buffer, face-normal weights and alpha masks. Missing surface texels stay neutral and are identified by confidence.png. UV border padding is not seam optimization. No automatic pose or perspective correction, intrinsic-color extraction, learned inpainting, eye/eyebrow texturing, hair/clothing geometry or rig transfer is provided. Input concept images must match the guide silhouette, pose and camera orientation. Strict mode requires matching pixel dimensions; fit mode permits uniform scaling and translation of transparent images. Lighting or background contamination in supplied images is not automatically corrected.
 
 Independent source-data verification: 512x512 raster of body TEXCOORD_0 contained 186,216 interior covered texels, zero interior overlaps and zero degenerate UV triangles at this sampling resolution. This is not a mathematical proof of zero overlap at all resolutions. The numerical cross-check does not validate the Python renderer or GLB texture export. CI workflow runs unit tests, checker export and five procedural skin fixtures (not AI art). Check CI results before claiming runtime validation.
+
+## Registration, quality and reusable skin packs
+
+The optional silhouette fitting mode aligns a transparent concept image to the
+guide by a uniform scale and translation; it rejects mismatched silhouettes
+using a configurable intersection-over-union threshold. It does not correct
+pose, perspective, limb placement or inconsistent facial features. Opaque
+pre-aligned images are allowed only in strict mode; their silhouette is marked
+unverified. An optional alpha erosion reduces edge color contamination.
+
+```sh
+python -m anatomy_runtime.skin bake --preset neutral --guides outputs/guides --images inputs/skin --alignment fit --min-iou .80 --min-coverage .70 --edge-radius 1 --out outputs/character
+python -m anatomy_runtime.skin_pack pack --preset neutral --texture outputs/character/skin.png --out skins/character
+python -m anatomy_runtime.skin_pack apply --preset chibi --pack skins/character --out outputs/chibi
+```
+
+The baker now blends colors in linear light, reports multiview color
+disagreement (mean and p95 weighted standard deviation), and produces four
+actual textured preview views. The coverage threshold is user-configurable;
+it rejects low-coverage bakes rather than pretending that unseen regions
+have been reconstructed. Color disagreement is a diagnostic, not a guarantee
+of seam-free texturing. The five synthetic showcase fixtures also output
+textured previews.
+
+A skin pack contains basecolor.png and skin.json, with the texture checksum
+and an exact body UV/face-layout signature. It can be applied to any morph
+sharing that layout without reprojecting images, but compatibility does not
+guarantee that painted garment details look correct on extreme body shapes.
+The pack operation assumes the input is already in that atlas, not an
+arbitrary character concept image. Eyes and eyebrows remain neutral.
+
+New unit tests cover fitting, mismatched silhouettes, color conversion and
+skin pack reuse/integrity. Runtime qualification is pending CI.
