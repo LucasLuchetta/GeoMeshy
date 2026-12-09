@@ -36,6 +36,20 @@ also be built as a separate attachable set.
 Four saved iterations show the blockout, shell, claws and glowing details.
 The glow, attachment hierarchy and fixed camera are all part of the asset.
 
+### Retro isometric RPG assets
+
+Build modular 3D ruins and a rigidly articulated knight, then create a single five-view pixel-art showcase.
+
+![Ash Knight — front, side, back, three-quarter and game view](docs/img/retro-isometric-showcase.webp)
+
+*Visual target from the external prototype; regenerate the corresponding native showcase with the command below.*
+
+```bash
+cargo run --locked -p geomeshy-cli --bin geomeshy -- showcase examples/dark_fantasy/ash_knight.rhai examples/dark_fantasy/showcase.rhai -o out/retro-isometric-showcase.png
+```
+
+See [the RPG workflow](docs/dark-fantasy-rpg.md) for capabilities, export limitations and validation steps.
+
 ## Why GeoMeshy
 
 - **Reviewable:** each model is a readable `.geo` declaration or `.rhai` script with named parts.
@@ -75,20 +89,6 @@ For each model, render, inspect the image and JSON report, then improve the
 silhouette, materials and details. A passing size check does not prove visual
 quality. The [modeling method](METHOD.md) and [agent checklist](SKILL.md)
 describe the review loop.
-
-## Retro isometric RPG assets
-
-Build modular 3D ruins and a rigidly articulated knight, then create a single five-view pixel-art showcase.
-
-![Ash Knight — front, side, back, three-quarter and game view](docs/img/retro-isometric-showcase.webp)
-
-*Visual target from the external prototype; regenerate the corresponding native showcase with the command below.*
-
-```bash
-cargo run --locked -p geomeshy-cli --bin geomeshy -- showcase examples/dark_fantasy/ash_knight.rhai examples/dark_fantasy/showcase.rhai -o out/retro-isometric-showcase.png
-```
-
-See [the RPG workflow](docs/dark-fantasy-rpg.md) for capabilities, export limitations and validation steps.
 
 ## CLI
 
