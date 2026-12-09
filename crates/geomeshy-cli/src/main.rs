@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use geomeshy_render::{beauty, render, view_angles, RenderOptions, Style};
+use geomeshy_render::{beauty, pixel, render, view_angles, RenderOptions, Style};
 use geomeshy_validation::{critic, quality};
 use geomeshy_workflow::{build, default_out, read_json, studio, summary, Run};
 use serde_json::{json, Value};
@@ -17,6 +17,7 @@ USAGE
       Evaluate a one-off expression, e.g. 'box(1, 0.6, 0.08).named(\"plate\")'.
   geomeshy render <model.geo|model.rhai> -o <file.png> [--view NAME|YAW,PITCH] [--size W[xH]]
                   [--style studio|toon] [--sun X,Y,Z] [--bg R,G,B]
+                  [--preset dark-fantasy] [--pixel-scale 1..8]
   geomeshy beauty <model.geo|model.rhai> -o <file.png> [--yaw D] [--pitch D] [--size WxH]
       PBR presentation shot via headless Chrome/Edge (GEOMESHY_BROWSER).
   geomeshy run <dir> init <plan.json>
@@ -166,9 +167,13 @@ fn load(path: &str) -> Result<geomeshy_lang::Model, String> {
 }
 
 fn cmd_render(a: &Args) -> Result<ExitCode, String> {
-    a.check(&["out", "view", "size", "style", "sun", "bg", "ss"])?;
+    a.check(&["out", "view", "size", "style", "sun", "bg", "ss", "preset", "pixel-scale"])?;
     let m = load(a.pos.first().ok_or("render: give a model file")?)?;
-    let mut o = RenderOptions::default();
+    let mut o = match a.one("preset") {
+        None => RenderOptions::default(),
+        Some("dark-fantasy") => pixel::dark_fantasy_options(),
+        Some(_) => return Err("--preset: expected dark-fantasy".into()),
+    };
     if let Some(v) = a.one("view") {
         o.view = match view_angles(v) {
             Some(x) => x,
@@ -183,9 +188,10 @@ fn cmd_render(a: &Args) -> Result<ExitCode, String> {
     }
     let style = a
         .one("style")
-        .or(m.meta.style.as_deref())
-        .unwrap_or("studio");
-    o.style = Style::parse(style).ok_or("--style: studio or toon")?;
+        .or(if a.has("preset") { None } else { m.meta.style.as_deref() });
+    if let Some(style) = style {
+        o.style = Style::parse(style).ok_or("--style: studio or toon")?;
+    }
     if let Some(s) = a.one("sun") {
         let f = floats(s, 3, "--sun")?;
         o.sun = Some(geomeshy_core::Vec3::new(f[0], f[1], f[2]));
@@ -202,8 +208,15 @@ fn cmd_render(a: &Args) -> Result<ExitCode, String> {
             .ok_or("--ss: 1 to 4")?;
     }
     let out = a.one("out").ok_or("render: give -o <file.png>")?;
-    render(&m.mesh, &o)
-        .save(Path::new(out))
+    let scale = a.one("pixel-scale").map(|v| v.parse::<usize>().map_err(|_| "--pixel-scale: expected integer 1..8")).transpose()?.or(if a.has("preset") { Some(3) } else { None });
+    if scale.is_some() && a.one("ss").is_some_and(|v| v != "1") {
+        return Err("pixel rendering requires --ss 1".into());
+    }
+    let img = match scale {
+        Some(scale) => pixel::render_pixel(&m.mesh, &o, scale)?,
+        None => render(&m.mesh, &o),
+    };
+    img.save(Path::new(out))
         .map_err(|e| e.to_string())?;
     println!("{out}");
     Ok(ExitCode::SUCCESS)

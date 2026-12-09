@@ -1,0 +1,22 @@
+name: Dark fantasy native smoke
+on:
+  push:
+    paths: ['crates/**', 'examples/dark_fantasy/**', '.github/workflows/dark-fantasy.yml']
+  pull_request:
+    paths: ['crates/**', 'examples/dark_fantasy/**', '.github/workflows/dark-fantasy.yml']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --locked -p geomeshy-render
+      - run: cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/dark_fantasy/ash_knight.rhai examples/dark_fantasy/volcanic_ruins.rhai examples/dark_fantasy/showcase.rhai --out smoke-rpg
+      - run: cargo run --locked -p geomeshy-cli --bin geomeshy -- render examples/dark_fantasy/showcase.rhai -o smoke-rpg/pixel.png --preset dark-fantasy --pixel-scale 3
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dark-fantasy-native
+          path: smoke-rpg/

@@ -16,6 +16,7 @@ GeoMeshy is a local, code-driven 3D asset toolkit. The Rust workspace is the mai
 | Human or stylized character from existing anatomy | [Tool map: character workflow](docs/agent-tools.md#character-workflow-experimental-python) |
 | Repaint an existing base from images | [Image-to-skin](experiments/anatomy-library/IMAGE_TO_SKIN.md), then base-specific docs |
 | New mesh operations or topology changes | [Mesh modifiers](docs/mesh-modifiers.md), crates/geomeshy-lang/src/api.rs |
+| Retro isometric RPG assets | [Dark fantasy RPG workflow](docs/dark-fantasy-rpg.md), examples/dark_fantasy/ |
 | Buildings, terrain, vegetation | [Tool map: Rhai](docs/agent-tools.md#rhai-tool-map), examples/pagoda/, examples/island/, examples/diorama/ |
 | Iterative builds, comparison, MCP | [Agent pipeline](docs/agent-pipeline.md), [tool map](docs/agent-tools.md#cli-and-mcp) |
 | Engine contributions, export or validation | [Repository map](docs/agent-tools.md#repository-map) |
