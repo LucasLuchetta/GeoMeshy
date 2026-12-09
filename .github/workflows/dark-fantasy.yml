@@ -16,6 +16,7 @@ jobs:
       - run: cargo test --locked -p geomeshy-render
       - run: cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/dark_fantasy/ash_knight.rhai examples/dark_fantasy/volcanic_ruins.rhai examples/dark_fantasy/showcase.rhai --out smoke-rpg
       - run: cargo run --locked -p geomeshy-cli --bin geomeshy -- render examples/dark_fantasy/showcase.rhai -o smoke-rpg/pixel.png --preset dark-fantasy --pixel-scale 3
+      - run: cargo run --locked -p geomeshy-cli --bin geomeshy -- showcase examples/dark_fantasy/ash_knight.rhai examples/dark_fantasy/showcase.rhai -o smoke-rpg/retro-isometric-showcase.png
       - uses: actions/upload-artifact@v4
         with:
           name: dark-fantasy-native

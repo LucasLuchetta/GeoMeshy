@@ -78,14 +78,14 @@ describe the review loop.
 
 ## Retro isometric RPG assets
 
-![Ash Knight — dark fantasy isometric RPG visual target](docs/img/ash-knight-reference.webp)
+Build modular 3D ruins and a rigidly articulated knight, then create a single five-view pixel-art showcase.
 
-*Ash Knight — visual target from an external prototype, not a native render. See the [native RPG workflow](docs/dark-fantasy-rpg.md) for the reproducible geometry and pixel renderer.*
+![Ash Knight — front, side, back, three-quarter and game view](docs/img/retro-isometric-showcase.webp)
 
-Build modular 3D ruins and a rigidly articulated knight, then render with a low-resolution pixel grid and nearest-neighbor scaling:
+*Visual target from the external prototype; regenerate the corresponding native showcase with the command below.*
 
 ```bash
-cargo run --locked -p geomeshy-cli --bin geomeshy -- render examples/dark_fantasy/showcase.rhai -o out/ash-knight.png --preset dark-fantasy --pixel-scale 3
+cargo run --locked -p geomeshy-cli --bin geomeshy -- showcase examples/dark_fantasy/ash_knight.rhai examples/dark_fantasy/showcase.rhai -o out/retro-isometric-showcase.png
 ```
 
 See [the RPG workflow](docs/dark-fantasy-rpg.md) for capabilities, export limitations and validation steps.
@@ -95,6 +95,7 @@ See [the RPG workflow](docs/dark-fantasy-rpg.md) for capabilities, export limita
 ```text
 geomeshy build <model.geo|model.rhai>... [--out DIR]
 geomeshy render <model.geo|model.rhai> -o <file.png> [--view NAME|YAW,PITCH]
+geomeshy showcase <actor.geo|rhai> <scene.geo|rhai> -o <file.png>
 geomeshy beauty <model.geo|model.rhai> -o <file.png>
 geomeshy eval <expression> -o <file.glb|obj|stl>
 geomeshy run <dir> init|candidate|accept|reject|finish|studio ...

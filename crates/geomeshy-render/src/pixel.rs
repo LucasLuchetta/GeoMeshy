@@ -47,6 +47,57 @@ fn upscale(small: &Image, scale: usize) -> Image {
     out
 }
 
+/// Create one horizontal contact sheet: four comparable views of the actor
+/// and a larger orthographic game view of the supplied scene.
+/// Native rendering is repeated for each view; the strip does not resample it.
+pub fn showcase(actor: &Mesh, scene: &Mesh, scale: usize) -> Result<Image, String> {
+    if actor.f.is_empty() || scene.f.is_empty() {
+        return Err("showcase requires non-empty actor and scene meshes".into());
+    }
+    // Dimensions are multiples of every allowed integer scale 1..=8 only
+    // after rounding up. Keep the common panel aspect ratio approximately 2:3.
+    if !(1..=8).contains(&scale) {
+        return Err("showcase pixel scale must be 1..8".into());
+    }
+    let round = |n: usize| n.div_ceil(scale) * scale;
+    let w = round(216);
+    let h = round(324);
+    let game_w = 2 * w;
+    let gap = 6;
+    let header = 32;
+    let footer = 28;
+    let mut out = Image::new(4*w + game_w + 6*gap, h+header+footer, [0.065,0.052,0.092]);
+    let (lo, hi) = actor.bounds();
+    let center = (lo + hi) * 0.5;
+    let d = hi-lo;
+    let diagonal = (d.x*d.x + d.y*d.y + d.z*d.z).sqrt();
+    // A bounding sphere fits every camera, including horizontal 3/4 yaw,
+    // in the narrower portrait panels. All four use the same metric scale.
+    let half = (diagonal * 0.5 * (h as f64 / w as f64).max(1.0) * 1.08).max(1e-6);
+    let views = [("FRONT",(0.0,0.0)),("SIDE",(90.0,0.0)),
+        ("BACK",(180.0,0.0)),("THREE QUARTER",(35.0,-15.0))];
+    let label = [0.87,0.80,0.75];
+    for (i,(name, view)) in views.into_iter().enumerate() {
+        let mut opts = dark_fantasy_options();
+        opts.size = (w,h);
+        opts.frame = Some((center,half));
+        opts.view = view;
+        let image = render_pixel(actor,&opts,scale)?;
+        let x = gap+i*(w+gap);
+        out.paste(&image,x as i64,header as i64);
+        out.text((x+w/2) as f64,9.0,name,label,14.0,"ma");
+    }
+    let mut opts = dark_fantasy_options();
+    opts.size = (game_w,h);
+    let image = render_pixel(scene,&opts,scale)?;
+    let x = gap+4*(w+gap);
+    out.paste(&image,x as i64,header as i64);
+    out.text((x+game_w/2) as f64,9.0,"GAME",label,14.0,"ma");
+    out.text((out.w/2) as f64,(header+h+7) as f64,
+        "GEOMESHY / NATIVE ORTHOGRAPHIC PIXEL RENDER",label,13.0,"ma");
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -64,6 +115,20 @@ mod tests {
             }
         }
         assert_eq!(upscale(&source, 1), source);
+    }
+
+    #[test]
+    fn showcase_has_five_panels_and_is_deterministic() {
+        let actor = geomeshy_mesh::prims::box_(0.5,1.8,0.4,[0.7,0.5,0.3]);
+        let scene = geomeshy_mesh::prims::box_(4.0,0.5,4.0,[0.5,0.2,0.1]);
+        let a = showcase(&actor,&scene,3).unwrap();
+        assert_eq!((a.w,a.h),(1332,384));
+        let b = showcase(&actor,&scene,3).unwrap();
+        assert_eq!(a,b);
+        assert!(showcase(&actor,&scene,0).is_err());
+        for x in [6,228,450,672,894] {
+            assert_ne!(a.get(x+108,194),[0.075,0.059,0.106]);
+        }
     }
 
     #[test]
