@@ -1,0 +1,1139 @@
+{
+  "schema": 1,
+  "coordinate_system": "meters, Y up, +Z front; paired regions use abs(X)",
+  "controls": [
+    {
+      "id": "height",
+      "group": "proportions",
+      "kind": "height",
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "radius": [
+        1,
+        1,
+        1
+      ],
+      "amount": [
+        0,
+        0.2,
+        0
+      ]
+    },
+    {
+      "id": "leg_length",
+      "group": "proportions",
+      "kind": "legs",
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "radius": [
+        1,
+        1,
+        1
+      ],
+      "amount": [
+        0,
+        0.18,
+        0
+      ]
+    },
+    {
+      "id": "arm_length",
+      "group": "proportions",
+      "kind": "arms",
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "radius": [
+        1,
+        1,
+        1
+      ],
+      "amount": [
+        0.18,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "shoulder_width",
+      "group": "proportions",
+      "kind": "local",
+      "center": [
+        0.23,
+        1.43,
+        -0.07
+      ],
+      "radius": [
+        0.24,
+        0.2,
+        0.25
+      ],
+      "amount": [
+        0.27,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "chest_width",
+      "group": "proportions",
+      "kind": "local",
+      "center": [
+        0,
+        1.39,
+        -0.02
+      ],
+      "radius": [
+        0.34,
+        0.22,
+        0.27
+      ],
+      "amount": [
+        0.23,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "torso_depth",
+      "group": "proportions",
+      "kind": "local",
+      "center": [
+        0,
+        1.28,
+        -0.02
+      ],
+      "radius": [
+        0.3,
+        0.37,
+        0.28
+      ],
+      "amount": [
+        0,
+        0,
+        0.25
+      ]
+    },
+    {
+      "id": "waist_width",
+      "group": "proportions",
+      "kind": "local",
+      "center": [
+        0,
+        1.07,
+        -0.02
+      ],
+      "radius": [
+        0.25,
+        0.18,
+        0.24
+      ],
+      "amount": [
+        0.3,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "hip_width",
+      "group": "proportions",
+      "kind": "local",
+      "center": [
+        0,
+        0.94,
+        -0.03
+      ],
+      "radius": [
+        0.29,
+        0.22,
+        0.27
+      ],
+      "amount": [
+        0.25,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "neck_width",
+      "group": "proportions",
+      "kind": "local",
+      "center": [
+        0,
+        1.56,
+        -0.025
+      ],
+      "radius": [
+        0.17,
+        0.09,
+        0.19
+      ],
+      "amount": [
+        0.28,
+        0,
+        0.22
+      ]
+    },
+    {
+      "id": "head_size",
+      "group": "proportions",
+      "kind": "local",
+      "center": [
+        0,
+        1.69,
+        0.005
+      ],
+      "radius": [
+        0.19,
+        0.21,
+        0.22
+      ],
+      "amount": [
+        0.22,
+        0.22,
+        0.22
+      ]
+    },
+    {
+      "id": "muscle",
+      "group": "muscle",
+      "kind": "macro",
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "radius": [
+        1,
+        1,
+        1
+      ],
+      "amount": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "deltoid",
+      "group": "muscle",
+      "kind": "local",
+      "center": [
+        0.265,
+        1.45,
+        -0.065
+      ],
+      "radius": [
+        0.15,
+        0.15,
+        0.16
+      ],
+      "amount": [
+        0.18,
+        0.4,
+        0.4
+      ]
+    },
+    {
+      "id": "biceps",
+      "group": "muscle",
+      "kind": "push",
+      "center": [
+        0.41,
+        1.43,
+        -0.015
+      ],
+      "radius": [
+        0.15,
+        0.11,
+        0.12
+      ],
+      "amount": [
+        0,
+        0,
+        0.035
+      ]
+    },
+    {
+      "id": "triceps",
+      "group": "muscle",
+      "kind": "push",
+      "center": [
+        0.43,
+        1.43,
+        -0.135
+      ],
+      "radius": [
+        0.15,
+        0.12,
+        0.1
+      ],
+      "amount": [
+        0,
+        0,
+        -0.035
+      ]
+    },
+    {
+      "id": "forearm",
+      "group": "muscle",
+      "kind": "local",
+      "center": [
+        0.63,
+        1.445,
+        -0.072
+      ],
+      "radius": [
+        0.18,
+        0.12,
+        0.13
+      ],
+      "amount": [
+        0,
+        0.4,
+        0.4
+      ]
+    },
+    {
+      "id": "pectorals",
+      "group": "muscle",
+      "kind": "push",
+      "center": [
+        0.115,
+        1.39,
+        0.105
+      ],
+      "radius": [
+        0.16,
+        0.14,
+        0.15
+      ],
+      "amount": [
+        0,
+        0,
+        0.045
+      ]
+    },
+    {
+      "id": "trapezius",
+      "group": "muscle",
+      "kind": "push",
+      "center": [
+        0.12,
+        1.5,
+        -0.105
+      ],
+      "radius": [
+        0.18,
+        0.12,
+        0.16
+      ],
+      "amount": [
+        0,
+        0.025,
+        -0.027
+      ]
+    },
+    {
+      "id": "latissimus",
+      "group": "muscle",
+      "kind": "local",
+      "center": [
+        0,
+        1.32,
+        -0.1
+      ],
+      "radius": [
+        0.32,
+        0.21,
+        0.16
+      ],
+      "amount": [
+        0.29,
+        0,
+        0.12
+      ]
+    },
+    {
+      "id": "abdominals",
+      "group": "muscle",
+      "kind": "push",
+      "center": [
+        0.055,
+        1.2,
+        0.1
+      ],
+      "radius": [
+        0.1,
+        0.16,
+        0.11
+      ],
+      "amount": [
+        0,
+        0,
+        0.022
+      ]
+    },
+    {
+      "id": "quadriceps",
+      "group": "muscle",
+      "kind": "push",
+      "center": [
+        0.115,
+        0.71,
+        0.053
+      ],
+      "radius": [
+        0.15,
+        0.23,
+        0.15
+      ],
+      "amount": [
+        0,
+        0,
+        0.043
+      ]
+    },
+    {
+      "id": "hamstrings",
+      "group": "muscle",
+      "kind": "push",
+      "center": [
+        0.115,
+        0.71,
+        -0.1
+      ],
+      "radius": [
+        0.15,
+        0.23,
+        0.15
+      ],
+      "amount": [
+        0,
+        0,
+        -0.037
+      ]
+    },
+    {
+      "id": "calves",
+      "group": "muscle",
+      "kind": "push",
+      "center": [
+        0.125,
+        0.27,
+        -0.13
+      ],
+      "radius": [
+        0.13,
+        0.2,
+        0.12
+      ],
+      "amount": [
+        0,
+        0,
+        -0.035
+      ]
+    },
+    {
+      "id": "glutes",
+      "group": "muscle",
+      "kind": "push",
+      "center": [
+        0.1,
+        0.92,
+        -0.13
+      ],
+      "radius": [
+        0.15,
+        0.19,
+        0.13
+      ],
+      "amount": [
+        0,
+        0,
+        -0.042
+      ]
+    },
+    {
+      "id": "body_fat",
+      "group": "mass",
+      "kind": "macro",
+      "center": [
+        0,
+        0,
+        0
+      ],
+      "radius": [
+        1,
+        1,
+        1
+      ],
+      "amount": [
+        0,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "belly",
+      "group": "mass",
+      "kind": "push",
+      "center": [
+        0,
+        1.12,
+        0.105
+      ],
+      "radius": [
+        0.24,
+        0.27,
+        0.23
+      ],
+      "amount": [
+        0,
+        0,
+        0.075
+      ]
+    },
+    {
+      "id": "flanks",
+      "group": "mass",
+      "kind": "local",
+      "center": [
+        0,
+        1.08,
+        -0.03
+      ],
+      "radius": [
+        0.27,
+        0.25,
+        0.25
+      ],
+      "amount": [
+        0.35,
+        0,
+        0.2
+      ]
+    },
+    {
+      "id": "thigh_mass",
+      "group": "mass",
+      "kind": "local",
+      "center": [
+        0.115,
+        0.71,
+        -0.03
+      ],
+      "radius": [
+        0.16,
+        0.26,
+        0.17
+      ],
+      "amount": [
+        0.35,
+        0,
+        0.3
+      ]
+    },
+    {
+      "id": "upper_arm_mass",
+      "group": "mass",
+      "kind": "local",
+      "center": [
+        0.43,
+        1.44,
+        -0.075
+      ],
+      "radius": [
+        0.2,
+        0.15,
+        0.15
+      ],
+      "amount": [
+        0,
+        0.35,
+        0.35
+      ]
+    },
+    {
+      "id": "face_fullness",
+      "group": "mass",
+      "kind": "local",
+      "center": [
+        0,
+        1.66,
+        0.035
+      ],
+      "radius": [
+        0.14,
+        0.12,
+        0.15
+      ],
+      "amount": [
+        0.26,
+        0,
+        0.15
+      ]
+    },
+    {
+      "id": "cranium_width",
+      "group": "face",
+      "kind": "local",
+      "center": [
+        0,
+        1.76,
+        0
+      ],
+      "radius": [
+        0.14,
+        0.11,
+        0.16
+      ],
+      "amount": [
+        0.26,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "forehead_height",
+      "group": "face",
+      "kind": "push",
+      "center": [
+        0,
+        1.76,
+        0.065
+      ],
+      "radius": [
+        0.12,
+        0.12,
+        0.12
+      ],
+      "amount": [
+        0,
+        0.024,
+        0
+      ]
+    },
+    {
+      "id": "jaw_width",
+      "group": "face",
+      "kind": "local",
+      "center": [
+        0,
+        1.626,
+        0.045
+      ],
+      "radius": [
+        0.13,
+        0.085,
+        0.13
+      ],
+      "amount": [
+        0.4,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "chin_height",
+      "group": "face",
+      "kind": "push",
+      "center": [
+        0,
+        1.62,
+        0.076
+      ],
+      "radius": [
+        0.075,
+        0.056,
+        0.095
+      ],
+      "amount": [
+        0,
+        -0.02,
+        0
+      ]
+    },
+    {
+      "id": "chin_projection",
+      "group": "face",
+      "kind": "push",
+      "center": [
+        0,
+        1.62,
+        0.076
+      ],
+      "radius": [
+        0.075,
+        0.056,
+        0.095
+      ],
+      "amount": [
+        0,
+        0,
+        0.023
+      ]
+    },
+    {
+      "id": "cheekbone_width",
+      "group": "face",
+      "kind": "local",
+      "center": [
+        0,
+        1.68,
+        0.06
+      ],
+      "radius": [
+        0.115,
+        0.075,
+        0.1
+      ],
+      "amount": [
+        0.28,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "cheek_projection",
+      "group": "face",
+      "kind": "push",
+      "center": [
+        0.047,
+        1.68,
+        0.066
+      ],
+      "radius": [
+        0.065,
+        0.065,
+        0.075
+      ],
+      "amount": [
+        0,
+        0,
+        0.018
+      ]
+    },
+    {
+      "id": "nose_width",
+      "group": "face",
+      "kind": "local",
+      "center": [
+        0,
+        1.67,
+        0.095
+      ],
+      "radius": [
+        0.058,
+        0.065,
+        0.07
+      ],
+      "amount": [
+        0.5,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "nose_length",
+      "group": "face",
+      "kind": "push",
+      "center": [
+        0,
+        1.665,
+        0.1
+      ],
+      "radius": [
+        0.055,
+        0.065,
+        0.065
+      ],
+      "amount": [
+        0,
+        -0.018,
+        0
+      ]
+    },
+    {
+      "id": "nose_projection",
+      "group": "face",
+      "kind": "push",
+      "center": [
+        0,
+        1.675,
+        0.105
+      ],
+      "radius": [
+        0.055,
+        0.065,
+        0.07
+      ],
+      "amount": [
+        0,
+        0,
+        0.027
+      ]
+    },
+    {
+      "id": "nose_bridge",
+      "group": "face",
+      "kind": "push",
+      "center": [
+        0,
+        1.697,
+        0.09
+      ],
+      "radius": [
+        0.046,
+        0.06,
+        0.07
+      ],
+      "amount": [
+        0,
+        0,
+        0.017
+      ]
+    },
+    {
+      "id": "mouth_width",
+      "group": "face",
+      "kind": "local",
+      "center": [
+        0,
+        1.64,
+        0.09
+      ],
+      "radius": [
+        0.085,
+        0.044,
+        0.075
+      ],
+      "amount": [
+        0.36,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "lip_projection",
+      "group": "face",
+      "kind": "push",
+      "center": [
+        0,
+        1.639,
+        0.1
+      ],
+      "radius": [
+        0.071,
+        0.036,
+        0.055
+      ],
+      "amount": [
+        0,
+        0,
+        0.015
+      ]
+    },
+    {
+      "id": "mouth_height",
+      "group": "face",
+      "kind": "push",
+      "center": [
+        0,
+        1.639,
+        0.09
+      ],
+      "radius": [
+        0.075,
+        0.047,
+        0.065
+      ],
+      "amount": [
+        0,
+        0.013,
+        0
+      ]
+    },
+    {
+      "id": "eye_spacing",
+      "group": "face",
+      "kind": "outward",
+      "center": [
+        0.034,
+        1.699,
+        0.07
+      ],
+      "radius": [
+        0.055,
+        0.056,
+        0.07
+      ],
+      "amount": [
+        0.012,
+        0,
+        0
+      ]
+    },
+    {
+      "id": "eye_size",
+      "group": "face",
+      "kind": "local",
+      "center": [
+        0.034,
+        1.699,
+        0.07
+      ],
+      "radius": [
+        0.054,
+        0.048,
+        0.07
+      ],
+      "amount": [
+        0.22,
+        0.25,
+        0
+      ]
+    },
+    {
+      "id": "brow_height",
+      "group": "face",
+      "kind": "push",
+      "center": [
+        0.038,
+        1.715,
+        0.08
+      ],
+      "radius": [
+        0.065,
+        0.04,
+        0.07
+      ],
+      "amount": [
+        0,
+        0.014,
+        0
+      ]
+    },
+    {
+      "id": "ear_size",
+      "group": "face",
+      "kind": "local",
+      "center": [
+        0.078,
+        1.69,
+        -0.008
+      ],
+      "radius": [
+        0.065,
+        0.082,
+        0.09
+      ],
+      "amount": [
+        0.24,
+        0.35,
+        0.2
+      ]
+    },
+    {
+      "id": "ear_point",
+      "group": "face",
+      "kind": "push",
+      "center": [
+        0.082,
+        1.725,
+        -0.008
+      ],
+      "radius": [
+        0.045,
+        0.062,
+        0.085
+      ],
+      "amount": [
+        0,
+        0.035,
+        0
+      ]
+    },
+    {
+      "id": "hand_size",
+      "group": "extremities",
+      "kind": "local",
+      "center": [
+        0.84,
+        1.44,
+        -0.05
+      ],
+      "radius": [
+        0.23,
+        0.13,
+        0.14
+      ],
+      "amount": [
+        0.2,
+        0.25,
+        0.25
+      ]
+    },
+    {
+      "id": "foot_size",
+      "group": "extremities",
+      "kind": "local",
+      "center": [
+        0.128,
+        0.025,
+        0
+      ],
+      "radius": [
+        0.15,
+        0.12,
+        0.22
+      ],
+      "amount": [
+        0.22,
+        0,
+        0.3
+      ]
+    },
+    {
+      "id": "wrist_width",
+      "group": "extremities",
+      "kind": "local",
+      "center": [
+        0.735,
+        1.44,
+        -0.055
+      ],
+      "radius": [
+        0.095,
+        0.09,
+        0.1
+      ],
+      "amount": [
+        0,
+        0.3,
+        0.3
+      ]
+    },
+    {
+      "id": "ankle_width",
+      "group": "extremities",
+      "kind": "local",
+      "center": [
+        0.12,
+        0.1,
+        -0.08
+      ],
+      "radius": [
+        0.11,
+        0.085,
+        0.1
+      ],
+      "amount": [
+        0.26,
+        0,
+        0.26
+      ]
+    }
+  ],
+  "macros": {
+    "muscle": {
+      "deltoid": 0.65,
+      "biceps": 0.75,
+      "triceps": 0.65,
+      "forearm": 0.65,
+      "pectorals": 0.7,
+      "trapezius": 0.5,
+      "latissimus": 0.55,
+      "abdominals": 0.45,
+      "quadriceps": 0.65,
+      "hamstrings": 0.6,
+      "calves": 0.6,
+      "glutes": 0.35
+    },
+    "body_fat": {
+      "belly": 0.75,
+      "flanks": 0.65,
+      "thigh_mass": 0.5,
+      "upper_arm_mass": 0.4,
+      "face_fullness": 0.45
+    }
+  },
+  "presets": {
+    "neutral": {},
+    "athlete": {
+      "height": 0.25,
+      "muscle": 0.55,
+      "shoulder_width": 0.25,
+      "waist_width": -0.25,
+      "body_fat": -0.35
+    },
+    "titan": {
+      "height": 0.55,
+      "muscle": 0.85,
+      "shoulder_width": 0.65,
+      "chest_width": 0.45,
+      "neck_width": 0.5,
+      "jaw_width": 0.65,
+      "hand_size": 0.4
+    },
+    "slender": {
+      "height": 0.45,
+      "leg_length": 0.45,
+      "muscle": -0.65,
+      "waist_width": -0.4,
+      "chest_width": -0.35,
+      "head_size": -0.15,
+      "body_fat": -0.5
+    },
+    "stocky": {
+      "height": -0.35,
+      "leg_length": -0.45,
+      "body_fat": 0.7,
+      "shoulder_width": 0.35,
+      "hip_width": 0.35,
+      "jaw_width": 0.35
+    },
+    "elf": {
+      "height": 0.3,
+      "leg_length": 0.45,
+      "muscle": -0.4,
+      "ear_point": 0.9,
+      "ear_size": 0.35,
+      "jaw_width": -0.55,
+      "nose_projection": 0.2
+    },
+    "orc": {
+      "muscle": 0.7,
+      "shoulder_width": 0.45,
+      "neck_width": 0.5,
+      "jaw_width": 0.85,
+      "chin_projection": 0.65,
+      "nose_width": 0.6,
+      "ear_point": 0.35
+    },
+    "dwarf": {
+      "height": -0.65,
+      "leg_length": -0.6,
+      "shoulder_width": 0.45,
+      "muscle": 0.6,
+      "body_fat": 0.45,
+      "head_size": 0.45,
+      "hand_size": 0.35
+    },
+    "adventurer": {
+      "muscle": 0.25,
+      "body_fat": -0.2,
+      "leg_length": 0.15,
+      "cheekbone_width": 0.2,
+      "jaw_width": 0.25
+    }
+  }
+}
