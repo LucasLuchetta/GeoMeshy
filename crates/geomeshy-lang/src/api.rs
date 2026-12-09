@@ -595,6 +595,71 @@ fn register_mesh(e: &mut Engine) {
             Ok(out)
         },
     );
+    // Native mesh modifiers: all are non-mutating and return a new mesh.
+    e.register_fn("twist", |m: &mut Mesh, a: &str, degrees: Dynamic| -> Res<Mesh> {
+        m.twist(axis(a)?, num(&degrees)?).map_err(|msg| msg.into())
+    });
+    e.register_fn("taper", |m: &mut Mesh, a: &str, scale: Dynamic| -> Res<Mesh> {
+        m.taper(axis(a)?, num(&scale)?).map_err(|msg| msg.into())
+    });
+    e.register_fn(
+        "align",
+        |m: &mut Mesh, a: &str, anchor: &str, target: Dynamic| -> Res<Mesh> {
+            use geomeshy_mesh::modifiers::Anchor;
+            let anchor = match anchor {
+                "min" => Anchor::Min,
+                "center" => Anchor::Center,
+                "max" => Anchor::Max,
+                _ => return err("anchor must be min, center or max"),
+            };
+            m.align(axis(a)?, anchor, num(&target)?)
+                .map_err(|msg| msg.into())
+        },
+    );
+    e.register_fn(
+        "place_on",
+        |m: &mut Mesh, base: Mesh, gap: Dynamic| -> Res<Mesh> {
+            m.place_on(&base, num(&gap)?).map_err(|msg| msg.into())
+        },
+    );
+    e.register_fn(
+        "pattern_linear",
+        |m: &mut Mesh, n: Dynamic, step: Dynamic| -> Res<Mesh> {
+            m.pattern_linear(count(&n, "count")?, pt(&step)?)
+                .map_err(|msg| msg.into())
+        },
+    );
+    e.register_fn(
+        "pattern_radial",
+        |m: &mut Mesh, n: Dynamic, a: &str, pivot: Dynamic| -> Res<Mesh> {
+            m.pattern_radial(count(&n, "count")?, axis(a)?, pt(&pivot)?)
+                .map_err(|msg| msg.into())
+        },
+    );
+    e.register_fn(
+        "bend",
+        |m: &mut Mesh, a: &str, toward: &str, degrees: Dynamic| -> Res<Mesh> {
+            m.bend(axis(a)?, axis(toward)?, num(&degrees)?).map_err(|msg| msg.into())
+        },
+    );
+    e.register_fn("mirror_at", |m: &mut Mesh, a: &str, value: Dynamic| -> Res<Mesh> {
+        m.mirror_at(axis(a)?, num(&value)?).map_err(|msg| msg.into())
+    });
+    e.register_fn("select_facing", |m: &mut Mesh, d: Dynamic, angle: Dynamic| -> Res<Mesh> {
+        m.select_facing(pt(&d)?, num(&angle)?).map_err(|msg| msg.into())
+    });
+    e.register_fn("subdivide", |m: &mut Mesh, levels: Dynamic, smooth: bool| -> Res<Mesh> {
+        m.subdivide(count(&levels, "levels")?, smooth).map_err(|msg| msg.into())
+    });
+    e.register_fn(
+        "extrude_facing",
+        |m: &mut Mesh, d: Dynamic, angle: Dynamic, distance: Dynamic| -> Res<Mesh> {
+            m.extrude_facing(pt(&d)?, num(&angle)?, num(&distance)?).map_err(|msg| msg.into())
+        },
+    );
+    e.register_fn("solidify", |m: &mut Mesh, thickness: Dynamic| -> Res<Mesh> {
+        m.solidify(num(&thickness)?).map_err(|msg| msg.into())
+    });
     e.register_fn("outward", |m: &mut Mesh| m.clone().outward());
     e.register_fn("join", |parts: Array| -> Res<Mesh> {
         let ms: Vec<Mesh> = parts

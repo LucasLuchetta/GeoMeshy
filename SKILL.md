@@ -88,6 +88,10 @@ silhouette, material separation, attachments and the intended game camera.
 | surface markings | `paint_where`, projected mesh patches |
 | presentation | `render` for sheets, `beauty` for a PBR shot |
 
+Native mesh modifiers include `twist`, `taper`, `bend`, `mirror_at`, `align`,
+`place_on`, patterns, `select_facing`, `subdivide`, `extrude_facing` and
+`solidify`. See [mesh modifiers](docs/mesh-modifiers.md) for contracts and examples.
+
 Use meshes and SDFs for structural forms. Keep trims, emblems and small color
 areas on the surface when they do not change the silhouette.
 
