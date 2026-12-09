@@ -1,7 +1,7 @@
 """CPU-only orthographic guides and visibility-aware image-to-UV baking.
 
 Images must be registered to the generated guides (same pixels, pose and camera).
-No image generator, segmentation model or automatic alignment is included.
+Optional silhouette fitting supports translation and uniform scale, not pose correction.
 """
 import argparse
 import hashlib
@@ -14,6 +14,7 @@ from scipy.ndimage import distance_transform_edt
 import trimesh
 
 from .anatomy_library import ROOT, build
+from .registration import register_rgba, safe_alpha, rgb_to_linear, linear_to_rgb
 
 # Camera points toward origin; depth increases toward camera.
 # Tuples are screen-right, screen-up, toward-camera axes.
@@ -73,11 +74,12 @@ def project(vertices, cam):
     return np.column_stack((x+cam["size"]*.5, cam["size"]*.5-y, q[:,2]))
 
 
-def render(scene, cam):
+def render(scene, cam, texture=None):
     n = cam["size"]
     depth = np.full((n,n), -np.inf)
     rgb = np.zeros((n,n,4), dtype=np.uint8)
     direction = np.asarray(cam["axes"])[2]
+    uv = body_uv(scene) if texture is not None else None
     for name,mesh in scene.geometry.items():
         projected = project(mesh.vertices, cam)
         for i,face in enumerate(mesh.faces):
@@ -93,7 +95,13 @@ def render(scene, cam):
                 base = np.array({"body": [222,216,202], "eyes": [210,210,210],
                                  "eyebrows": [95,85,75]}.get(name,[222,216,202]))
                 shade = .55+.45*abs(float(mesh.face_normals[i]@direction))
-                rgb[yy,xx,:3] = np.clip(base*shade,0,255).astype(np.uint8)
+                if texture is not None and name == "body":
+                    st = w[take]@uv[face]
+                    tx = np.clip((st[:,0]*texture.shape[1]).astype(int),0,texture.shape[1]-1)
+                    ty = np.clip((st[:,1]*texture.shape[0]).astype(int),0,texture.shape[0]-1)
+                    rgb[yy,xx,:3] = texture[ty,tx]
+                else:
+                    rgb[yy,xx,:3] = np.clip(base*shade,0,255).astype(np.uint8)
                 rgb[yy,xx,3] = 255
     return rgb, depth
 
@@ -119,7 +127,7 @@ def guides(scene, out, size=768):
     return meta
 
 
-def bake(scene, meta, images, size=1024, padding=8):
+def bake(scene, meta, images, size=1024, padding=8, *, alignment="strict", min_iou=.75, edge_radius=0):
     if meta["mesh_sha256"] != signature(scene):
         raise ValueError("guides do not match this shape")
     if not images or set(images)-set(VIEWS):
@@ -127,21 +135,23 @@ def bake(scene, meta, images, size=1024, padding=8):
     mesh = scene.geometry["body"]
     uv = body_uv(scene)
     views = []
+    registration = {}
     for name,path in sorted(images.items()):
         cam = meta["cameras"][name]
         expected = camera(scene,name,cam["size"])
         if cam != expected:
             raise ValueError("camera metadata mismatch")
         image = np.asarray(Image.open(path).convert("RGBA"))
-        n = cam["size"]
-        if image.shape != (n,n,4):
-            raise ValueError(f"{name}: image must be {n}x{n}")
         _,depth = render(scene,cam)
-        views.append((cam,image,depth))
+        image,registration[name] = register_rgba(image,np.isfinite(depth),alignment,min_iou)
+        image = safe_alpha(image,edge_radius)
+        views.append((cam,image,depth,rgb_to_linear(image[:,:,:3])))
     texture = np.full((size,size,3),[222,216,202],dtype=np.uint8)
     coverage = np.zeros((size,size),dtype=bool)
     known = np.zeros_like(coverage)
     overlap = 0
+    disagreement = np.zeros((size,size),dtype=float)
+    contributors = np.zeros((size,size),dtype=np.uint8)
     for i,face in enumerate(mesh.faces):
         for yy,xx,w in pixels(uv[face]*size,size):
             overlap += int(np.count_nonzero(coverage[yy,xx]))
@@ -150,7 +160,9 @@ def bake(scene, meta, images, size=1024, padding=8):
             normal = mesh.face_normals[i]
             colors = np.zeros((len(pts),3))
             weights = np.zeros(len(pts))
-            for cam,image,depth in views:
+            squared = np.zeros_like(colors)
+            samples = np.zeros(len(pts),dtype=np.uint8)
+            for cam,image,depth,linear in views:
                 facing = max(0.,float(normal@np.asarray(cam["axes"])[2]))
                 if facing <= .05:
                     continue
@@ -163,11 +175,18 @@ def bake(scene, meta, images, size=1024, padding=8):
                 z = depth[y,x]
                 visible = inside & np.isfinite(z) & (np.abs(z-q[:,2]) <= 2/cam["pixels_per_meter"])
                 weight = visible*facing**2*(image[y,x,3]/255.)
-                colors += image[y,x,:3]*weight[:,None]
+                color = linear[y,x]
+                colors += color*weight[:,None]
+                squared += color**2*weight[:,None]
                 weights += weight
+                samples += (weight>0).astype(np.uint8)
             take = weights > 0
             if np.any(take):
-                texture[yy[take],xx[take]] = np.rint(colors[take]/weights[take,None]).astype(np.uint8)
+                mean = colors[take]/weights[take,None]
+                texture[yy[take],xx[take]] = linear_to_rgb(mean)
+                var = np.maximum(squared[take]/weights[take,None]-mean**2,0)
+                disagreement[yy[take],xx[take]] = np.sqrt(var.mean(axis=1))
+                contributors[yy[take],xx[take]] = samples[take]
                 known[yy[take],xx[take]] = True
     # Keep unobserved surface texels neutral and explicit in the confidence map.
     # Dilation only extends the completed surface outside its UV islands.
@@ -178,10 +197,14 @@ def bake(scene, meta, images, size=1024, padding=8):
     count = int(coverage.sum())
     if not count:
         raise ValueError("UV atlas has no rasterized surface")
-    audit = {"views": sorted(images),"uv_texels":count,"observed_texels":int(known.sum()),
+    multiview = known & (contributors>=2)
+    audit = {"registration":registration,"multiview_texels":int(multiview.sum()),
+             "multiview_mean_color_disagreement_linear":float(disagreement[multiview].mean()) if multiview.any() else None,
+             "multiview_p95_color_disagreement_linear":float(np.percentile(disagreement[multiview],95)) if multiview.any() else None,
+             "views": sorted(images),"uv_texels":count,"observed_texels":int(known.sum()),
              "observed_fraction":float(known.sum()/count),"uv_raster_overlap_including_edges":overlap,
              "unobserved_policy":"neutral clay; no invented back texture",
-             "padding_px":padding,"body_only":True,"automatic_alignment":False,
+             "padding_px":padding,"body_only":True,"automatic_alignment":alignment=="fit",
              "artistic_approval":False}
     return texture,known,audit
 
@@ -206,7 +229,13 @@ def main():
     parser.add_argument("--out",type=Path,required=True)
     parser.add_argument("--guides",type=Path)
     parser.add_argument("--images",type=Path)
+    parser.add_argument("--alignment",choices=["strict","fit"],default="strict")
+    parser.add_argument("--min-iou",type=float,default=.75)
+    parser.add_argument("--edge-radius",type=int,default=0)
+    parser.add_argument("--min-coverage",type=float,default=0.)
     a = parser.parse_args()
+    if not 0<=a.min_coverage<=1:
+        parser.error("min coverage must be in [0,1]")
     if not 128 <= a.size <= 2048 or not 128 <= a.texture_size <= 2048:
         parser.error("sizes must be between 128 and 2048")
     scene,report = build(a.preset,json.loads(a.overrides))
@@ -223,10 +252,18 @@ def main():
             parser.error("bake requires --guides and --images")
         meta = json.loads((a.guides/"cameras.json").read_text())
         images = {name:a.images/f"{name}.png" for name in VIEWS if (a.images/f"{name}.png").is_file()}
-        tex,known,audit = bake(scene,meta,images,a.texture_size)
+        tex,known,audit = bake(scene,meta,images,a.texture_size,alignment=a.alignment,min_iou=a.min_iou,edge_radius=a.edge_radius)
         report["skin"] = audit
         Image.fromarray(known.astype(np.uint8)*255).save(a.out/"confidence.png")
     Image.fromarray(tex).save(a.out/"skin.png")
+    if a.mode == "bake" and audit["observed_fraction"] < a.min_coverage:
+        (a.out/"audit.json").write_text(json.dumps(report,indent=2))
+        raise RuntimeError("skin coverage below required threshold")
+    previews = a.out/"previews"
+    previews.mkdir(exist_ok=True)
+    for name in ("front","back","left","right"):
+        rgba,_ = render(scene,camera(scene,name,min(a.size,512)),texture=tex)
+        Image.fromarray(rgba).save(previews/f"{name}.png")
     apply_texture(scene,tex).export(a.out/"character.glb")
     check = trimesh.load(a.out/"character.glb",force="scene",process=False)
     body = check.geometry.get("body")
