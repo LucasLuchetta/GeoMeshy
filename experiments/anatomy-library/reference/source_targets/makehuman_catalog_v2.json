@@ -1,0 +1,4638 @@
+{
+  "schema": 1,
+  "source": "makehumancommunity/makehuman",
+  "revision": "a8bc2d54ff0ac92e78ff71431b1023eda42bf482",
+  "license": "CC0-1.0",
+  "base": {
+    "path": "makehuman/data/3dobjs/base.obj",
+    "sha": "d26635e9326e3cca30778fd7b9c00062b03cce09"
+  },
+  "controls": [
+    {
+      "id": "armslegs_l_foot_scale_depth",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-foot-scale-depth-incr.target",
+        "sha": "847e1d78ef03ba313ac968dadfae65b0c272380f"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-foot-scale-depth-decr.target",
+        "sha": "067b3b95a35e5ec5fc1d1fb5d9a998107893ac79"
+      }
+    },
+    {
+      "id": "armslegs_l_foot_scale_horiz",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-foot-scale-horiz-incr.target",
+        "sha": "fdad29baf30632d03859856db9c640650ce5629c"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-foot-scale-horiz-decr.target",
+        "sha": "7d76648f9200ca4a7984bbda9fc954c2d7d20d6d"
+      }
+    },
+    {
+      "id": "armslegs_l_foot_scale",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-foot-scale-incr.target",
+        "sha": "57d2fdd5700589f8743d13f08ae591df428405cf"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-foot-scale-decr.target",
+        "sha": "994d17447701b2ecc25979044302a5648e8f05c8"
+      }
+    },
+    {
+      "id": "armslegs_l_foot_scale_vert",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-foot-scale-vert-incr.target",
+        "sha": "1101ef159b6b5c0835dfc1810ab69bc03cce1c06"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-foot-scale-vert-decr.target",
+        "sha": "8fe079327d8d16b36a49f73e2a4d6886838d1359"
+      }
+    },
+    {
+      "id": "armslegs_l_foot_trans",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-foot-trans-forward.target",
+        "sha": "277dcab2d230fa61b972ae369b7de631d3dee54a"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-foot-trans-backward.target",
+        "sha": "6bd90a7631914fe0778bbc3f8f21232bdb1a3c44"
+      }
+    },
+    {
+      "id": "armslegs_l_foot_trans_3ef4171a",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-foot-trans-out.target",
+        "sha": "3ef4171a07ba68c893d7677544de87fb36b561af"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-foot-trans-in.target",
+        "sha": "98a75d86e6506c39e4cba0a1c775c0c014dd0ee7"
+      }
+    },
+    {
+      "id": "armslegs_l_foot_trans_86cbce79",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-foot-trans-up.target",
+        "sha": "86cbce79c67aaa45a4c8cbc19865a6260669f9e2"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-foot-trans-down.target",
+        "sha": "72787a8dd1665c793497909971cc7563f369fe78"
+      }
+    },
+    {
+      "id": "armslegs_l_hand_fingers_diameter",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-hand-fingers-diameter-incr.target",
+        "sha": "dde38281416666b26a392a54a0a78060e8fc97c4"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-hand-fingers-diameter-decr.target",
+        "sha": "03133c6ef4c399240911f67e30d675762d741686"
+      }
+    },
+    {
+      "id": "armslegs_l_hand_fingers_distance",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-hand-fingers-distance-incr.target",
+        "sha": "59925c29b8d78197d11f73cfc4b4048faa94e291"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-hand-fingers-distance-decr.target",
+        "sha": "1b19a1b74fccd9b76f08d78109f85b63264a9b25"
+      }
+    },
+    {
+      "id": "armslegs_l_hand_fingers_length",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-hand-fingers-length-incr.target",
+        "sha": "09681976d8b2d9826f69063894a5197edaf20442"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-hand-fingers-length-decr.target",
+        "sha": "225e2c124c96c0d2fcb48f8d53599b4024771d94"
+      }
+    },
+    {
+      "id": "armslegs_l_hand_scale",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-hand-scale-incr.target",
+        "sha": "24782061e8fe3b1ecc46221c766cc0d25b8f1ef3"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-hand-scale-decr.target",
+        "sha": "d0818dbd1e4877912629c24d31d459fe31112907"
+      }
+    },
+    {
+      "id": "armslegs_l_hand_trans",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-hand-trans-out.target",
+        "sha": "f354a5f21f67a703ebf8aafca9f6c403c1f4fd50"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-hand-trans-in.target",
+        "sha": "43a90c973dbb7a761e11c310a67733d461baa8bb"
+      }
+    },
+    {
+      "id": "armslegs_l_leg_valgus",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-leg-valgus-incr.target",
+        "sha": "a996da6fc0362d92363bb72cee27826c7aab6df5"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-leg-valgus-decr.target",
+        "sha": "30ae1c9937b0f256233769a756f74e9939b2a3bb"
+      }
+    },
+    {
+      "id": "armslegs_l_lowerarm_fat",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-lowerarm-fat-incr.target",
+        "sha": "cf9d0db695f80c8f1bf69f81363fc3cb00f10c2e"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-lowerarm-fat-decr.target",
+        "sha": "8a67d0709ffe7ecfea77e2ed82ecd90ff4c1e29b"
+      }
+    },
+    {
+      "id": "armslegs_l_lowerarm_muscle",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-lowerarm-muscle-incr.target",
+        "sha": "92a959281fd60f90424d30f415f5f71a17194bce"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-lowerarm-muscle-decr.target",
+        "sha": "cecfb29d9a995a96c4f654a8f274ca4f787e891e"
+      }
+    },
+    {
+      "id": "armslegs_l_lowerarm_scale_depth",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-lowerarm-scale-depth-incr.target",
+        "sha": "43bfc180292affcaf22a5f58a45834836b13c035"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-lowerarm-scale-depth-decr.target",
+        "sha": "81a30b187704b009ea53fa943bb7d8cf25da6a80"
+      }
+    },
+    {
+      "id": "armslegs_l_lowerarm_scale_horiz",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-lowerarm-scale-horiz-incr.target",
+        "sha": "feac050e7ec377f269c7d44037e7677dd2f434b9"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-lowerarm-scale-horiz-decr.target",
+        "sha": "32cedd7ff3847c6815d4740278cd7b3ad154ceae"
+      }
+    },
+    {
+      "id": "armslegs_l_lowerarm_scale_vert",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-lowerarm-scale-vert-incr.target",
+        "sha": "8ef14ff2967d7617cd47f732c01e26e453ee5d3d"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-lowerarm-scale-vert-decr.target",
+        "sha": "f73c042729e3efd60061361251efa73bc835fe42"
+      }
+    },
+    {
+      "id": "armslegs_l_lowerleg_fat",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-lowerleg-fat-incr.target",
+        "sha": "c2bee91c51de04365869d8c70109b6683c7322bd"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-lowerleg-fat-decr.target",
+        "sha": "77d524d65ded0070c90f87df7652566ddf62011a"
+      }
+    },
+    {
+      "id": "armslegs_l_lowerleg_muscle",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-lowerleg-muscle-incr.target",
+        "sha": "1bf7eec202cb0507761a45e31895e8b18b16891f"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-lowerleg-muscle-decr.target",
+        "sha": "b6006b7e52d19dfc1ea8abac57aafcf129ef9afe"
+      }
+    },
+    {
+      "id": "armslegs_l_lowerleg_scale_depth",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-lowerleg-scale-depth-incr.target",
+        "sha": "4c4799aa667f926e2dc5217523a53b92242b2454"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-lowerleg-scale-depth-decr.target",
+        "sha": "c3b8368f9be0305659587b4e20efd77297e556cf"
+      }
+    },
+    {
+      "id": "armslegs_l_lowerleg_scale_horiz",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-lowerleg-scale-horiz-incr.target",
+        "sha": "357e25f60bd72d24cc1a7b6ede9f66c92f2eb251"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-lowerleg-scale-horiz-decr.target",
+        "sha": "1e74cd8bb2a52e9ca821cc4d5380a4bd0ef0ab4a"
+      }
+    },
+    {
+      "id": "armslegs_l_lowerleg_scale_vert",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-lowerleg-scale-vert-incr.target",
+        "sha": "4d59920dcec50e1e4edf5c2fcb0685faf70c0be3"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-lowerleg-scale-vert-decr.target",
+        "sha": "cc2447673b29a66b38dbbbf9a872c60417890eab"
+      }
+    },
+    {
+      "id": "armslegs_l_upperarm_fat",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-upperarm-fat-incr.target",
+        "sha": "a91c7e5fb4088ec533d3b6529f090b66c5c5f1fb"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-upperarm-fat-decr.target",
+        "sha": "ecb733833ef2e46e448a54f8481c416acf14d6df"
+      }
+    },
+    {
+      "id": "armslegs_l_upperarm_muscle",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-upperarm-muscle-incr.target",
+        "sha": "6d60be62441dddd428523bf1c1f01bb78a237631"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-upperarm-muscle-decr.target",
+        "sha": "3efebde1459bc7abe30307f7b037e24d6749cc1e"
+      }
+    },
+    {
+      "id": "armslegs_l_upperarm_scale_depth",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-upperarm-scale-depth-incr.target",
+        "sha": "1193bd6dfe0e9ed4d2e3ccfa2e1657851333f9df"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-upperarm-scale-depth-decr.target",
+        "sha": "396626806062c722e483e743960fd95bee37ebe6"
+      }
+    },
+    {
+      "id": "armslegs_l_upperarm_scale_horiz",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-upperarm-scale-horiz-incr.target",
+        "sha": "3414d2c69871f3cc4eef2f329d5734c6ec2bd261"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-upperarm-scale-horiz-decr.target",
+        "sha": "9dbf7343daa96947e33ac4648e6f5a996e840910"
+      }
+    },
+    {
+      "id": "armslegs_l_upperarm_scale_vert",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-upperarm-scale-vert-incr.target",
+        "sha": "6c18548a14161fa3995620bbeb814b2ee82d8ba0"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-upperarm-scale-vert-decr.target",
+        "sha": "25a1dae890ae95b961271e7fc54a6b1d1fb5e7b5"
+      }
+    },
+    {
+      "id": "armslegs_l_upperarm_shoulder_muscle",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-upperarm-shoulder-muscle-incr.target",
+        "sha": "8b7a68ae1755075505aae515a367e9ba57312653"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-upperarm-shoulder-muscle-decr.target",
+        "sha": "bb5321a24056065705c761485b9c38e187e65cee"
+      }
+    },
+    {
+      "id": "armslegs_l_upperleg_fat",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-upperleg-fat-incr.target",
+        "sha": "a47b2867e606044568ce44a6ab377c09eaefb481"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-upperleg-fat-decr.target",
+        "sha": "840c3c3df777cfdb64e699244679178d2248f094"
+      }
+    },
+    {
+      "id": "armslegs_l_upperleg_muscle",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-upperleg-muscle-incr.target",
+        "sha": "534e022f995865ebfe5ac6b8f03107c5dbf81e57"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-upperleg-muscle-decr.target",
+        "sha": "dbd5bf11a8d0352269813a001fbfef4a1559437f"
+      }
+    },
+    {
+      "id": "armslegs_l_upperleg_scale_depth",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-upperleg-scale-depth-incr.target",
+        "sha": "48fbe3b204d0a8151052a24e2611c440959067b4"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-upperleg-scale-depth-decr.target",
+        "sha": "b90497fbdc41676cb4b91eab04b02f1b4f9c6463"
+      }
+    },
+    {
+      "id": "armslegs_l_upperleg_scale_horiz",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-upperleg-scale-horiz-incr.target",
+        "sha": "a9842ac1dd07089d292329f23204345e2f830fc3"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-upperleg-scale-horiz-decr.target",
+        "sha": "e01682b598b0738820199bcb0f0c1f8aada18b42"
+      }
+    },
+    {
+      "id": "armslegs_l_upperleg_scale_vert",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/l-upperleg-scale-vert-incr.target",
+        "sha": "341c0cad2fde51528403393af24a4e1f81857fbe"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/l-upperleg-scale-vert-decr.target",
+        "sha": "bd2965563dd7583ace21b18b7a911d79d35aa144"
+      }
+    },
+    {
+      "id": "armslegs_lowerlegs_height",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/lowerlegs-height-incr.target",
+        "sha": "015a59810620d93f87dd2fe814741939bf047c79"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/lowerlegs-height-decr.target",
+        "sha": "0babdf20a85a7a0eeb4a9768190ac6617af7793f"
+      }
+    },
+    {
+      "id": "armslegs_r_foot_scale_depth",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-foot-scale-depth-incr.target",
+        "sha": "e2c3b0fbfcd3b9c5a74a7db89bfa8874a84ea1cd"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-foot-scale-depth-decr.target",
+        "sha": "6b225c0727a03caf77bffea3f06ff4881a17f790"
+      }
+    },
+    {
+      "id": "armslegs_r_foot_scale_horiz",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-foot-scale-horiz-incr.target",
+        "sha": "11b3254a331669d7981d0ae5fc302cd029843439"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-foot-scale-horiz-decr.target",
+        "sha": "b67368bcf1cc429d1f11bc647c7bd9bbabf122eb"
+      }
+    },
+    {
+      "id": "armslegs_r_foot_scale",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-foot-scale-incr.target",
+        "sha": "8301f90ae7fb219d4d62810da2829a6a4cad65a3"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-foot-scale-decr.target",
+        "sha": "7af53deffc7b933b0bc09fbe1f79ac7f67b5d203"
+      }
+    },
+    {
+      "id": "armslegs_r_foot_scale_vert",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-foot-scale-vert-incr.target",
+        "sha": "22b4a5cb30f6654340418ac2f5eca0640b536ebd"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-foot-scale-vert-decr.target",
+        "sha": "f502a7d9771827c58c626bae2c81118f9a34743d"
+      }
+    },
+    {
+      "id": "armslegs_r_foot_trans",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-foot-trans-forward.target",
+        "sha": "d848b14d2d8ff525c49f663e442d1748b5dd587a"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-foot-trans-backward.target",
+        "sha": "091af7134cc0c65f9e43d5132a03f8795e82b6c4"
+      }
+    },
+    {
+      "id": "armslegs_r_foot_trans_15d2ad20",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-foot-trans-out.target",
+        "sha": "15d2ad2047b4228127a36775bf440ae0e867c01f"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-foot-trans-in.target",
+        "sha": "60cc2357f3c5515ae330945facd59a65bd731236"
+      }
+    },
+    {
+      "id": "armslegs_r_foot_trans_74421e36",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-foot-trans-up.target",
+        "sha": "74421e36dd551391853b529e86a3119e6f60a18e"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-foot-trans-down.target",
+        "sha": "a664c494e2c5599bf9384b49db4b20ffb73d1657"
+      }
+    },
+    {
+      "id": "armslegs_r_hand_fingers_diameter",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-hand-fingers-diameter-incr.target",
+        "sha": "3dde399db6cd94ed6c2c3ddc74a182530855a017"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-hand-fingers-diameter-decr.target",
+        "sha": "95ed16982d90b7eb69de690ec403adbf3709e2c9"
+      }
+    },
+    {
+      "id": "armslegs_r_hand_fingers_distance",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-hand-fingers-distance-incr.target",
+        "sha": "260422491919273917399884da244bd6768fb09b"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-hand-fingers-distance-decr.target",
+        "sha": "1ee1308f4bb3cddb5e0a0d08b7f0e885863e9263"
+      }
+    },
+    {
+      "id": "armslegs_r_hand_fingers_length",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-hand-fingers-length-incr.target",
+        "sha": "39ef97250f6d4c30636e9d4e1d88d4b4587b2223"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-hand-fingers-length-decr.target",
+        "sha": "62764bfd5b2198221f7de8d57380edf1d5aeead2"
+      }
+    },
+    {
+      "id": "armslegs_r_hand_scale",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-hand-scale-incr.target",
+        "sha": "c58e5039db523f69b820d3ea38315991dac2bb06"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-hand-scale-decr.target",
+        "sha": "c561f29b1d3e4ed6c0fcf2bea07f5c7221f6679d"
+      }
+    },
+    {
+      "id": "armslegs_r_hand_trans",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-hand-trans-out.target",
+        "sha": "9e6da73c9da26fc26d19ff9c2b63b68a64e85feb"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-hand-trans-in.target",
+        "sha": "d4b7d8f99d233bb00a1bf325b5efc39768afb30c"
+      }
+    },
+    {
+      "id": "armslegs_r_leg_valgus",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-leg-valgus-incr.target",
+        "sha": "0d8320cd43755517e813c309e8595f41e6d7829e"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-leg-valgus-decr.target",
+        "sha": "841f4a6a74f46990f1f7b554b8b00f852201703b"
+      }
+    },
+    {
+      "id": "armslegs_r_lowerarm_fat",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-lowerarm-fat-incr.target",
+        "sha": "a6e299f738534b6e32bd96fae1054c5d30d07ef3"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-lowerarm-fat-decr.target",
+        "sha": "2366e44323ddfa48f2d6a30bc2e3cd3c5f3684a5"
+      }
+    },
+    {
+      "id": "armslegs_r_lowerarm_muscle",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-lowerarm-muscle-incr.target",
+        "sha": "444ab994bb2102f26baa867f1588febedea5d1de"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-lowerarm-muscle-decr.target",
+        "sha": "b300b2e1a5312057d3b39e80bc265a2c19ed37e2"
+      }
+    },
+    {
+      "id": "armslegs_r_lowerarm_scale_depth",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-lowerarm-scale-depth-incr.target",
+        "sha": "4a81ed2382eb4ba9df80e0d5a4a1e9b4da64a832"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-lowerarm-scale-depth-decr.target",
+        "sha": "a546891bc25691e4541b7779606edb844c1c9006"
+      }
+    },
+    {
+      "id": "armslegs_r_lowerarm_scale_horiz",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-lowerarm-scale-horiz-incr.target",
+        "sha": "1b42bb46b5671996fed9e64ebc0981b92b871dd1"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-lowerarm-scale-horiz-decr.target",
+        "sha": "614eac4df01e54ded8d6abbfd4cd37fe1cc48f81"
+      }
+    },
+    {
+      "id": "armslegs_r_lowerarm_scale_vert",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-lowerarm-scale-vert-incr.target",
+        "sha": "0e4643bdcb9cf85123b0ecfc90462b63fb22b597"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-lowerarm-scale-vert-decr.target",
+        "sha": "e0e3a3599a289b349c973188133d8dfa23e34b9b"
+      }
+    },
+    {
+      "id": "armslegs_r_lowerleg_fat",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-lowerleg-fat-incr.target",
+        "sha": "92384f123884d1024f9c7bae5fab5838e1ccd0e9"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-lowerleg-fat-decr.target",
+        "sha": "cc1eb8d979fc5bbd17e751f673ee670d7bf183f6"
+      }
+    },
+    {
+      "id": "armslegs_r_lowerleg_muscle",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-lowerleg-muscle-incr.target",
+        "sha": "b9aa5ede5ae8571478692c0981b1915afe0fc9dc"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-lowerleg-muscle-decr.target",
+        "sha": "70386b02e6d63a6eccca5f513703ee0f85b0b93c"
+      }
+    },
+    {
+      "id": "armslegs_r_lowerleg_scale_depth",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-lowerleg-scale-depth-incr.target",
+        "sha": "320eb2e3eaf6e8efe47fb0c300be514103b24aee"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-lowerleg-scale-depth-decr.target",
+        "sha": "309761426fe4488e91177454c6ef8875f27afa4a"
+      }
+    },
+    {
+      "id": "armslegs_r_lowerleg_scale_horiz",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-lowerleg-scale-horiz-incr.target",
+        "sha": "d303c9843d06ca1849d18e7fbc07b6e5d6404b8a"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-lowerleg-scale-horiz-decr.target",
+        "sha": "2318dc64c541bc0e0b777f150d4f7457562075ea"
+      }
+    },
+    {
+      "id": "armslegs_r_lowerleg_scale_vert",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-lowerleg-scale-vert-incr.target",
+        "sha": "a2b6b5efca8aa16a314ec8e007efccdf85da1185"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-lowerleg-scale-vert-decr.target",
+        "sha": "7990569cf35b598ad1a6d408c8abf3b01c27d3eb"
+      }
+    },
+    {
+      "id": "armslegs_r_upperarm_fat",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-upperarm-fat-incr.target",
+        "sha": "0865350738ddc6e42ec6e8c966b7958cdc1d7cd8"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-upperarm-fat-decr.target",
+        "sha": "b72925671f5815f4c7c8ae9c9c96e42a96f5cce0"
+      }
+    },
+    {
+      "id": "armslegs_r_upperarm_muscle",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-upperarm-muscle-incr.target",
+        "sha": "3c312e445189d836bf6413903207542955a15ca5"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-upperarm-muscle-decr.target",
+        "sha": "502cb673cb67f9d6fd54a569e9b82ef9ec70757f"
+      }
+    },
+    {
+      "id": "armslegs_r_upperarm_scale_depth",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-upperarm-scale-depth-incr.target",
+        "sha": "513a76a13a4fac0df97d2637d3ce354522c8b3bb"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-upperarm-scale-depth-decr.target",
+        "sha": "78ce8c9b097a5eda6e72ae4ed0a28c1e548ec7c0"
+      }
+    },
+    {
+      "id": "armslegs_r_upperarm_scale_horiz",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-upperarm-scale-horiz-incr.target",
+        "sha": "a4f3a6d4413cce85c2962d9a5afe8556b7b38e93"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-upperarm-scale-horiz-decr.target",
+        "sha": "5a9360f12b324645a92b89666326cb03d4db43a6"
+      }
+    },
+    {
+      "id": "armslegs_r_upperarm_scale_vert",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-upperarm-scale-vert-incr.target",
+        "sha": "26ac3720fc60d0a1403df04e411c3eaf550bcfca"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-upperarm-scale-vert-decr.target",
+        "sha": "5f54281dae31e6d9fa4fa976d2912e309e02bde1"
+      }
+    },
+    {
+      "id": "armslegs_r_upperarm_shoulder_muscle",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-upperarm-shoulder-muscle-incr.target",
+        "sha": "99375b9747b8b0578035aa9315c33f28aef6dce9"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-upperarm-shoulder-muscle-decr.target",
+        "sha": "f8023b211fb60db7521fa10b013513857e197d69"
+      }
+    },
+    {
+      "id": "armslegs_r_upperleg_fat",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-upperleg-fat-incr.target",
+        "sha": "61b1f0315c74188b80965b3c89562605dc809d44"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-upperleg-fat-decr.target",
+        "sha": "980e7900563f714a6c45e2762ced196efd5d2ee2"
+      }
+    },
+    {
+      "id": "armslegs_r_upperleg_muscle",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-upperleg-muscle-incr.target",
+        "sha": "82555abf562bbda689187f655060ee80d0ed1816"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-upperleg-muscle-decr.target",
+        "sha": "3377513cb0c72267ae2691baaac1fb4cba1872b2"
+      }
+    },
+    {
+      "id": "armslegs_r_upperleg_scale_depth",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-upperleg-scale-depth-incr.target",
+        "sha": "92e540c3d2c9ada652d06be2e73bad8094782efa"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-upperleg-scale-depth-decr.target",
+        "sha": "77b98c08f72b7ccd7349bec59d5cbaac8c3ba2be"
+      }
+    },
+    {
+      "id": "armslegs_r_upperleg_scale_horiz",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-upperleg-scale-horiz-incr.target",
+        "sha": "7e3c0dcb3e88e23cbf07c84ddae68393b3e8dde0"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-upperleg-scale-horiz-decr.target",
+        "sha": "cf1fe69e8ff1a686227e43744fe4e73cc1d88b15"
+      }
+    },
+    {
+      "id": "armslegs_r_upperleg_scale_vert",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/r-upperleg-scale-vert-incr.target",
+        "sha": "21555e401c5314e5975753419e5a5e39d2840193"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/r-upperleg-scale-vert-decr.target",
+        "sha": "4995570df86d96db259fe8b799e5ae430e0e17f3"
+      }
+    },
+    {
+      "id": "armslegs_upperlegs_height",
+      "category": "armslegs",
+      "positive": {
+        "path": "makehuman/data/targets/armslegs/upperlegs-height-incr.target",
+        "sha": "314b4f8ec633568b9af790f3855bc930fc8677f7"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/armslegs/upperlegs-height-decr.target",
+        "sha": "4ef4b6f3ae0d4a85f93c0c24f2bf66db89f588b8"
+      }
+    },
+    {
+      "id": "buttocks_buttocks_volume",
+      "category": "buttocks",
+      "positive": {
+        "path": "makehuman/data/targets/buttocks/buttocks-volume-incr.target",
+        "sha": "546db155fc0e624eb03f3e2a0faf28526cabdc28"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/buttocks/buttocks-volume-decr.target",
+        "sha": "165efbc03cb7e9b178127eb144984ae91e38147b"
+      }
+    },
+    {
+      "id": "cheek_l_cheek_bones",
+      "category": "cheek",
+      "positive": {
+        "path": "makehuman/data/targets/cheek/l-cheek-bones-incr.target",
+        "sha": "b239a7d2b2e186ac39628d30fa085e407e44894e"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/cheek/l-cheek-bones-decr.target",
+        "sha": "f73509ca144f0c26df74f8023bcf9927a07ab89a"
+      }
+    },
+    {
+      "id": "cheek_l_cheek_inner",
+      "category": "cheek",
+      "positive": {
+        "path": "makehuman/data/targets/cheek/l-cheek-inner-incr.target",
+        "sha": "2be3502aad88713d5151d8d51cc95d18d1d40189"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/cheek/l-cheek-inner-decr.target",
+        "sha": "affa2db60b3f749658bff89412745a99231bef11"
+      }
+    },
+    {
+      "id": "cheek_l_cheek_trans",
+      "category": "cheek",
+      "positive": {
+        "path": "makehuman/data/targets/cheek/l-cheek-trans-up.target",
+        "sha": "89744b50429ec96153422534fa2a404c69217b39"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/cheek/l-cheek-trans-down.target",
+        "sha": "d0fdf062fe973452ed1cfeeb2ec61a31285a747d"
+      }
+    },
+    {
+      "id": "cheek_l_cheek_volume",
+      "category": "cheek",
+      "positive": {
+        "path": "makehuman/data/targets/cheek/l-cheek-volume-incr.target",
+        "sha": "829d1aa7ad776a878e8de244ac09f1e38598e5f7"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/cheek/l-cheek-volume-decr.target",
+        "sha": "cfdffa3a12d995e7ab79fc29ccfb9a47e4ab4d42"
+      }
+    },
+    {
+      "id": "cheek_r_cheek_bones",
+      "category": "cheek",
+      "positive": {
+        "path": "makehuman/data/targets/cheek/r-cheek-bones-incr.target",
+        "sha": "6bfa79028e0a5cae65deb782c733e75c65ae020a"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/cheek/r-cheek-bones-decr.target",
+        "sha": "601def048f75d6f985d4cb0dff7f9a8163f8fea8"
+      }
+    },
+    {
+      "id": "cheek_r_cheek_inner",
+      "category": "cheek",
+      "positive": {
+        "path": "makehuman/data/targets/cheek/r-cheek-inner-incr.target",
+        "sha": "1be9d09682e7dbee22229eb84d6ab8950bb8853e"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/cheek/r-cheek-inner-decr.target",
+        "sha": "fde5e87fa424459278a00cfb45a002dba6ad05e6"
+      }
+    },
+    {
+      "id": "cheek_r_cheek_trans",
+      "category": "cheek",
+      "positive": {
+        "path": "makehuman/data/targets/cheek/r-cheek-trans-up.target",
+        "sha": "0fef9cd934a928f8ffd3a7624f763a4a037582cd"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/cheek/r-cheek-trans-down.target",
+        "sha": "780ca7abb30f2789f87fbd856998783a77d70759"
+      }
+    },
+    {
+      "id": "cheek_r_cheek_volume",
+      "category": "cheek",
+      "positive": {
+        "path": "makehuman/data/targets/cheek/r-cheek-volume-incr.target",
+        "sha": "5fc4fda0ce4de86c630251050c17ff9e1da9d428"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/cheek/r-cheek-volume-decr.target",
+        "sha": "b115fe9ecc0790daaf773d5f61e7ec51ebf71fb1"
+      }
+    },
+    {
+      "id": "chin_chin_bones",
+      "category": "chin",
+      "positive": {
+        "path": "makehuman/data/targets/chin/chin-bones-incr.target",
+        "sha": "c4be5381866fafba57b499e83ba5712da284b592"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/chin/chin-bones-decr.target",
+        "sha": "a95b8e6296f3147240bda356875b706c4359dfef"
+      }
+    },
+    {
+      "id": "chin_chin_cleft",
+      "category": "chin",
+      "positive": {
+        "path": "makehuman/data/targets/chin/chin-cleft-incr.target",
+        "sha": "64ce85b41b9e0aebb8ad292de574720a5f6bdf7b"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/chin/chin-cleft-decr.target",
+        "sha": "3ccb921f56576454edfe9b19fa8c636454952f98"
+      }
+    },
+    {
+      "id": "chin_chin_height",
+      "category": "chin",
+      "positive": {
+        "path": "makehuman/data/targets/chin/chin-height-incr.target",
+        "sha": "16600f6a37c7bad1ba4c666d257e90091ad7286b"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/chin/chin-height-decr.target",
+        "sha": "abf9afbfc1b45944f3984fa27f0da2f70ffd48c3"
+      }
+    },
+    {
+      "id": "chin_chin_jaw_drop",
+      "category": "chin",
+      "positive": {
+        "path": "makehuman/data/targets/chin/chin-jaw-drop-incr.target",
+        "sha": "056fa59e6bb282d1cbb56d74ede6887188a73cf2"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/chin/chin-jaw-drop-decr.target",
+        "sha": "4e61f6dd8857665e0642efc4d925ade1372eeb54"
+      }
+    },
+    {
+      "id": "chin_chin_prognathism",
+      "category": "chin",
+      "positive": {
+        "path": "makehuman/data/targets/chin/chin-prognathism-incr.target",
+        "sha": "9cbb7901993784f82f97cf4573fddd246fd60a9c"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/chin/chin-prognathism-decr.target",
+        "sha": "199d1d7f8b9f6b0fb344b674458104acd445e062"
+      }
+    },
+    {
+      "id": "chin_chin_prominent",
+      "category": "chin",
+      "positive": {
+        "path": "makehuman/data/targets/chin/chin-prominent-incr.target",
+        "sha": "06038d8062647d7845c9b14599c969d180062211"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/chin/chin-prominent-decr.target",
+        "sha": "20b9007a5ee9bc671e54d70b5cb93d95314c0ef6"
+      }
+    },
+    {
+      "id": "chin_chin_width",
+      "category": "chin",
+      "positive": {
+        "path": "makehuman/data/targets/chin/chin-width-incr.target",
+        "sha": "ce13cc1c443cf705c5ef50ac6360a73801315fd7"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/chin/chin-width-decr.target",
+        "sha": "5dcb2e236c7fe8c28b2e21b4ae5d0abd8510a2f4"
+      }
+    },
+    {
+      "id": "ears_l_ear_flap",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/l-ear-flap-incr.target",
+        "sha": "8376c9cc298175668afca7bea11d2faccf2770fb"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/l-ear-flap-decr.target",
+        "sha": "1d0a07b01fc528a50a17eb8fedac9ca05e3bd08b"
+      }
+    },
+    {
+      "id": "ears_l_ear_lobe",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/l-ear-lobe-incr.target",
+        "sha": "c354a770a1158468ea6b84d236160aed37085cdd"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/l-ear-lobe-decr.target",
+        "sha": "b3fa688486a4cac953bb33947473f2a714799d86"
+      }
+    },
+    {
+      "id": "ears_l_ear_rot",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/l-ear-rot-forward.target",
+        "sha": "834d358db8081867a462d3a532cb713787a1149f"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/l-ear-rot-backward.target",
+        "sha": "6ac6cb0f03ad14a73212229c57fe53406dd2b504"
+      }
+    },
+    {
+      "id": "ears_l_ear_scale_depth",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/l-ear-scale-depth-incr.target",
+        "sha": "0385aaa2aa9c148955baaef8f436e593e662dae7"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/l-ear-scale-depth-decr.target",
+        "sha": "2ff959cd269c6fa375c99533891ce464c98f6638"
+      }
+    },
+    {
+      "id": "ears_l_ear_scale",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/l-ear-scale-incr.target",
+        "sha": "6f945f8353c0ff7433d67db92a7a6bee8156c566"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/l-ear-scale-decr.target",
+        "sha": "d38b06d1d504edbeb3ae4d3357b8bbe432a21a07"
+      }
+    },
+    {
+      "id": "ears_l_ear_scale_vert",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/l-ear-scale-vert-incr.target",
+        "sha": "6eb7567921e9f203d94c19ec06ad7d06fd99fecd"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/l-ear-scale-vert-decr.target",
+        "sha": "d7d134e37105f25c3d82d5b900a90d94f897660d"
+      }
+    },
+    {
+      "id": "ears_l_ear_trans",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/l-ear-trans-forward.target",
+        "sha": "add5b845b944d6e496311d0df0993e2358ee9db2"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/l-ear-trans-backward.target",
+        "sha": "cf72461b5b72c0c59a65a0fb2db49161c3aa4f80"
+      }
+    },
+    {
+      "id": "ears_l_ear_trans_d901d6d1",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/l-ear-trans-up.target",
+        "sha": "d901d6d157c42ad0040c9482324ddf4f464da2f4"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/l-ear-trans-down.target",
+        "sha": "836b69d8f4491d54f7620d299ac217231d2441cf"
+      }
+    },
+    {
+      "id": "ears_l_ear_wing",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/l-ear-wing-incr.target",
+        "sha": "ef7f645871ebbae3011568e4be639c211c3fc2ef"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/l-ear-wing-decr.target",
+        "sha": "0a02364a7babbddcf9724de3a4c0bcaed286dfc2"
+      }
+    },
+    {
+      "id": "ears_r_ear_flap",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/r-ear-flap-incr.target",
+        "sha": "c1fa5243f76730ee7bd26c11deee7e34a50f5ad0"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/r-ear-flap-decr.target",
+        "sha": "40719ae13df31fd600fcfa0efdd1f27e42ebb8ff"
+      }
+    },
+    {
+      "id": "ears_r_ear_lobe",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/r-ear-lobe-incr.target",
+        "sha": "5b55b7e486cc1bf72b3e621ffc782859a98119ea"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/r-ear-lobe-decr.target",
+        "sha": "cbb1523f204d1885b5983d6fe05d60382f716daf"
+      }
+    },
+    {
+      "id": "ears_r_ear_rot",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/r-ear-rot-forward.target",
+        "sha": "0cd760d1c24d882ff7588079ed384b4a2d1d0054"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/r-ear-rot-backward.target",
+        "sha": "6b3ac589dee900adc54ffc40e1ba5e9b217fb04c"
+      }
+    },
+    {
+      "id": "ears_r_ear_scale_depth",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/r-ear-scale-depth-incr.target",
+        "sha": "02eb00cb357359805385888a31db1c1182556844"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/r-ear-scale-depth-decr.target",
+        "sha": "d9de451b0aad2e1fa0bb264b50f7ec6560568c70"
+      }
+    },
+    {
+      "id": "ears_r_ear_scale",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/r-ear-scale-incr.target",
+        "sha": "d795b17ef87c79e8fb4c0396405bfe17c49fc534"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/r-ear-scale-decr.target",
+        "sha": "64d5cc902d58f176b70f8860199469d5d8db5191"
+      }
+    },
+    {
+      "id": "ears_r_ear_scale_vert",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/r-ear-scale-vert-incr.target",
+        "sha": "85fefdb2c8e8b4247c9bb66537fdd2862cf723d8"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/r-ear-scale-vert-decr.target",
+        "sha": "77b06c8e2c9037587c7402bdfff780492cd38b6e"
+      }
+    },
+    {
+      "id": "ears_r_ear_trans",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/r-ear-trans-forward.target",
+        "sha": "289eefcee9eac6db053dfb524e13112fad989781"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/r-ear-trans-backward.target",
+        "sha": "4f402ca88faff86c62a0f8be801f6e36d52bde50"
+      }
+    },
+    {
+      "id": "ears_r_ear_trans_cda7f57e",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/r-ear-trans-up.target",
+        "sha": "cda7f57efeeab4151849eca7b51dce37f344c6d3"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/r-ear-trans-down.target",
+        "sha": "8b85f83ba438ed54e73ff29128faf1e572bfd2f6"
+      }
+    },
+    {
+      "id": "ears_r_ear_wing",
+      "category": "ears",
+      "positive": {
+        "path": "makehuman/data/targets/ears/r-ear-wing-incr.target",
+        "sha": "47ffbdc792b2d5ffb31c9ccdb24205c872e53c36"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/ears/r-ear-wing-decr.target",
+        "sha": "7dcce6b920a781775e4e5f64314d90a7e9bedecf"
+      }
+    },
+    {
+      "id": "eyebrows_eyebrows_angle",
+      "category": "eyebrows",
+      "positive": {
+        "path": "makehuman/data/targets/eyebrows/eyebrows-angle-up.target",
+        "sha": "f48e6a51102baebf6504b86d945e6a199bbd2251"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyebrows/eyebrows-angle-down.target",
+        "sha": "277df665253475ad716d6e004231a6fd1ad173fe"
+      }
+    },
+    {
+      "id": "eyebrows_eyebrows_trans",
+      "category": "eyebrows",
+      "positive": {
+        "path": "makehuman/data/targets/eyebrows/eyebrows-trans-forward.target",
+        "sha": "11c1d10ea85926ab69c44ea6b408d510e4347472"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyebrows/eyebrows-trans-backward.target",
+        "sha": "cd96dc010963a578df250028750a394c15f97b5b"
+      }
+    },
+    {
+      "id": "eyebrows_eyebrows_trans_0301a19e",
+      "category": "eyebrows",
+      "positive": {
+        "path": "makehuman/data/targets/eyebrows/eyebrows-trans-up.target",
+        "sha": "0301a19e92fefc665c266ab03ba6fbfa0187ddd3"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyebrows/eyebrows-trans-down.target",
+        "sha": "817a260d19e1b4a650e522f8d776d97973298ae6"
+      }
+    },
+    {
+      "id": "eyes_l_eye_bag_height",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-bag-height-incr.target",
+        "sha": "f2e909d7ca694c2152719aa0f2fc0d2332227f4c"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-bag-height-decr.target",
+        "sha": "7adf2fc52d9f86332354f87fc401a65e3fc480c0"
+      }
+    },
+    {
+      "id": "eyes_l_eye_bag",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-bag-incr.target",
+        "sha": "6903e08158a69eab86cd66428c9a546b2af69d2b"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-bag-decr.target",
+        "sha": "397e6f6163cc264a5d1a1cec6f2833e4adcaf752"
+      }
+    },
+    {
+      "id": "eyes_l_eye_bag_78278640",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-bag-out.target",
+        "sha": "782786408ec8b0121fee50fc6c85d7077ed1aa5e"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-bag-in.target",
+        "sha": "afe8221cde58fa33dd2a5e8a917aa814132b34cb"
+      }
+    },
+    {
+      "id": "eyes_l_eye_corner1",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-corner1-up.target",
+        "sha": "a926c102244eb2fd993c32d80c392d71a05b1ed3"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-corner1-down.target",
+        "sha": "17ad53b0e55bc1098d2b96360d424a06d6a1e3c7"
+      }
+    },
+    {
+      "id": "eyes_l_eye_corner2",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-corner2-up.target",
+        "sha": "6b18c6da0b5a3240b2072629b589988587d107ee"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-corner2-down.target",
+        "sha": "2729f50a061476d7661d0206c1ec8cd9d0b35749"
+      }
+    },
+    {
+      "id": "eyes_l_eye_epicanthus",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-epicanthus-out.target",
+        "sha": "e8e1b2f67c5abd05e33314fd95cf4aae3ca8dfaa"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-epicanthus-in.target",
+        "sha": "eca8f0ec274f157b5b35fe00a4bceac85506db81"
+      }
+    },
+    {
+      "id": "eyes_l_eye_eyefold_angle",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-eyefold-angle-up.target",
+        "sha": "3c9196d3c8c698a230738b4b25fab31f7a7ba164"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-eyefold-angle-down.target",
+        "sha": "996dab0e0f8c159fbf5540a9b7601d69cec98a5e"
+      }
+    },
+    {
+      "id": "eyes_l_eye_eyefold",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-eyefold-convex.target",
+        "sha": "25a1ef1048e6f3efd35c7d42ad686142a94f1ede"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-eyefold-concave.target",
+        "sha": "bd9b307e97472b7fae77542efdc3df9c31e9aaca"
+      }
+    },
+    {
+      "id": "eyes_l_eye_eyefold_e85fdd4d",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-eyefold-up.target",
+        "sha": "e85fdd4de7a3292308cc0a49c0194fd0958a3644"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-eyefold-down.target",
+        "sha": "7cdfecb231e7ccd4f2dc5f59e95a0dc5a1a64e8c"
+      }
+    },
+    {
+      "id": "eyes_l_eye_height1",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-height1-incr.target",
+        "sha": "92d07424d66dce950602a58bb3a7ac831d54c2a4"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-height1-decr.target",
+        "sha": "c439f4b1225ca14db6456055bf8f83ad334d2f12"
+      }
+    },
+    {
+      "id": "eyes_l_eye_height2",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-height2-incr.target",
+        "sha": "d08a8df682bbe3bc915139506b6ae0c39fd711f6"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-height2-decr.target",
+        "sha": "8f61d233b9ac805da40315b9ae25f22b55fac605"
+      }
+    },
+    {
+      "id": "eyes_l_eye_height3",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-height3-incr.target",
+        "sha": "d62e17c104ce6ecaa801e25136cb9cd71c43e59a"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-height3-decr.target",
+        "sha": "02ba18d310856c415e9da4e2a4ecc24ed196eb75"
+      }
+    },
+    {
+      "id": "eyes_l_eye_push1",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-push1-out.target",
+        "sha": "991e30d7aeccf565aa3bf48d9f37fb513d25d3b9"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-push1-in.target",
+        "sha": "2853cd7329490e6689ac60a786af1f2bd08186c4"
+      }
+    },
+    {
+      "id": "eyes_l_eye_push2",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-push2-out.target",
+        "sha": "6f5e8878debd76c69b088d4f61ef0fd9ba616348"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-push2-in.target",
+        "sha": "4344293c740fd3924c6e1270c53245899cf95cd4"
+      }
+    },
+    {
+      "id": "eyes_l_eye_scale",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-scale-incr.target",
+        "sha": "d5c265bd69f4fc16a53fdac6b17e0ed88ba5822f"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-scale-decr.target",
+        "sha": "7f47cbfccf2cf19c26e8aa82951983347b6cbec5"
+      }
+    },
+    {
+      "id": "eyes_l_eye_trans",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-trans-out.target",
+        "sha": "a29b10fb143b38ad67e423beaa92dad2c554c696"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-trans-in.target",
+        "sha": "ac34a61661c9990501830debe3ac39312a3c015a"
+      }
+    },
+    {
+      "id": "eyes_l_eye_trans_1f3ae0ab",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/l-eye-trans-up.target",
+        "sha": "1f3ae0ab7d37d4ede82152dbc8b1dfe470eef290"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/l-eye-trans-down.target",
+        "sha": "50237b4d864bb2664b7127a3023f0901190b886b"
+      }
+    },
+    {
+      "id": "eyes_r_eye_bag_height",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-bag-height-incr.target",
+        "sha": "c5e4b3d2edaad2eceafaa8b926377bb2b10ca248"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-bag-height-decr.target",
+        "sha": "5c2b6598b8f696c362072be8107607f3c536677d"
+      }
+    },
+    {
+      "id": "eyes_r_eye_bag",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-bag-incr.target",
+        "sha": "84c13a9308ec8fc5a2ac8b2136468be54fe6f1ce"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-bag-decr.target",
+        "sha": "d26fda8824527f605a7981b07191c413841963ec"
+      }
+    },
+    {
+      "id": "eyes_r_eye_bag_f1ed27d9",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-bag-out.target",
+        "sha": "f1ed27d970d4417da0bf08b6748eab7cc82ea6b3"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-bag-in.target",
+        "sha": "e6a95be08d7727e606ce7bf3b334431f6a0a35b3"
+      }
+    },
+    {
+      "id": "eyes_r_eye_corner1",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-corner1-up.target",
+        "sha": "afe85c31622ab1ceb8c3991807a3dbc4eb213eeb"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-corner1-down.target",
+        "sha": "91f910fce13c4716d7dd0e982fbd17419c053010"
+      }
+    },
+    {
+      "id": "eyes_r_eye_corner2",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-corner2-up.target",
+        "sha": "eafcafdcfce97d770ce10de29c879951620aa506"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-corner2-down.target",
+        "sha": "6e9eda53044792a649cc8e0585bef2c4652e4a4f"
+      }
+    },
+    {
+      "id": "eyes_r_eye_epicanthus",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-epicanthus-out.target",
+        "sha": "0083fc16bc0b0f3c4b8bbd24c8bc2bef6a291139"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-epicanthus-in.target",
+        "sha": "3b1ed295346ea92672db7dd46b315a7c90033bdf"
+      }
+    },
+    {
+      "id": "eyes_r_eye_eyefold_angle",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-eyefold-angle-up.target",
+        "sha": "985f5916120983d6cc226761f39238b643ccfd88"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-eyefold-angle-down.target",
+        "sha": "0667920c100b81626eac6a5ed985d66efa253070"
+      }
+    },
+    {
+      "id": "eyes_r_eye_eyefold",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-eyefold-convex.target",
+        "sha": "0de13355bf4ad6c9ee58836b6b67f14c0804448e"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-eyefold-concave.target",
+        "sha": "867e60e7fa039948d6200bbdbdff787a6285c1f1"
+      }
+    },
+    {
+      "id": "eyes_r_eye_eyefold_fbb92049",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-eyefold-up.target",
+        "sha": "fbb92049a9b512470e80129130d8d46b70e53cc1"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-eyefold-down.target",
+        "sha": "3e176da0176d58a141efae631649f381fe58c228"
+      }
+    },
+    {
+      "id": "eyes_r_eye_height1",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-height1-incr.target",
+        "sha": "d767359af03d60777d07955f7dd6e01fc1c1d4e6"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-height1-decr.target",
+        "sha": "25e45fd8b79c39011bf6638e4c67a44b9a090497"
+      }
+    },
+    {
+      "id": "eyes_r_eye_height2",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-height2-incr.target",
+        "sha": "48b03b4221e6292bbfd7fb847838adced8673258"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-height2-decr.target",
+        "sha": "dc8a8cd33556d89fc4f9436136dcbb40f078fed0"
+      }
+    },
+    {
+      "id": "eyes_r_eye_height3",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-height3-incr.target",
+        "sha": "c65ef9d97ea63ca4ea3dea79193ff6d946358d4f"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-height3-decr.target",
+        "sha": "62d4954004712c8fd15f487f433c3cbfaa149487"
+      }
+    },
+    {
+      "id": "eyes_r_eye_push1",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-push1-out.target",
+        "sha": "533bde432f588689d3442e7e6eea05b791d6793b"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-push1-in.target",
+        "sha": "f986ebecd21da88702720541f5afded503b04621"
+      }
+    },
+    {
+      "id": "eyes_r_eye_push2",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-push2-out.target",
+        "sha": "c16ede63ef61a08f8e7c03df44e77da3106f2c61"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-push2-in.target",
+        "sha": "43f7ebe83e2d826ca63c1c288d8a086764541386"
+      }
+    },
+    {
+      "id": "eyes_r_eye_scale",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-scale-incr.target",
+        "sha": "69d59969c72a2de6e5aa961f5c19ed974a811ae0"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-scale-decr.target",
+        "sha": "25f037d20cf606d8d75de3d78de680391bc187a2"
+      }
+    },
+    {
+      "id": "eyes_r_eye_trans",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-trans-out.target",
+        "sha": "d472830cb66fa981a5e3effb3c5058615f0bced3"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-trans-in.target",
+        "sha": "61dfdd93ec87c3611c1b5579cdc3000a791da59d"
+      }
+    },
+    {
+      "id": "eyes_r_eye_trans_71b40794",
+      "category": "eyes",
+      "positive": {
+        "path": "makehuman/data/targets/eyes/r-eye-trans-up.target",
+        "sha": "71b40794378be023bbda78cacddb6f193f81edfd"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/eyes/r-eye-trans-down.target",
+        "sha": "c62c882f87c28b551b8ef7a5894d8863fe59ba0f"
+      }
+    },
+    {
+      "id": "forehead_forehead_nubian",
+      "category": "forehead",
+      "positive": {
+        "path": "makehuman/data/targets/forehead/forehead-nubian-incr.target",
+        "sha": "64220c4f64d93cfb2b1d09dcb5d864d3130e1b54"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/forehead/forehead-nubian-decr.target",
+        "sha": "ec32fad4a141605581fe6adb16fac5fa33d0e18f"
+      }
+    },
+    {
+      "id": "forehead_forehead_scale_vert",
+      "category": "forehead",
+      "positive": {
+        "path": "makehuman/data/targets/forehead/forehead-scale-vert-incr.target",
+        "sha": "356167ebfb1f723f4dd01176f9974aad59588786"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/forehead/forehead-scale-vert-decr.target",
+        "sha": "14f32072dfafe96483ef69176b6efe8d47837f87"
+      }
+    },
+    {
+      "id": "forehead_forehead_temple",
+      "category": "forehead",
+      "positive": {
+        "path": "makehuman/data/targets/forehead/forehead-temple-incr.target",
+        "sha": "31f3e0d77040e21f8e7284a0be25fb93845f3779"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/forehead/forehead-temple-decr.target",
+        "sha": "1687d0d3034f3c100e74da44c60326584e95e1b2"
+      }
+    },
+    {
+      "id": "forehead_forehead_trans",
+      "category": "forehead",
+      "positive": {
+        "path": "makehuman/data/targets/forehead/forehead-trans-forward.target",
+        "sha": "52022201b62085616e0532282a5bf84395b8232e"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/forehead/forehead-trans-backward.target",
+        "sha": "64fdfd72f143a4e439241b1a9735afa76720d2b3"
+      }
+    },
+    {
+      "id": "head_head_age",
+      "category": "head",
+      "positive": {
+        "path": "makehuman/data/targets/head/head-age-incr.target",
+        "sha": "54440c85e23e77fa51bc0585e324806deac24e4f"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/head/head-age-decr.target",
+        "sha": "232a0d981159f9f7af7ba9eeefa5a394b135e3d9"
+      }
+    },
+    {
+      "id": "head_head_angle",
+      "category": "head",
+      "positive": {
+        "path": "makehuman/data/targets/head/head-angle-out.target",
+        "sha": "accd2edaae6c1493229c339936abf8a75f89b31e"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/head/head-angle-in.target",
+        "sha": "e77e2ae31fd38903d9aa241906c447621fd45c5d"
+      }
+    },
+    {
+      "id": "head_head_back_scale_depth",
+      "category": "head",
+      "positive": {
+        "path": "makehuman/data/targets/head/head-back-scale-depth-incr.target",
+        "sha": "bc8fabcee1a62504d0ede7e4c6a3cc25e821947d"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/head/head-back-scale-depth-decr.target",
+        "sha": "2542236af30ff64c927a84842154b31f81d90d17"
+      }
+    },
+    {
+      "id": "head_head_fat",
+      "category": "head",
+      "positive": {
+        "path": "makehuman/data/targets/head/head-fat-incr.target",
+        "sha": "529dac99fe294f54c39d0951ba3e4a8cefe2bf32"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/head/head-fat-decr.target",
+        "sha": "f373e9d9fcdf33261258fe5d0cc8752ed0d6da9c"
+      }
+    },
+    {
+      "id": "head_head_scale_depth",
+      "category": "head",
+      "positive": {
+        "path": "makehuman/data/targets/head/head-scale-depth-incr.target",
+        "sha": "71b67fa9d5d7e67e3fd08135e1527c1842b8113d"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/head/head-scale-depth-decr.target",
+        "sha": "028b75474019ec3bd1783f8e5f56c3e9c277ff9e"
+      }
+    },
+    {
+      "id": "head_head_scale_horiz",
+      "category": "head",
+      "positive": {
+        "path": "makehuman/data/targets/head/head-scale-horiz-incr.target",
+        "sha": "9a32e90f7bd4d0a90092052d89137a365e272a67"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/head/head-scale-horiz-decr.target",
+        "sha": "753ceb60c831ec55a01cf986a12aeb18193059c8"
+      }
+    },
+    {
+      "id": "head_head_scale_vert",
+      "category": "head",
+      "positive": {
+        "path": "makehuman/data/targets/head/head-scale-vert-incr.target",
+        "sha": "4477d8ce567dd06f256270582134fbcbc6134e04"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/head/head-scale-vert-decr.target",
+        "sha": "aec0d7ec5f3016ea4c5528e1ccf2b45ee7ebb826"
+      }
+    },
+    {
+      "id": "head_head_trans",
+      "category": "head",
+      "positive": {
+        "path": "makehuman/data/targets/head/head-trans-forward.target",
+        "sha": "43d0a8bdc3e097dafc2a55ce73fae2ff5efdd611"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/head/head-trans-backward.target",
+        "sha": "ed797b89089c6fb1001ddfc9f9fdf9b6ef44b226"
+      }
+    },
+    {
+      "id": "head_head_trans_255f6128",
+      "category": "head",
+      "positive": {
+        "path": "makehuman/data/targets/head/head-trans-out.target",
+        "sha": "255f6128284f336c69130c0e0b482f3881845c25"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/head/head-trans-in.target",
+        "sha": "9972050acb7df4569948525604d4f3ebd6629dfe"
+      }
+    },
+    {
+      "id": "head_head_trans_40ea42f4",
+      "category": "head",
+      "positive": {
+        "path": "makehuman/data/targets/head/head-trans-up.target",
+        "sha": "40ea42f4f93f80895251800acda70a1ab7fc6b78"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/head/head-trans-down.target",
+        "sha": "46d8ff3cc928a9a72b223bc19095050902c55061"
+      }
+    },
+    {
+      "id": "hip_hip_scale_depth",
+      "category": "hip",
+      "positive": {
+        "path": "makehuman/data/targets/hip/hip-scale-depth-incr.target",
+        "sha": "ae9b308d08bcc4ae8ae8a833726bdce37aab3601"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/hip/hip-scale-depth-decr.target",
+        "sha": "8180cfb3d1b6c7bc8a082078a7ef19b6026d69fa"
+      }
+    },
+    {
+      "id": "hip_hip_scale_horiz",
+      "category": "hip",
+      "positive": {
+        "path": "makehuman/data/targets/hip/hip-scale-horiz-incr.target",
+        "sha": "91d49d82de68d8205af3f8be195f295abb76eb12"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/hip/hip-scale-horiz-decr.target",
+        "sha": "8ba0f4b5561ef9188eac01ba600230c02537c31d"
+      }
+    },
+    {
+      "id": "hip_hip_scale_vert",
+      "category": "hip",
+      "positive": {
+        "path": "makehuman/data/targets/hip/hip-scale-vert-incr.target",
+        "sha": "cd3e137df290922300da6f293186de36665db77d"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/hip/hip-scale-vert-decr.target",
+        "sha": "beec133820b84bd62005d778f30455fe9dbba5f5"
+      }
+    },
+    {
+      "id": "hip_hip_trans",
+      "category": "hip",
+      "positive": {
+        "path": "makehuman/data/targets/hip/hip-trans-forward.target",
+        "sha": "1157cf6f690791688a75aaa88592b25384f5271d"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/hip/hip-trans-backward.target",
+        "sha": "6b67a1d6f749c0ea7cff33130e468fd595b5ca5a"
+      }
+    },
+    {
+      "id": "hip_hip_trans_43525d12",
+      "category": "hip",
+      "positive": {
+        "path": "makehuman/data/targets/hip/hip-trans-out.target",
+        "sha": "43525d1292d231cbffdb4fdb8c586fcfcb4e3557"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/hip/hip-trans-in.target",
+        "sha": "59465058d8f78af424836ba542fc869f20d0aaec"
+      }
+    },
+    {
+      "id": "hip_hip_trans_ba8bd1af",
+      "category": "hip",
+      "positive": {
+        "path": "makehuman/data/targets/hip/hip-trans-up.target",
+        "sha": "ba8bd1af9b9bef6683620f2cbb99b71c7af8539c"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/hip/hip-trans-down.target",
+        "sha": "8c77af868a6676d2013469532ec4590e7c3a36e1"
+      }
+    },
+    {
+      "id": "hip_hip_waist",
+      "category": "hip",
+      "positive": {
+        "path": "makehuman/data/targets/hip/hip-waist-up.target",
+        "sha": "98de2204037d87f32eb06b014265d50ea7028a01"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/hip/hip-waist-down.target",
+        "sha": "a2f837a373c775eabb83b4a4e1803f088721aecd"
+      }
+    },
+    {
+      "id": "measure_measure_ankle_circ",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-ankle-circ-incr.target",
+        "sha": "e6a6b302130a70281055489efcf4d8729cc1580d"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-ankle-circ-decr.target",
+        "sha": "6e3fe4bd7fb5469456e9e57bbf2d9caa3f85649c"
+      }
+    },
+    {
+      "id": "measure_measure_bust_circ",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-bust-circ-incr.target",
+        "sha": "096e02648d0c4ff70989f2a78d7c590c60dc4ebb"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-bust-circ-decr.target",
+        "sha": "35d7905904790aee386dc6a1180de717f1d6cedf"
+      }
+    },
+    {
+      "id": "measure_measure_calf_circ",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-calf-circ-incr.target",
+        "sha": "02e30bf99cbf7d71ae8a421070f8c6d0599b538c"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-calf-circ-decr.target",
+        "sha": "9141f05feaaac762b65b0b2d414a48633be330fc"
+      }
+    },
+    {
+      "id": "measure_measure_frontchest_dist",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-frontchest-dist-incr.target",
+        "sha": "197325972b3e537c54ca01470d1aae540152496d"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-frontchest-dist-decr.target",
+        "sha": "215e5ea5735cbee8c868ce007cf0181ce4ff8aa5"
+      }
+    },
+    {
+      "id": "measure_measure_hips_circ",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-hips-circ-incr.target",
+        "sha": "360293a2de634b08a9e614f936fb16b5e9804d6e"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-hips-circ-decr.target",
+        "sha": "76437617e972590ae6e616070f12c09c1fddebf1"
+      }
+    },
+    {
+      "id": "measure_measure_knee_circ",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-knee-circ-incr.target",
+        "sha": "92a1c9813cd459e9bb01ed88dcb68f9ecbe062e3"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-knee-circ-decr.target",
+        "sha": "fa66886ed24a5a3edc3ea632f7472701e5b6a2d4"
+      }
+    },
+    {
+      "id": "measure_measure_lowerarm_length",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-lowerarm-length-incr.target",
+        "sha": "d3ebdeb8d009d25ef081135aff642b8944eff5bb"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-lowerarm-length-decr.target",
+        "sha": "a0aab8c9db22628e0c01bb85c23978c7ef999777"
+      }
+    },
+    {
+      "id": "measure_measure_lowerleg_height",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-lowerleg-height-incr.target",
+        "sha": "015a59810620d93f87dd2fe814741939bf047c79"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-lowerleg-height-decr.target",
+        "sha": "0babdf20a85a7a0eeb4a9768190ac6617af7793f"
+      }
+    },
+    {
+      "id": "measure_measure_napetowaist_dist",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-napetowaist-dist-incr.target",
+        "sha": "5659246d3c8eadf25b5085ebb9d9ab8b54f36dce"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-napetowaist-dist-decr.target",
+        "sha": "4a53bdf1477978c0ff50cb00a439375b50710ac4"
+      }
+    },
+    {
+      "id": "measure_measure_neck_circ",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-neck-circ-incr.target",
+        "sha": "dfd81b8ae9966c5ec2ca71a082845a3d28dec592"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-neck-circ-decr.target",
+        "sha": "88af9744af7e5688c87358b1803e34e445d743d5"
+      }
+    },
+    {
+      "id": "measure_measure_neck_height",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-neck-height-incr.target",
+        "sha": "8c8cce339523ab510f9c1ad7e9faba0bfaf021e5"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-neck-height-decr.target",
+        "sha": "f4643cb92e4affd03e1816865f0aa1654e046090"
+      }
+    },
+    {
+      "id": "measure_measure_shoulder_dist",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-shoulder-dist-incr.target",
+        "sha": "0d6ba8d828c7d9ee42ef18a814d413712214ac21"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-shoulder-dist-decr.target",
+        "sha": "eb25c3214db91206340ba5e28fcd7f29fadae4a9"
+      }
+    },
+    {
+      "id": "measure_measure_thigh_circ",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-thigh-circ-incr.target",
+        "sha": "5d2a8112d959c1a147bffc3db91b6a0ba1323a26"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-thigh-circ-decr.target",
+        "sha": "280d3594330bb5d94e61e66d87571f352c93e291"
+      }
+    },
+    {
+      "id": "measure_measure_underbust_circ",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-underbust-circ-incr.target",
+        "sha": "10e2e822fbee0eeeabf35cb5f4e3305923e4e7ec"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-underbust-circ-decr.target",
+        "sha": "a56df665893fee096d6ecc3f1909dbe787b02cfc"
+      }
+    },
+    {
+      "id": "measure_measure_upperarm_circ",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-upperarm-circ-incr.target",
+        "sha": "ecebf773cd60582350146b3b6d04efce6d25f383"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-upperarm-circ-decr.target",
+        "sha": "3b418482bf502251a351d4c9f8325c5ed808f681"
+      }
+    },
+    {
+      "id": "measure_measure_upperarm_length",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-upperarm-length-incr.target",
+        "sha": "7b5d02c97113f9257ccf6fb955dd45110dcb5c56"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-upperarm-length-decr.target",
+        "sha": "70815c37cb4cd79e6ad3e1bf90a8edd333298a16"
+      }
+    },
+    {
+      "id": "measure_measure_upperleg_height",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-upperleg-height-incr.target",
+        "sha": "70f37daf1307fd7b1b72bd2064d3f901355dda09"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-upperleg-height-decr.target",
+        "sha": "9d6ab1ee1cac0e846f26d33b51b006bfe7c15299"
+      }
+    },
+    {
+      "id": "measure_measure_waist_circ",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-waist-circ-incr.target",
+        "sha": "b21bf5d93c56c89a1f5a3e0a66fb4a4fe26f8524"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-waist-circ-decr.target",
+        "sha": "3aba0b141b96175076a2db05d889b1b880276312"
+      }
+    },
+    {
+      "id": "measure_measure_waisttohip_dist",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-waisttohip-dist-incr.target",
+        "sha": "11b28702bf2faf7bfef7fbcaacf57cd00f498687"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-waisttohip-dist-decr.target",
+        "sha": "077a49e1a164871bd0b6897e3bafd98ee6130a8e"
+      }
+    },
+    {
+      "id": "measure_measure_wrist_circ",
+      "category": "measure",
+      "positive": {
+        "path": "makehuman/data/targets/measure/measure-wrist-circ-incr.target",
+        "sha": "1a145bf6d5e033736209fc41c9e19a7feb61f46d"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/measure/measure-wrist-circ-decr.target",
+        "sha": "778b1ece384d3d283117ebed432a90a31591d188"
+      }
+    },
+    {
+      "id": "mouth_mouth_angles",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-angles-up.target",
+        "sha": "acf41bf7dc58f10bf1bae52e8935ee03712e4f80"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-angles-down.target",
+        "sha": "0dfa74a955adc067e7c5c59241a28b6c0b5063b8"
+      }
+    },
+    {
+      "id": "mouth_mouth_cupidsbow",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-cupidsbow-incr.target",
+        "sha": "55dfb70f2d69effa8e1f7efc9d18b23f504c0022"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-cupidsbow-decr.target",
+        "sha": "27cbba7c738c097ba9ca25aa4b6890b95642bebd"
+      }
+    },
+    {
+      "id": "mouth_mouth_cupidsbow_width",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-cupidsbow-width-incr.target",
+        "sha": "4299c38b6ae0dc89fd5ede2df630c68d374ca2f3"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-cupidsbow-width-decr.target",
+        "sha": "ddeca234e24fc649f5fca81a6d0467b627f73017"
+      }
+    },
+    {
+      "id": "mouth_mouth_dimples",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-dimples-out.target",
+        "sha": "cfafaffd62626339580ab32361fc9eeee6d9944c"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-dimples-in.target",
+        "sha": "59c68a7e82f79778139ef20bdbda8b423537bb42"
+      }
+    },
+    {
+      "id": "mouth_mouth_laugh_lines",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-laugh-lines-out.target",
+        "sha": "375bd5afd943f4fb7785f51e2aeefb62b6b05632"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-laugh-lines-in.target",
+        "sha": "83034b7d3170069ef99a1247c236bb2275277158"
+      }
+    },
+    {
+      "id": "mouth_mouth_lowerlip_ext",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-lowerlip-ext-up.target",
+        "sha": "8d45aeeecbf454ce44979ee7b69dd0fde86523f8"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-lowerlip-ext-down.target",
+        "sha": "73346260164d2c8ea032b8770de63a357f3cd24f"
+      }
+    },
+    {
+      "id": "mouth_mouth_lowerlip_height",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-lowerlip-height-incr.target",
+        "sha": "f06b3f9fbb6621e1c45fd71fc5ba89cd237828b1"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-lowerlip-height-decr.target",
+        "sha": "04bad759ff5b20d98530746706d0bd25cd11fdec"
+      }
+    },
+    {
+      "id": "mouth_mouth_lowerlip_middle",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-lowerlip-middle-up.target",
+        "sha": "d6cfa776b40996df74b6dc887f48aac620473d41"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-lowerlip-middle-down.target",
+        "sha": "d33cd241a957a3270d9e116fbb4f8f767587b407"
+      }
+    },
+    {
+      "id": "mouth_mouth_lowerlip_volume",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-lowerlip-volume-incr.target",
+        "sha": "b3a27855023b20b8eee8b885d81033083d75feaa"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-lowerlip-volume-decr.target",
+        "sha": "7a7add98ca5e667cb14d1dab09ad67bd95661e2d"
+      }
+    },
+    {
+      "id": "mouth_mouth_lowerlip_width",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-lowerlip-width-incr.target",
+        "sha": "3c40be4a73b6e703eff5a07edf26299e3a8836fd"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-lowerlip-width-decr.target",
+        "sha": "882e8b14d806f9f9ffed3686d9f70a6942500d80"
+      }
+    },
+    {
+      "id": "mouth_mouth_philtrum_volume",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-philtrum-volume-incr.target",
+        "sha": "71cafda15cc28392e811c0bbf4e26263b4197b79"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-philtrum-volume-decr.target",
+        "sha": "c8a5bac449b584002a9f54d0299557e4d09be4c7"
+      }
+    },
+    {
+      "id": "mouth_mouth_scale_depth",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-scale-depth-incr.target",
+        "sha": "9bf0c1470f6d9ac3703cc149dbc66f282351c54e"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-scale-depth-decr.target",
+        "sha": "2e8f3ef4465d55ab820921935b8dc888a4e6df69"
+      }
+    },
+    {
+      "id": "mouth_mouth_scale_horiz",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-scale-horiz-incr.target",
+        "sha": "d066e8ef5312242765c9ca3dd8cbbb04119da278"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-scale-horiz-decr.target",
+        "sha": "10bf9d864e59ca075fe0ff195653a008c3a0afaa"
+      }
+    },
+    {
+      "id": "mouth_mouth_scale_vert",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-scale-vert-incr.target",
+        "sha": "7ed51d95760dc8ab290954e4f4f3a5f171a872a2"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-scale-vert-decr.target",
+        "sha": "f48d2ec43ee399ba786c93763c604c0b61434017"
+      }
+    },
+    {
+      "id": "mouth_mouth_trans",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-trans-forward.target",
+        "sha": "293f6adca775a4b712768da0851dc102bc606d7d"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-trans-backward.target",
+        "sha": "4cc54a3a13459ad17a2e66f66bd5d8987b7955a4"
+      }
+    },
+    {
+      "id": "mouth_mouth_trans_2e86ca9b",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-trans-out.target",
+        "sha": "2e86ca9b5410411aa4154233d50176b378c4248b"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-trans-in.target",
+        "sha": "09463945114647814f61914310b37c45dc258102"
+      }
+    },
+    {
+      "id": "mouth_mouth_trans_c5bcfd83",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-trans-up.target",
+        "sha": "c5bcfd832f0a990299e0d35854fba3a81aa1f7c5"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-trans-down.target",
+        "sha": "058bd87c3ad1606eb31d01f5b530dd5dbcfe2af7"
+      }
+    },
+    {
+      "id": "mouth_mouth_upperlip_ext",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-upperlip-ext-up.target",
+        "sha": "44e7a02b58b56f1e82b0edbd9414b3d48da8d91b"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-upperlip-ext-down.target",
+        "sha": "2b65b767b80be40bde4ed7bf5fd203980f4279db"
+      }
+    },
+    {
+      "id": "mouth_mouth_upperlip_height",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-upperlip-height-incr.target",
+        "sha": "3ee26a4c929089912689e0243afe20ef722d7319"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-upperlip-height-decr.target",
+        "sha": "636f1a5a0eb9ec748d01e099097ec54895a486b3"
+      }
+    },
+    {
+      "id": "mouth_mouth_upperlip_middle",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-upperlip-middle-up.target",
+        "sha": "4718288fcc2b104f8d654d57e974116f818775a8"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-upperlip-middle-down.target",
+        "sha": "5ee4061a0d61d36bc894f218ab91d56353ca721c"
+      }
+    },
+    {
+      "id": "mouth_mouth_upperlip_volume",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-upperlip-volume-incr.target",
+        "sha": "57261c7dab665aca7169d5bb7acddf0c002f6786"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-upperlip-volume-decr.target",
+        "sha": "71712e691cac1ddcb4f3c23b5024cdaf54341cf6"
+      }
+    },
+    {
+      "id": "mouth_mouth_upperlip_width",
+      "category": "mouth",
+      "positive": {
+        "path": "makehuman/data/targets/mouth/mouth-upperlip-width-incr.target",
+        "sha": "8ec8fc4ced1621dfd6efc80676a92e68c5259400"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/mouth/mouth-upperlip-width-decr.target",
+        "sha": "985ba0e329811f11301049914e456c0fcaf2a306"
+      }
+    },
+    {
+      "id": "neck_neck_back_scale_depth",
+      "category": "neck",
+      "positive": {
+        "path": "makehuman/data/targets/neck/neck-back-scale-depth-incr.target",
+        "sha": "8f0dabb674b9b036f26711a6b36ed20ef0efbcd0"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/neck/neck-back-scale-depth-decr.target",
+        "sha": "7e9671a6786817a09731d472ccdcdeff4d8ea608"
+      }
+    },
+    {
+      "id": "neck_neck_double",
+      "category": "neck",
+      "positive": {
+        "path": "makehuman/data/targets/neck/neck-double-incr.target",
+        "sha": "e708b274e7d51f9f52aa232d4a86cb1c40dd3f7e"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/neck/neck-double-decr.target",
+        "sha": "ade83d039428c7acf4368e1ade8523b295873ebb"
+      }
+    },
+    {
+      "id": "neck_neck_scale_depth",
+      "category": "neck",
+      "positive": {
+        "path": "makehuman/data/targets/neck/neck-scale-depth-incr.target",
+        "sha": "5393b53ac1d64360ba5035e9fc36551e0931081a"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/neck/neck-scale-depth-decr.target",
+        "sha": "10ce6faac70a1f78f2b943e0090de0ddb6d08262"
+      }
+    },
+    {
+      "id": "neck_neck_scale_horiz",
+      "category": "neck",
+      "positive": {
+        "path": "makehuman/data/targets/neck/neck-scale-horiz-incr.target",
+        "sha": "c28f0aa0a5efcb149e90a36f98a252d8bc3f5db9"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/neck/neck-scale-horiz-decr.target",
+        "sha": "7219e99e46a000fca7d632115ff0e30f6ef11df8"
+      }
+    },
+    {
+      "id": "neck_neck_scale_vert",
+      "category": "neck",
+      "positive": {
+        "path": "makehuman/data/targets/neck/neck-scale-vert-incr.target",
+        "sha": "187798f22a5844845eefa67576d0619bf2d15afd"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/neck/neck-scale-vert-decr.target",
+        "sha": "efd7b2e97aeea85072be914a7c0425c86e88ed8d"
+      }
+    },
+    {
+      "id": "neck_neck_trans",
+      "category": "neck",
+      "positive": {
+        "path": "makehuman/data/targets/neck/neck-trans-forward.target",
+        "sha": "5e8da10b3570aef4ebd3d8830b93fa8f202e1317"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/neck/neck-trans-backward.target",
+        "sha": "98ef072a8d536557b63b56e73316c21c18ae1990"
+      }
+    },
+    {
+      "id": "neck_neck_trans_dc3815da",
+      "category": "neck",
+      "positive": {
+        "path": "makehuman/data/targets/neck/neck-trans-out.target",
+        "sha": "dc3815daa31b9a9a506b09cc2e06c9403fcc42fc"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/neck/neck-trans-in.target",
+        "sha": "46c2e8b5b055bddb0ebdb9acf1e839ddd3e67c29"
+      }
+    },
+    {
+      "id": "neck_neck_trans_b889f787",
+      "category": "neck",
+      "positive": {
+        "path": "makehuman/data/targets/neck/neck-trans-up.target",
+        "sha": "b889f787cd2740268470fa352f6958919585b635"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/neck/neck-trans-down.target",
+        "sha": "a6c57463a6733d00fed0dd0dfba8897ae220684c"
+      }
+    },
+    {
+      "id": "nose_nose_base",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-base-up.target",
+        "sha": "a01e89886889d64a711927040670be14cea93d1a"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-base-down.target",
+        "sha": "a86cbac107a35514910738531d228c4550da9834"
+      }
+    },
+    {
+      "id": "nose_nose_compression",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-compression-compress.target",
+        "sha": "8bde78546cdc06f230d54a1b8c44d6792e0d6f7d"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-compression-uncompress.target",
+        "sha": "cb87e11a893da8b091143f4090ec1ebf9ebbb082"
+      }
+    },
+    {
+      "id": "nose_nose_curve",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-curve-convex.target",
+        "sha": "f6dd8ea23eb030e7d15d476643e145b1cedc6c1d"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-curve-concave.target",
+        "sha": "a88ad96f6b1a6a54a6bc17bea70d94642e18dcba"
+      }
+    },
+    {
+      "id": "nose_nose_flaring",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-flaring-incr.target",
+        "sha": "e58d1629024e930462fa7e8729a021927007ccc9"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-flaring-decr.target",
+        "sha": "41841e105cef328a7fba92e0c2769b83866cda33"
+      }
+    },
+    {
+      "id": "nose_nose_greek",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-greek-incr.target",
+        "sha": "10730c3dad68b19c3559bd556684dffa74bb5c9f"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-greek-decr.target",
+        "sha": "cdb1b6e6616265ef9407ac987c235d6c4b12eb23"
+      }
+    },
+    {
+      "id": "nose_nose_hump",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-hump-incr.target",
+        "sha": "771e672af9cde15ee4065cff688ed9e6a41ba3fd"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-hump-decr.target",
+        "sha": "56080a5e4bbb575772865b1d621c3052a47c6436"
+      }
+    },
+    {
+      "id": "nose_nose_nostrils_angle",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-nostrils-angle-up.target",
+        "sha": "f30591845a753e23d78ef4428d03ce6879dfdd98"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-nostrils-angle-down.target",
+        "sha": "6b505d03c225782b10a963ba05343b439a169623"
+      }
+    },
+    {
+      "id": "nose_nose_nostrils_width",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-nostrils-width-incr.target",
+        "sha": "a2384cdeabc8742afcb83033d3f5dc9738fe0acd"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-nostrils-width-decr.target",
+        "sha": "b397e656f584bcc2c62cfd51ba78d5a93eca341a"
+      }
+    },
+    {
+      "id": "nose_nose_point",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-point-up.target",
+        "sha": "eed95dc4473457c3b0c83bfb61563fd139d29a5a"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-point-down.target",
+        "sha": "295f094b7f920a57ae87aa5d88a210a1a550e4ae"
+      }
+    },
+    {
+      "id": "nose_nose_point_width",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-point-width-incr.target",
+        "sha": "2f5e8f665ddcd504d0f7728b05dc0b69adb36ca7"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-point-width-decr.target",
+        "sha": "a1d2e432bb5e9feef308a36795c9f7494a834a2c"
+      }
+    },
+    {
+      "id": "nose_nose_scale_depth",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-scale-depth-incr.target",
+        "sha": "3041ea16b94843a994fd43e40949ca4b6a928c96"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-scale-depth-decr.target",
+        "sha": "14d3d352991f2790a48126d6fa9ca257597f82a4"
+      }
+    },
+    {
+      "id": "nose_nose_scale_horiz",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-scale-horiz-incr.target",
+        "sha": "abc36f4e9813600c89414fd64edcab332332c753"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-scale-horiz-decr.target",
+        "sha": "1e1bdd6e53d61c7a03593ec643c8311d23df916b"
+      }
+    },
+    {
+      "id": "nose_nose_scale_vert",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-scale-vert-incr.target",
+        "sha": "27e807475d76583e5dfade11c24d6dfd33d7ba1b"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-scale-vert-decr.target",
+        "sha": "6ae733a320701da48e11b080ae08df86e27aaa01"
+      }
+    },
+    {
+      "id": "nose_nose_septumangle",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-septumangle-incr.target",
+        "sha": "5e036fc30d859d9475d432199891f2257f5ef7a5"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-septumangle-decr.target",
+        "sha": "5c27cb089dc8b38e99da17c620c1a2c592359078"
+      }
+    },
+    {
+      "id": "nose_nose_trans",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-trans-forward.target",
+        "sha": "0736d18ee4d16fa0286fb7dcab3efed47f7cb10a"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-trans-backward.target",
+        "sha": "5e46afd01c2d9ced8070a189781dc9651dfca38a"
+      }
+    },
+    {
+      "id": "nose_nose_trans_cf9b34d6",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-trans-out.target",
+        "sha": "cf9b34d6a92bf94cdb329ea697cdaef3a2cb8895"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-trans-in.target",
+        "sha": "46fe174b47b15f1cdf158edf337eb6da2a1ceb1a"
+      }
+    },
+    {
+      "id": "nose_nose_trans_d98d2f2e",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-trans-up.target",
+        "sha": "d98d2f2e59599c673d0b285136745aa78c0b3dc0"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-trans-down.target",
+        "sha": "1a9c6bbff37c63e22054d7ffae40c7db5d514736"
+      }
+    },
+    {
+      "id": "nose_nose_volume",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-volume-incr.target",
+        "sha": "12fd5f4e9f46ec6eac3fdf73278d6c10f002e4ed"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-volume-decr.target",
+        "sha": "bd81130c1fffe6dc96c2a26c334cd00276d03c74"
+      }
+    },
+    {
+      "id": "nose_nose_width1",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-width1-incr.target",
+        "sha": "db108799ff4614f32bb33f5e7ae4781a2a82349c"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-width1-decr.target",
+        "sha": "ccdacedc38a0366d665c1e0e7605d84521e499f4"
+      }
+    },
+    {
+      "id": "nose_nose_width2",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-width2-incr.target",
+        "sha": "fe9831852f3dd30adf4260e40533ccd7a694c664"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-width2-decr.target",
+        "sha": "354361051245182de1224f90acbfdcaf976e4034"
+      }
+    },
+    {
+      "id": "nose_nose_width3",
+      "category": "nose",
+      "positive": {
+        "path": "makehuman/data/targets/nose/nose-width3-incr.target",
+        "sha": "1c7bb6daa3ce7d75778d8f37af1953528e928378"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/nose/nose-width3-decr.target",
+        "sha": "dd49e74cbe91727ccb5db006276d311387e8cd1f"
+      }
+    },
+    {
+      "id": "stomach_stomach_navel",
+      "category": "stomach",
+      "positive": {
+        "path": "makehuman/data/targets/stomach/stomach-navel-out.target",
+        "sha": "c52320cce65fb666ebc0929434aea9a0b1c4ce3f"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/stomach/stomach-navel-in.target",
+        "sha": "4b714163d117cad164f6ecdb73980cbdc16b4d19"
+      }
+    },
+    {
+      "id": "stomach_stomach_navel_2f3cb234",
+      "category": "stomach",
+      "positive": {
+        "path": "makehuman/data/targets/stomach/stomach-navel-up.target",
+        "sha": "2f3cb234320cd2ff9ded4c7df31e61ebd6000d47"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/stomach/stomach-navel-down.target",
+        "sha": "1b115ebb5fdd5718ba1706b6356fa82a0a714f8c"
+      }
+    },
+    {
+      "id": "stomach_stomach_pregnant",
+      "category": "stomach",
+      "positive": {
+        "path": "makehuman/data/targets/stomach/stomach-pregnant-incr.target",
+        "sha": "32eea1fda909d471d1ffb7e7b6b06eeac3b55c06"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/stomach/stomach-pregnant-decr.target",
+        "sha": "f964ef9c8b8fe949f2c3dd4c4eb7a7092e7cb62f"
+      }
+    },
+    {
+      "id": "stomach_stomach_tone",
+      "category": "stomach",
+      "positive": {
+        "path": "makehuman/data/targets/stomach/stomach-tone-incr.target",
+        "sha": "8abe26479753391e4f92f2c625e1dee37517a01e"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/stomach/stomach-tone-decr.target",
+        "sha": "f9fbe98150a882dd521f819eae0bc4def978e8b1"
+      }
+    },
+    {
+      "id": "torso_torso_muscle_dorsi",
+      "category": "torso",
+      "positive": {
+        "path": "makehuman/data/targets/torso/torso-muscle-dorsi-incr.target",
+        "sha": "c215cf67a90c46fb34d09b9b14ed11cdf8f3de61"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/torso/torso-muscle-dorsi-decr.target",
+        "sha": "c0f21430035c5ae4305b167260bd6cb950dedb79"
+      }
+    },
+    {
+      "id": "torso_torso_muscle_pectoral",
+      "category": "torso",
+      "positive": {
+        "path": "makehuman/data/targets/torso/torso-muscle-pectoral-incr.target",
+        "sha": "748ac8f473d9cb45086b662b9891ea71fdf56f04"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/torso/torso-muscle-pectoral-decr.target",
+        "sha": "2954b9182e385df0d25c5810dcaa3b3c6a3a1a20"
+      }
+    },
+    {
+      "id": "torso_torso_scale_depth",
+      "category": "torso",
+      "positive": {
+        "path": "makehuman/data/targets/torso/torso-scale-depth-incr.target",
+        "sha": "265f5bb7e4cf6f8d69fdc465618875ff16c25d03"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/torso/torso-scale-depth-decr.target",
+        "sha": "68da2fa7686f0ed94c57104c2c6cd7459344b9a1"
+      }
+    },
+    {
+      "id": "torso_torso_scale_horiz",
+      "category": "torso",
+      "positive": {
+        "path": "makehuman/data/targets/torso/torso-scale-horiz-incr.target",
+        "sha": "f428c36c65c2bd2b43136c95ffd571c9579d0501"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/torso/torso-scale-horiz-decr.target",
+        "sha": "41377d31b764d5530b82ad2a7f9dd7aebd60c66a"
+      }
+    },
+    {
+      "id": "torso_torso_scale_vert",
+      "category": "torso",
+      "positive": {
+        "path": "makehuman/data/targets/torso/torso-scale-vert-incr.target",
+        "sha": "97f40d58f2d36afc3dbc6e8c5486d411f979aefd"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/torso/torso-scale-vert-decr.target",
+        "sha": "3185debc72197974f2b4772dd6d8ff894a771e2d"
+      }
+    },
+    {
+      "id": "torso_torso_trans",
+      "category": "torso",
+      "positive": {
+        "path": "makehuman/data/targets/torso/torso-trans-forward.target",
+        "sha": "41184e008e09d0cedd8d57fc02a73bba8d77d035"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/torso/torso-trans-backward.target",
+        "sha": "f24f319341db0ce8d97b9ef9c2774507252c165c"
+      }
+    },
+    {
+      "id": "torso_torso_trans_14ec7975",
+      "category": "torso",
+      "positive": {
+        "path": "makehuman/data/targets/torso/torso-trans-out.target",
+        "sha": "14ec79750e6ac591a51f66c058f4721eeb755bb8"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/torso/torso-trans-in.target",
+        "sha": "2bf01759cae34ba6a5637c9910c84093548eb2c0"
+      }
+    },
+    {
+      "id": "torso_torso_trans_697f46c7",
+      "category": "torso",
+      "positive": {
+        "path": "makehuman/data/targets/torso/torso-trans-up.target",
+        "sha": "697f46c7e2275fdcb643d173a758805548efbf92"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/torso/torso-trans-down.target",
+        "sha": "c3e258098fb201904cbf830e2964cb4846d475f6"
+      }
+    },
+    {
+      "id": "torso_torso_vshape",
+      "category": "torso",
+      "positive": {
+        "path": "makehuman/data/targets/torso/torso-vshape-incr.target",
+        "sha": "67721c8f8f59059da8baf9ada02c6013ddf695b3"
+      },
+      "negative": {
+        "path": "makehuman/data/targets/torso/torso-vshape-decr.target",
+        "sha": "7c3704e8d44ad64f9fc18b7fa2e1b76ac642a64b"
+      }
+    },
+    {
+      "id": "asym_asym_brown_1_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-brown-1-l.target",
+        "sha": "221385365c114a8ed017d22089624da5cada14af"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_brown_1_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-brown-1-r.target",
+        "sha": "1063901392f44df14848709f3b631c9b166248f0"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_brown_2_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-brown-2-l.target",
+        "sha": "51f6813ad622cd8af9aded994faf52dbbe460c5a"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_brown_2_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-brown-2-r.target",
+        "sha": "53c1bf2f1412d9bced0c74d5c80c9d604e74e4d0"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_cheek_1_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-cheek-1-l.target",
+        "sha": "729851c104841c9fb055638b0101426038726966"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_cheek_1_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-cheek-1-r.target",
+        "sha": "16ab1faaee38cdefc3dea13ea3d848704f82510a"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_cheek_2_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-cheek-2-l.target",
+        "sha": "88bfd8b6f42c24290c7b909c9bbdbdb732c13129"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_cheek_2_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-cheek-2-r.target",
+        "sha": "c9423556d0f5bd440f397b5b4532c9cd0b9f299d"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_ear_1_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-ear-1-l.target",
+        "sha": "cd6e0aa74a6c7f86daf90de27e51fc04673efb3a"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_ear_1_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-ear-1-r.target",
+        "sha": "ffb3b5b4c53b3a24c0d3f1cf6f33b98870ceacdc"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_ear_2_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-ear-2-l.target",
+        "sha": "c143ad8d1664aa56808b05587b4a9b89dfe3774e"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_ear_2_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-ear-2-r.target",
+        "sha": "d9ca45bfc930149b6110c1b336230d1a17779a3e"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_ear_3_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-ear-3-l.target",
+        "sha": "25ee23c4d922423defaa528ae3cfe3f25deafaae"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_ear_3_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-ear-3-r.target",
+        "sha": "46f0a6d4515900a17a99d7907699726e87f9b064"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_ear_4_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-ear-4-l.target",
+        "sha": "8040faa7d348a7c81ae7c085045ef650aadcb8e3"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_ear_4_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-ear-4-r.target",
+        "sha": "54aedda6af9b2bb34849af03861845b2d37cd1e9"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_1_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-1-l.target",
+        "sha": "0e46451ab575c83c3ea378c1ac14cb55c7038646"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_1_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-1-r.target",
+        "sha": "6c0bf0e861fb98442c1e1cc5acf4622dee50310f"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_2_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-2-l.target",
+        "sha": "21bce62c122587c5e6e4260c8a4380234b3e059c"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_2_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-2-r.target",
+        "sha": "7052979f33750e89f14070685d1e0a8078d0e705"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_3_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-3-l.target",
+        "sha": "f646709116c6cc975c56632acdecaa2fb6c90b87"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_3_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-3-r.target",
+        "sha": "29eb4ccd05b9dde8927507c13415dc2a78482392"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_4_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-4-l.target",
+        "sha": "9829d5f0bf186e36dd7521b25728b4ffa1db826c"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_4_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-4-r.target",
+        "sha": "9fe9b0fa358248dd57231399cd45210048fd1e62"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_5_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-5-l.target",
+        "sha": "9e8aec69e128d6632725e3166f1e3daf19d36e63"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_5_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-5-r.target",
+        "sha": "024c646b6d7b1dca054f51e2febc40313a630489"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_6_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-6-l.target",
+        "sha": "2f451b84430f69d00467204935d996618efa0d1b"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_6_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-6-r.target",
+        "sha": "7de837857a331f96620f29e9710d60752abc0f9a"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_7_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-7-l.target",
+        "sha": "e7b68ecd4279379a409e39590175ae20015d481f"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_7_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-7-r.target",
+        "sha": "a1b30dbdf868b16af4e69f7be60b9cc25bd28051"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_8_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-8-l.target",
+        "sha": "6dfd53b3555c2759de50a62e4eaec2970d9e8ff6"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_eye_8_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-eye-8-r.target",
+        "sha": "8b81a36e14376d8eaccab660ffc3361be0873838"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_jaw_1_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-jaw-1-l.target",
+        "sha": "6e1f4437716e309da3f83e03b6c62ee43f641936"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_jaw_1_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-jaw-1-r.target",
+        "sha": "f7401b533b45e7c7b0e86be11a016827538ecfad"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_jaw_2_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-jaw-2-l.target",
+        "sha": "4b13384ae328302aea7d7df3a6bf71f52003e3ba"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_jaw_2_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-jaw-2-r.target",
+        "sha": "4d6dac0b8b6c5add07319416daa1e54ae48a3b54"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_jaw_3_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-jaw-3-l.target",
+        "sha": "71a5cc15816083fee86c56309c3bd2309e022f7c"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_jaw_3_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-jaw-3-r.target",
+        "sha": "2267778aa13d36b961f7245d9efe4762f8b8e35d"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_mouth_1_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-mouth-1-l.target",
+        "sha": "d15667833a39ff87265514ae7a5799f8882a9134"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_mouth_1_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-mouth-1-r.target",
+        "sha": "4cf39ef5369c4478f2e89fe5658b0a5cc927a1f0"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_mouth_2_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-mouth-2-l.target",
+        "sha": "5f8dbc8bdb7175ed1906e4b2c7aff6182e97a31b"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_mouth_2_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-mouth-2-r.target",
+        "sha": "806b5f97a7cd819c37bfcfe582035b0e7b8c9532"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_nose_1_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-nose-1-l.target",
+        "sha": "adcdcdbcb8c6cf54fd7651e11c964bf474c2267d"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_nose_1_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-nose-1-r.target",
+        "sha": "f29b9ac15ad8564171f954b8962e742790a25307"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_nose_2_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-nose-2-l.target",
+        "sha": "7b79b4a2f222bfe3f018f12627cbe5e1ef41a768"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_nose_2_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-nose-2-r.target",
+        "sha": "0a5fa1b76e643c0060cba32031380947322ec3d1"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_nose_3_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-nose-3-l.target",
+        "sha": "ff978cd9d229d594a0b451c5e6379379cbfd1715"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_nose_3_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-nose-3-r.target",
+        "sha": "416fa274258b5076bac65364abf7b7a69362274c"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_nose_4_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-nose-4-l.target",
+        "sha": "16ee94c51ee152feb91c91e5ac81d987adb4ba85"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_nose_4_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-nose-4-r.target",
+        "sha": "1ca2809d26fb861543ec1b30e8383d4948b70e8e"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_temple_1_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-temple-1-l.target",
+        "sha": "a07a829b7b58b315e4547daabbaeb17fabff06c6"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_temple_1_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-temple-1-r.target",
+        "sha": "e546bdc11c63ec6a5c73f6c1c0c0cd086c0cb2f3"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_temple_2_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-temple-2-l.target",
+        "sha": "72d066b7d48937b54d052eb17c634d458dc25d25"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_temple_2_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-temple-2-r.target",
+        "sha": "52bd6c360fb5d52fc7f4bf6a867072051d41c61f"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_top_1_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-top-1-l.target",
+        "sha": "e41a17889e5c6f276b40f9dd3a71227880a7dfe6"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_top_1_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-top-1-r.target",
+        "sha": "42b97cd759939a0ff45b7bcebaa74d1adb758b39"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_top_2_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-top-2-l.target",
+        "sha": "20f836f9f455a96e78f2a0cf81ad65b01178aece"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asym_top_2_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asym-top-2-r.target",
+        "sha": "8daaa45b04feba822350db5b1fb109e9079dcf99"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asymm_breast_1_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asymm-breast-1-l.target",
+        "sha": "5faafb0741bd9c806b063ea48653870ae635daf6"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asymm_breast_1_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asymm-breast-1-r.target",
+        "sha": "3c6bb36be1325a4762b433d28bbd24d6da37edcd"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asymm_trunk_1_l",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asymm-trunk-1-l.target",
+        "sha": "ed64b83e0736f3ef308bbcfc4064f21629eb2f15"
+      },
+      "negative": null
+    },
+    {
+      "id": "asym_asymm_trunk_1_r",
+      "category": "asym",
+      "positive": {
+        "path": "makehuman/data/targets/asym/asymm-trunk-1-r.target",
+        "sha": "e33507fdfe3258e1b9929e29379fde35e31ac81b"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_fem_adrenal",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-fem-adrenal.target",
+        "sha": "ea8478b27ba719aec9dd9f6dd5637deb5d200d39"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_fem_apple",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-fem-apple.target",
+        "sha": "cc47ec1e155c793be226c661786a6be38acf5228"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_fem_diamond",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-fem-diamond.target",
+        "sha": "24dc82a6d702bb9bf7042a807acdff19486e67fc"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_fem_full_hourglass",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-fem-full-hourglass.target",
+        "sha": "30c4ed688e194e0a81bc3e9b480321a61a6428bf"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_fem_invert_triangle",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-fem-invert-triangle.target",
+        "sha": "4d21bb679c2135cbe903d4381d8aab30e3d292a6"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_fem_lean_column",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-fem-lean-column.target",
+        "sha": "ec66e01b4803914702bf4a7bedc5e04ac84437ec"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_fem_liver",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-fem-liver.target",
+        "sha": "ae41735b63463ace04e8a33a066dd485af493561"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_fem_neat_hourglass",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-fem-neat-hourglass.target",
+        "sha": "6231d93a741fd57382f3c8fbe4ba4f0ab3e313c5"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_fem_ovary",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-fem-ovary.target",
+        "sha": "193c215dfe30cba109060667f20702fe725427b8"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_fem_rectangle",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-fem-rectangle.target",
+        "sha": "a844c4e3429e6f4eb972cb36193cc21eb1a964a1"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_fem_thyroid",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-fem-thyroid.target",
+        "sha": "a2084a27d81245e070f7ffab1af57417a4272d89"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_fem_triangle",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-fem-triangle.target",
+        "sha": "b3a168769fcb1e6324ef01ab67ff66d89adfdd58"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_man_adrenal",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-man-adrenal.target",
+        "sha": "4769017d048eda533637a9ecd666512f9466d7ad"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_man_apple",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-man-apple.target",
+        "sha": "0d5d8b592fdc0e3addc1a3789906f44830a0b9d3"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_man_gonadal",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-man-gonadal.target",
+        "sha": "b31abefec40ae7d85695a68d2d229e2045dd7cc5"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_man_invert_triangle",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-man-invert-triangle.target",
+        "sha": "87c47c509c255a998ed4af82d319d0eb6bf3f714"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_man_lean_column",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-man-lean-column.target",
+        "sha": "25ee599e8d2f1ed975dfdbbdc174f2ef2689dcfc"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_man_liver",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-man-liver.target",
+        "sha": "55103e29cbc286d66376672231925c542654122f"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_man_rectangle",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-man-rectangle.target",
+        "sha": "58db4f1b108bc5d6620a95123f102c90cc28cbd0"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_man_thyroid",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-man-thyroid.target",
+        "sha": "ca8baec2769bb2f5ec9325ad50d5499e26cfa493"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_man_trapezoid",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-man-trapezoid.target",
+        "sha": "72315d664ec5ba62245b6abb3e47c45fb5e90bb4"
+      },
+      "negative": null
+    },
+    {
+      "id": "bodyshapes_bodyshapes_elvs_man_triangle",
+      "category": "bodyshapes",
+      "positive": {
+        "path": "makehuman/data/targets/bodyshapes/bodyshapes-elvs-man-triangle.target",
+        "sha": "d4b3e25eda373902bd38db314542918a0dfc7e7f"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_eye_left_closure",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/eye-left-closure.target",
+        "sha": "bcf411d8f2fe82bec8e3fff710c1d02ab9550c2b"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_eye_left_opened_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/eye-left-opened-up.target",
+        "sha": "043487311dd8e1eae98cc8d335585f2185aaf7b6"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_eye_left_slit",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/eye-left-slit.target",
+        "sha": "94c8e27657c6a0f1d4e17d8c74c58267c15da97a"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_eye_right_closure",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/eye-right-closure.target",
+        "sha": "840e6ed7bbe2a866b5db48cea694305e2867503b"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_eye_right_opened_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/eye-right-opened-up.target",
+        "sha": "bfdefbf44ceaaf5fe929ac9d4803934737bc5cc7"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_eye_right_slit",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/eye-right-slit.target",
+        "sha": "06fd36a1a54532e74b5cd71bdeb0a7fb49e3c3da"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_eyebrows_left_down",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/eyebrows-left-down.target",
+        "sha": "f961f523304949b35cd46476ab7561989a9062f4"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_eyebrows_left_extern_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/eyebrows-left-extern-up.target",
+        "sha": "9a66e8922f64db1619644dcb8b9a5b4e9518776c"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_eyebrows_left_inner_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/eyebrows-left-inner-up.target",
+        "sha": "4a53c7be25173be8e14692dacb6562340c5b8069"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_eyebrows_left_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/eyebrows-left-up.target",
+        "sha": "e67c79a77e01ed938b3008eb1d28a1d9e662c2ec"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_eyebrows_right_down",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/eyebrows-right-down.target",
+        "sha": "b8ae4adf116118711a10bb3e2ef9b3b582588c42"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_eyebrows_right_extern_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/eyebrows-right-extern-up.target",
+        "sha": "f0b6170a820e1249535a21b66fc3d5c0fbc02fcd"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_eyebrows_right_inner_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/eyebrows-right-inner-up.target",
+        "sha": "e4824f320fced97f03f94e0b67e3f974cd323b7b"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_eyebrows_right_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/eyebrows-right-up.target",
+        "sha": "3efb6f0aafab20ef882ee28a1c2980daa93c98a6"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_mouth_compression",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/mouth-compression.target",
+        "sha": "8cd74a0db2dddc3201285fca8eb228be852020b6"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_mouth_corner_puller",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/mouth-corner-puller.target",
+        "sha": "cdb834d28857efa04e38f3c67d1cd1a69fd8712c"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_mouth_depression_retraction",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/mouth-depression-retraction.target",
+        "sha": "35a24996a6fae66b0833cada1b9bbf45946a9cb6"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_mouth_depression",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/mouth-depression.target",
+        "sha": "917a1982a8a1ad0296a3e7a6abdf358bb0729cc8"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_mouth_elevation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/mouth-elevation.target",
+        "sha": "e1563b7cb5e88fd301883ba5dff69dfe0d803405"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_mouth_eversion",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/mouth-eversion.target",
+        "sha": "20902da31291a3fe7ed7b5174a7cdbf95630eea6"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_mouth_open",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/mouth-open.target",
+        "sha": "3969ccf506d825c027c2f20c4cafa6996d754068"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_mouth_parling",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/mouth-parling.target",
+        "sha": "e8c2d60329f1afa3612acd2da192befce426d9f8"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_mouth_part_later",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/mouth-part-later.target",
+        "sha": "c9478e7ca9a14f48a23ee15cb732e0f493027cb9"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_mouth_protusion",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/mouth-protusion.target",
+        "sha": "52bdb2ebb2254ac26236e62d35fda5730b01c5a6"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_mouth_pursing",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/mouth-pursing.target",
+        "sha": "e03410512c52d7302100f85ad0de9ff625bfb118"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_mouth_retraction",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/mouth-retraction.target",
+        "sha": "a363178a7164abd8ae57367a9c411c57effea5f7"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_mouth_upward_retraction",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/mouth-upward-retraction.target",
+        "sha": "8e49cf7f72bf2d3e78642c190ca98183443c9f76"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_neck_platysma",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/neck-platysma.target",
+        "sha": "836d3b91cfa07fa75a358e008edf72780bcbd5c7"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_nose_compression",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/nose-compression.target",
+        "sha": "c38400c63fa2f9e82d8b55b66740c67f513350b2"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_nose_depression",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/nose-depression.target",
+        "sha": "ccfe98aaa01679a2ac0c488aa9661b82d72b29ee"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_nose_left_dilatation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/nose-left-dilatation.target",
+        "sha": "68782a4fd0f697d5c88b2be7e2657cc3fcc3112a"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_nose_left_elevation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/nose-left-elevation.target",
+        "sha": "301411cbb6a2d0aed33d2b5e4ed57d51c431cc92"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_nose_right_dilatation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/nose-right-dilatation.target",
+        "sha": "902451893f15530060df9765c9333b8f8b22b101"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_african_nose_right_elevation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/african/nose-right-elevation.target",
+        "sha": "1b42d562122fe25360177b985dee2686a5fcd512"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_eye_left_closure",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/eye-left-closure.target",
+        "sha": "9d79b6be9dc69a69c065e608fcc6e13db5de7d36"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_eye_left_opened_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/eye-left-opened-up.target",
+        "sha": "043487311dd8e1eae98cc8d335585f2185aaf7b6"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_eye_left_slit",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/eye-left-slit.target",
+        "sha": "2c19b6486a878e91324fdbb6b58cb4007d36744a"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_eye_right_closure",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/eye-right-closure.target",
+        "sha": "1b15e49f9e441fdf4a81a6db652487432ef6884e"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_eye_right_opened_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/eye-right-opened-up.target",
+        "sha": "bfdefbf44ceaaf5fe929ac9d4803934737bc5cc7"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_eye_right_slit",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/eye-right-slit.target",
+        "sha": "2528231574ae468917097340cc89fbab9cb5cbc8"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_eyebrows_left_down",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/eyebrows-left-down.target",
+        "sha": "f961f523304949b35cd46476ab7561989a9062f4"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_eyebrows_left_extern_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/eyebrows-left-extern-up.target",
+        "sha": "a56604f85b72ab6e153ccb27e8f6834ce0e8eafc"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_eyebrows_left_inner_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/eyebrows-left-inner-up.target",
+        "sha": "4a53c7be25173be8e14692dacb6562340c5b8069"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_eyebrows_left_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/eyebrows-left-up.target",
+        "sha": "e67c79a77e01ed938b3008eb1d28a1d9e662c2ec"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_eyebrows_right_down",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/eyebrows-right-down.target",
+        "sha": "b8ae4adf116118711a10bb3e2ef9b3b582588c42"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_eyebrows_right_extern_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/eyebrows-right-extern-up.target",
+        "sha": "e259dd09fab9e33e7884ff31a392a0e70502e492"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_eyebrows_right_inner_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/eyebrows-right-inner-up.target",
+        "sha": "e4824f320fced97f03f94e0b67e3f974cd323b7b"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_eyebrows_right_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/eyebrows-right-up.target",
+        "sha": "3efb6f0aafab20ef882ee28a1c2980daa93c98a6"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_mouth_compression",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/mouth-compression.target",
+        "sha": "7bc80221c4f714c273924aad5616c8a710bf21f2"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_mouth_corner_puller",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/mouth-corner-puller.target",
+        "sha": "d68d7ad1f2b34d63e160a032704fe511279c7f0c"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_mouth_depression_retraction",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/mouth-depression-retraction.target",
+        "sha": "278fd1c4891cc2322bf12856f48f1958450ace0b"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_mouth_depression",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/mouth-depression.target",
+        "sha": "acb7c49e8c299fd28063ac97701d3c5fd040707b"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_mouth_elevation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/mouth-elevation.target",
+        "sha": "114367275833961c98dbb70a1f296744e5e76f62"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_mouth_eversion",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/mouth-eversion.target",
+        "sha": "a18c4a26bc30aea7ba6856ea42a89dfedb7d948e"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_mouth_open",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/mouth-open.target",
+        "sha": "9f390cbdb800a91c75a40fbe1e1d7dfe5771a132"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_mouth_parling",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/mouth-parling.target",
+        "sha": "f38d835ac0b7b76654dc76502bb5353f0e90efec"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_mouth_part_later",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/mouth-part-later.target",
+        "sha": "77cf3f23d18df7d09d2a8c147a48962e5c21d4c0"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_mouth_protusion",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/mouth-protusion.target",
+        "sha": "5a695d8e533cf71ae7437c674ecdf12325fcea27"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_mouth_pursing",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/mouth-pursing.target",
+        "sha": "27b17dc1321b0c5c6557031b46ab8b952ddd14fc"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_mouth_retraction",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/mouth-retraction.target",
+        "sha": "8886c3576391a8e9eafd6f56908ee648a435f227"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_mouth_upward_retraction",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/mouth-upward-retraction.target",
+        "sha": "b200f312293fee7c8d87cd9c7da63fbc221cd970"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_neck_platysma",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/neck-platysma.target",
+        "sha": "ee39512519b999915a52a80e74083d131cd2e64d"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_nose_compression",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/nose-compression.target",
+        "sha": "c38400c63fa2f9e82d8b55b66740c67f513350b2"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_nose_depression",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/nose-depression.target",
+        "sha": "df0bb5d8dffb70415ff04d955c77d6da6f75bd79"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_nose_left_dilatation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/nose-left-dilatation.target",
+        "sha": "617711d1d712d89e0d43476e7f12d6a267c83212"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_nose_left_elevation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/nose-left-elevation.target",
+        "sha": "4859d969a1954318bd10c7efbf7eb1fd93ded4f9"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_nose_right_dilatation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/nose-right-dilatation.target",
+        "sha": "7149815006387ab98d39578bd31a0e75627d7bc5"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_asian_nose_right_elevation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/asian/nose-right-elevation.target",
+        "sha": "b03da31a72f7a9aada6dfbd9091af5dd8fadbd87"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_eye_left_closure",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/eye-left-closure.target",
+        "sha": "f2024832c3f1ba20dee602aa5c9b6f9837d4969e"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_eye_left_opened_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/eye-left-opened-up.target",
+        "sha": "043487311dd8e1eae98cc8d335585f2185aaf7b6"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_eye_left_slit",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/eye-left-slit.target",
+        "sha": "94c8e27657c6a0f1d4e17d8c74c58267c15da97a"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_eye_right_closure",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/eye-right-closure.target",
+        "sha": "ce1995bbca64c354d584a5a78bec31ca9bebabfa"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_eye_right_opened_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/eye-right-opened-up.target",
+        "sha": "bfdefbf44ceaaf5fe929ac9d4803934737bc5cc7"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_eye_right_slit",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/eye-right-slit.target",
+        "sha": "06fd36a1a54532e74b5cd71bdeb0a7fb49e3c3da"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_eyebrows_left_down",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/eyebrows-left-down.target",
+        "sha": "f961f523304949b35cd46476ab7561989a9062f4"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_eyebrows_left_extern_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/eyebrows-left-extern-up.target",
+        "sha": "a56604f85b72ab6e153ccb27e8f6834ce0e8eafc"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_eyebrows_left_inner_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/eyebrows-left-inner-up.target",
+        "sha": "4a53c7be25173be8e14692dacb6562340c5b8069"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_eyebrows_left_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/eyebrows-left-up.target",
+        "sha": "e67c79a77e01ed938b3008eb1d28a1d9e662c2ec"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_eyebrows_right_down",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/eyebrows-right-down.target",
+        "sha": "b8ae4adf116118711a10bb3e2ef9b3b582588c42"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_eyebrows_right_extern_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/eyebrows-right-extern-up.target",
+        "sha": "e259dd09fab9e33e7884ff31a392a0e70502e492"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_eyebrows_right_inner_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/eyebrows-right-inner-up.target",
+        "sha": "e4824f320fced97f03f94e0b67e3f974cd323b7b"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_eyebrows_right_up",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/eyebrows-right-up.target",
+        "sha": "3efb6f0aafab20ef882ee28a1c2980daa93c98a6"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_mouth_compression",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/mouth-compression.target",
+        "sha": "7bc80221c4f714c273924aad5616c8a710bf21f2"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_mouth_corner_puller",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/mouth-corner-puller.target",
+        "sha": "d68d7ad1f2b34d63e160a032704fe511279c7f0c"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_mouth_depression_retraction",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/mouth-depression-retraction.target",
+        "sha": "0aa2363fd0b17a3b9a18da536db001ac8d7c21dc"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_mouth_depression",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/mouth-depression.target",
+        "sha": "acb7c49e8c299fd28063ac97701d3c5fd040707b"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_mouth_elevation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/mouth-elevation.target",
+        "sha": "92cec43d12af5d0767b88cf8f039dcc6873cb894"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_mouth_eversion",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/mouth-eversion.target",
+        "sha": "a18c4a26bc30aea7ba6856ea42a89dfedb7d948e"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_mouth_open",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/mouth-open.target",
+        "sha": "b311ca53b5adc1e1494ab95aafb11b8d9ef76ec5"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_mouth_parling",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/mouth-parling.target",
+        "sha": "f38d835ac0b7b76654dc76502bb5353f0e90efec"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_mouth_part_later",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/mouth-part-later.target",
+        "sha": "9c8ff3339811120268f0f7d901b77d85b525bf72"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_mouth_protusion",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/mouth-protusion.target",
+        "sha": "115a56badd0c12cfd175d905aae5d71f5245fe65"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_mouth_pursing",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/mouth-pursing.target",
+        "sha": "53e09085beb52202123b9994931ae5d3c5951d2a"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_mouth_retraction",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/mouth-retraction.target",
+        "sha": "8886c3576391a8e9eafd6f56908ee648a435f227"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_mouth_upward_retraction",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/mouth-upward-retraction.target",
+        "sha": "b200f312293fee7c8d87cd9c7da63fbc221cd970"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_neck_platysma",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/neck-platysma.target",
+        "sha": "ee39512519b999915a52a80e74083d131cd2e64d"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_nose_compression",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/nose-compression.target",
+        "sha": "c38400c63fa2f9e82d8b55b66740c67f513350b2"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_nose_depression",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/nose-depression.target",
+        "sha": "df0bb5d8dffb70415ff04d955c77d6da6f75bd79"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_nose_left_dilatation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/nose-left-dilatation.target",
+        "sha": "617711d1d712d89e0d43476e7f12d6a267c83212"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_nose_left_elevation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/nose-left-elevation.target",
+        "sha": "4859d969a1954318bd10c7efbf7eb1fd93ded4f9"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_nose_right_dilatation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/nose-right-dilatation.target",
+        "sha": "7149815006387ab98d39578bd31a0e75627d7bc5"
+      },
+      "negative": null
+    },
+    {
+      "id": "expression_units_caucasian_nose_right_elevation",
+      "category": "expression",
+      "positive": {
+        "path": "makehuman/data/targets/expression/units/caucasian/nose-right-elevation.target",
+        "sha": "b03da31a72f7a9aada6dfbd9091af5dd8fadbd87"
+      },
+      "negative": null
+    }
+  ]
+}
