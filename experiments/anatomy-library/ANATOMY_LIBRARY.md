@@ -38,3 +38,7 @@ An independent JavaScript numerical cross-check of the same deformation equation
 6. Add independently reconstructed regional surfaces with silhouette and surface-distance validation, then port stable operations to Rust.
 
 Keep this experimental and do not merge as production anatomy until the acceptance gates are met.
+
+## Skin engine extension
+
+See [IMAGE_TO_SKIN.md](IMAGE_TO_SKIN.md) for recovered original UVs, calibrated reference views, CPU texture baking, five synthetic skin fixtures and CI validation. This extension does not add independent anatomical bases.
