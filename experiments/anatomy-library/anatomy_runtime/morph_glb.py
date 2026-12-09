@@ -22,6 +22,8 @@ def normals(v,f):
 
 
 def export_glb(engine, weights, *, native=False, targets=None, triangle_budget=20000):
+    if native and getattr(engine, "correctives", None):
+        raise ValueError("nonlinear corrective targets require baked export")
     weights = engine.weights(overrides=weights)
     engine.audit(weights,triangle_budget)
     if targets is not None and not native:
@@ -34,7 +36,7 @@ def export_glb(engine, weights, *, native=False, targets=None, triangle_budget=2
     frozen = {k:w for k,w in weights.items() if k not in names}
     target_names = [k+suffix for k in names for suffix in ("_positive","_negative")]
     native_weights = [a for k in names for a in (max(weights[k],0.),max(-weights[k],0.))]
-    doc = {"asset":{"version":"2.0","generator":"GeoMeshy Morph Engine v1"},
+    doc = {"asset":{"version":"2.0","generator":"GeoMeshy Morph Engine"},
            "scene":0,"scenes":[{"nodes":[]}],"nodes":[],"meshes":[],
            "buffers":[],"bufferViews":[],"accessors":[],
            "materials":[{"name":"neutral_clay","pbrMetallicRoughness":
@@ -75,9 +77,9 @@ def export_glb(engine, weights, *, native=False, targets=None, triangle_budget=2
         if names:
             primitive["targets"] = []
             for k in names:
-                d = engine.target(k,name)
-                for sign in (1.,-1.):
-                    delta = d*sign
+                for sign in (1,-1):
+                    delta = (engine.signed_target(k,name,sign) if hasattr(engine,"signed_target")
+                             else engine.target(k,name)*sign)
                     dn = normals(v+delta,f)-normal
                     primitive["targets"].append({"POSITION":accessor(delta,"VEC3",target=34962,bounds=True),
                                                  "NORMAL":accessor(dn,"VEC3",target=34962)})
