@@ -173,3 +173,16 @@ fn native_mesh_modifiers_are_available_to_rhai() {
     assert!(eval_mesh("box(1,1,1).pattern_linear(257, [1,0,0])").is_err());
     assert!(eval_mesh("box(1,1,1).align(\"x\", \"middle\", 0)").is_err());
 }
+
+#[test]
+fn topology_modifiers_and_deformations_are_available_to_rhai() {
+    let m = mesh("box(2,2,2).subdivide(1, false).bend(\"y\", \"x\", 30)");
+    assert_eq!(m.f.len(), 48);
+    let m = mesh("box(2,2,2).select_facing([0,1,0], 1).solidify(0.1)");
+    assert_eq!(m.f.len(), 12);
+    let m = mesh("box(2,2,2).extrude_facing([0,1,0], 1, 0.5).mirror_at(\"x\", 3)");
+    assert!((m.volume() - 10.0).abs() < 1e-9);
+    assert!((m.used_bounds().0.x - 5.0).abs() < 1e-9);
+    assert!(eval_mesh("box(1,1,1).solidify(0.1)").is_err());
+    assert!(eval_mesh("box(1,1,1).bend(\"x\", \"x\", 30)").is_err());
+}

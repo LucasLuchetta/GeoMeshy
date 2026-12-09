@@ -100,6 +100,59 @@ impl Mesh {
         checked_output(out)
     }
 
+    /// Bend along axis toward the perpendicular direction. Angle is the total
+    /// centerline turn in degrees. The minimum end stays fixed.
+    pub fn bend(&self, axis: Axis, toward: Axis, degrees: f64) -> Result<Mesh> {
+        if axis == toward || !degrees.is_finite() || degrees.abs() > 180.0 {
+            return Err("bend needs distinct axes and finite angle within +/-180 degrees");
+        }
+        let (lo, hi) = checked_bounds(self)?;
+        let span = component(hi - lo, axis);
+        if span <= 1e-12 {
+            return Err("bend requires nonzero extent on its axis");
+        }
+        if degrees.abs() < 1e-8 {
+            return Ok(self.clone());
+        }
+        let center = lo + (hi - lo) * 0.5;
+        let origin = center + direction(axis) * (component(lo, axis) - component(center, axis));
+        let a = direction(axis);
+        let b = direction(toward);
+        let radius = span / degrees.to_radians();
+        if !radius.is_finite() || radius.abs() <= component(hi - lo, toward) * 0.5 {
+            return Err("bend radius intersects the cross-section");
+        }
+        let mut out = self.clone();
+        for p in &mut out.v {
+            let rel = *p - origin;
+            let s = rel.dot(a);
+            let x = rel.dot(b);
+            let theta = s / radius;
+            let (sin, cos) = theta.sin_cos();
+            let lateral = 2.0 * radius * (theta * 0.5).sin().powi(2) + x * cos;
+            let rest = rel - a * s - b * x;
+            *p = origin + a * ((radius - x) * sin) + b * lateral + rest;
+        }
+        checked_output(out)
+    }
+
+    /// Mirror across an axis-aligned plane through an arbitrary coordinate.
+    pub fn mirror_at(&self, axis: Axis, coordinate: f64) -> Result<Mesh> {
+        checked_bounds(self)?;
+        if !coordinate.is_finite() {
+            return Err("mirror coordinate must be finite");
+        }
+        let d = direction(axis);
+        let mut out = self.clone();
+        for p in &mut out.v {
+            *p += d * (2.0 * (coordinate - component(*p, axis)));
+        }
+        for f in &mut out.f {
+            f.swap(1, 2);
+        }
+        checked_output(out)
+    }
+
     /// Move a referenced-vertex bounding-box anchor to an absolute coordinate.
     pub fn align(&self, axis: Axis, anchor: Anchor, target: f64) -> Result<Mesh> {
         if !target.is_finite() {
@@ -236,6 +289,23 @@ mod tests {
         assert!((n.used_bounds().0.x + 4.0).abs() < 1e-10);
         assert!((n.used_bounds().1.z - 4.0).abs() < 1e-10);
         assert_eq!(n.v, seed.pattern_radial(4, Axis::Y, Vec3::ZERO).unwrap().v);
+    }
+
+
+    #[test]
+    fn bend_keeps_base_and_mirror_preserves_winding() {
+        let m = cube().scale(0.1, 2.0, 0.1);
+        let n = m.bend(Axis::Y, Axis::X, 90.0).unwrap();
+        for (p, q) in m.v.iter().zip(&n.v) {
+            if p.y < 0.0 {
+                assert!((*p - *q).length() < 1e-10);
+            } else {
+                assert!(q.x > 2.0);
+            }
+        }
+        let mirrored = m.mirror_at(Axis::Y, 3.0).unwrap();
+        assert!((mirrored.volume() - m.volume()).abs() < 1e-9);
+        assert!((mirrored.used_bounds().0.y - 4.0).abs() < 1e-9);
     }
 
     #[test]

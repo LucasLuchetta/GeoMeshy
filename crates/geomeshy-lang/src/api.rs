@@ -636,6 +636,30 @@ fn register_mesh(e: &mut Engine) {
                 .map_err(|msg| msg.into())
         },
     );
+    e.register_fn(
+        "bend",
+        |m: &mut Mesh, a: &str, toward: &str, degrees: Dynamic| -> Res<Mesh> {
+            m.bend(axis(a)?, axis(toward)?, num(&degrees)?).map_err(|msg| msg.into())
+        },
+    );
+    e.register_fn("mirror_at", |m: &mut Mesh, a: &str, value: Dynamic| -> Res<Mesh> {
+        m.mirror_at(axis(a)?, num(&value)?).map_err(|msg| msg.into())
+    });
+    e.register_fn("select_facing", |m: &mut Mesh, d: Dynamic, angle: Dynamic| -> Res<Mesh> {
+        m.select_facing(pt(&d)?, num(&angle)?).map_err(|msg| msg.into())
+    });
+    e.register_fn("subdivide", |m: &mut Mesh, levels: Dynamic, smooth: bool| -> Res<Mesh> {
+        m.subdivide(count(&levels, "levels")?, smooth).map_err(|msg| msg.into())
+    });
+    e.register_fn(
+        "extrude_facing",
+        |m: &mut Mesh, d: Dynamic, angle: Dynamic, distance: Dynamic| -> Res<Mesh> {
+            m.extrude_facing(pt(&d)?, num(&angle)?, num(&distance)?).map_err(|msg| msg.into())
+        },
+    );
+    e.register_fn("solidify", |m: &mut Mesh, thickness: Dynamic| -> Res<Mesh> {
+        m.solidify(num(&thickness)?).map_err(|msg| msg.into())
+    });
     e.register_fn("outward", |m: &mut Mesh| m.clone().outward());
     e.register_fn("join", |parts: Array| -> Res<Mesh> {
         let ms: Vec<Mesh> = parts
