@@ -5,9 +5,36 @@ a compact declarative language for static assemblies, Rhai for computed models,
 fixed-view CPU renders, geometry checks and GLB/OBJ/STL exports. It needs no GPU,
 Blender or image-generation service.
 
-![Ash Knight — dark fantasy isometric RPG visual target](docs/img/ash-knight-reference.webp)
+## Gallery
 
-*Ash Knight — visual target from an external prototype, not a native render. See the [native RPG workflow](docs/dark-fantasy-rpg.md) for the reproducible geometry and pixel renderer.*
+### Island and village
+
+![Island](docs/img/island.png)
+
+The seeded layout places paths, buildings, vegetation, ponds and water before
+the terrain and dressing are built.
+
+### One generator, four biomes
+
+![Dioramas](docs/img/dioramas.png)
+
+A terrain block with soil strata and a river that becomes a waterfall where the
+plateau ends. Props are chosen by biome, with spring, autumn, winter and desert
+entry points in the Rhai example.
+
+### Paladin of the Order
+
+![Paladin](docs/img/paladin.png)
+
+The hero is built from separate armor, cloth and weapon parts. Equipment can
+also be built as a separate attachable set.
+
+### Mechanical crab
+
+![Mechanical crab](docs/img/crab.png)
+
+Four saved iterations show the blockout, shell, claws and glowing details.
+The glow, attachment hierarchy and fixed camera are all part of the asset.
 
 ## Why GeoMeshy
 
@@ -27,7 +54,7 @@ Start with [AGENTS.md](AGENTS.md) and the [tool map](docs/agent-tools.md) to cho
 Install Rust stable, then build a model from the repository root:
 
 ```bash
-cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/robot_arm/robot.geo
+cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/island/island.rhai
 ```
 
 The CLI writes a PNG preview, JSON checks, GLB, OBJ, STL and HTML viewer under the model's parent directory/out by default; use --out DIR to choose a different location.
@@ -36,16 +63,13 @@ Start from an example close to the requested asset:
 
 | request | example |
 | --- | --- |
-| dark fantasy isometric RPG | [`examples/dark_fantasy/`](examples/dark_fantasy/) |
-| articulated robot | [`examples/robot_arm/robot.geo`](examples/robot_arm/robot.geo) |
-| detailed robot arm | [`examples/robot_arm/robot_detail.geo`](examples/robot_arm/robot_detail.geo) |
-| mechanical creature, iterative workflow | [`examples/crab/`](examples/crab/) |
-| stylized hero and swappable gear | [`examples/paladin/`](examples/paladin/) |
-| animal mascots | [`examples/animals/`](examples/animals/) |
-| organic guardian | [`examples/guardian/guardiao.rhai`](examples/guardian/guardiao.rhai) |
-| building | [`examples/pagoda/pagoda.rhai`](examples/pagoda/pagoda.rhai) |
 | terrain and islands | [`examples/island/island.rhai`](examples/island/island.rhai) |
 | four biome diorama | [`examples/diorama/`](examples/diorama/) |
+| dark fantasy isometric RPG | [`examples/dark_fantasy/`](examples/dark_fantasy/) |
+| stylized hero and swappable gear | [`examples/paladin/`](examples/paladin/) |
+| building | [`examples/pagoda/pagoda.rhai`](examples/pagoda/pagoda.rhai) |
+| organic guardian | [`examples/guardian/guardiao.rhai`](examples/guardian/guardiao.rhai) |
+| mechanical creature, iterative workflow | [`examples/crab/`](examples/crab/) |
 
 For each model, render, inspect the image and JSON report, then improve the
 silhouette, materials and details. A passing size check does not prove visual
@@ -54,6 +78,10 @@ describe the review loop.
 
 ## Retro isometric RPG assets
 
+![Ash Knight — dark fantasy isometric RPG visual target](docs/img/ash-knight-reference.webp)
+
+*Ash Knight — visual target from an external prototype, not a native render. See the [native RPG workflow](docs/dark-fantasy-rpg.md) for the reproducible geometry and pixel renderer.*
+
 Build modular 3D ruins and a rigidly articulated knight, then render with a low-resolution pixel grid and nearest-neighbor scaling:
 
 ```bash
@@ -61,51 +89,6 @@ cargo run --locked -p geomeshy-cli --bin geomeshy -- render examples/dark_fantas
 ```
 
 See [the RPG workflow](docs/dark-fantasy-rpg.md) for capabilities, export limitations and validation steps.
-
-## Gallery
-
-### Articulated robot arm
-
-![Detailed articulated robot arm](docs/img/robot_arm_detail.png)
-
-Rounded links, metallic joints and separate gripper fingers show the compact
-language's static-assembly detail controls.
-
-### Mechanical crab
-
-![Mechanical crab](docs/img/crab.png)
-
-Four saved iterations show the blockout, shell, claws and glowing details.
-The glow, attachment hierarchy and fixed camera are all part of the asset.
-
-### Paladin of the Order
-
-![Paladin](docs/img/paladin.png)
-
-The hero is built from separate armor, cloth and weapon parts. Equipment can
-also be built as a separate attachable set.
-
-### Animal mascots
-
-![Mascots](docs/img/animals.png)
-
-Fox, owl, turtle and frog share swept forms, surface markings and a restrained
-palette, while keeping distinct silhouettes.
-
-### Island and village
-
-![Island](docs/img/island.png)
-
-The seeded layout places paths, buildings, vegetation, ponds and water before
-the terrain and dressing are built.
-
-### One generator, four biomes
-
-![Dioramas](docs/img/dioramas.png)
-
-A terrain block with soil strata and a river that becomes a waterfall where the
-plateau ends. Props are chosen by biome, with spring, autumn, winter and desert
-entry points in the Rhai example.
 
 ## CLI
 
