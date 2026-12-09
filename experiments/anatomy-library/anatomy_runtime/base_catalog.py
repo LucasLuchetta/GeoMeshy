@@ -19,6 +19,20 @@ CATALOG = {
         "license": "unverified",
         "distribution": "local_only",
         "uv": "original",
+    },
+    "ghibli_01": {
+        "sha256": "8ee1e31e1785570e088f44404628d2eb36836c989514c95b1315925b0c76ffc1",
+        "source_sha256": "aeef90e945502f26af4950a7bf07d3edf032c97a709090b278b923cbfc6f8f8b",
+        "triangles": 49774,
+        "height_m": 1.2,
+        "license": "unverified",
+        "distribution": "local_only",
+        "uv": "original",
+        "kind": "clothed_character_reference",
+        "style": "stylized_chibi_fantasy",
+        "source_front": "+Z",
+        "independent_garments": False,
+        "rigged": False,
     }
 }
 
