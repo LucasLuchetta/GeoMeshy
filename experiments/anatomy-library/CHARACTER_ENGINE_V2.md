@@ -47,3 +47,42 @@ The inherited audit does not check self-intersection or artistic approval. Tests
 ## Initial source-only sculpt pack
 
 `reference/source_targets/makehuman_nose_v1.json` contains four paired controls (eight original sculpt targets, 1,162 indexed rows), pinned to MakeHuman commit a8bc2d54ff0ac92e78ff71431b1023eda42bf482. The original base OBJ is not bundled. Its Git blob SHA-1 and each target blob SHA-1 are recorded. Exact source: https://github.com/makehumancommunity/makehuman/tree/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/makehuman/data/targets/nose . Use source_targets.load_source_pair with the original base OBJ and explicit unit scale; it verifies source bytes before constructing a topology-bound TargetAsset. It is not yet an active GeoMeshy control; landmark and region registration and visual acceptance are required first.
+
+
+## Phase 2 — runnable creator
+
+The independent source catalog indexes 432 upstream controls, 246 paired and 186 one-sided (678 referenced target files). These are source asset references, not a claim that all controls are installed, visually useful or qualified. The source OBJ contains 19,158 ordered vertices including helper geometry. The exporter selects only the body faces, splits UV seams and applies deltas in original index space. The original source body exceeds the default 20k triangle budget; the examples explicitly allow 30k. No silent simplification or redistribution of the full source OBJ.
+
+From experiments/anatomy-library:
+
+```sh
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -v
+python -m anatomy_runtime.source_character --root outputs/source-assets --install nose_nose_scale_horiz torso_torso_muscle_pectoral --discover
+python -m anatomy_runtime.source_smoke --root outputs/source-assets --out outputs/source-v2
+python -m anatomy_runtime.character_showcase --out outputs/character-v2 --size 256
+python -m anatomy_runtime.creator_server --source-root outputs/source-assets
+```
+
+Open http://127.0.0.1:8765 locally. Without --source-root the server uses Quaternius only. The viewer uses the repository's vendored Three.js, renders actual GLB, provides sliders, category filtering, camera controls, neutral comparison, reset, controlled randomization and export/import. Sliders rebuild geometry through a local API; no image simulation. Do not expose the experimental loopback service publicly. Install the complete catalog and run per-control geometry qualification only when desired:
+
+```sh
+python -m anatomy_runtime.source_qualification --root outputs/source-assets --install-all --out outputs/source-qualification.json
+```
+
+A checked-out upstream tree at the pinned revision can also be used as --root. Individual source bytes are verified. The agent API:
+
+```python
+from anatomy_runtime.character import Character
+c = Character().apply_preset("orc").morph(jaw_width=.6)
+c.validate(check_intersections=True)
+c.export("outputs/orc.glb")
+
+s = Character("makehuman_cc0", source_root="outputs/source-assets", triangle_budget=30000)
+s.morph(nose_nose_scale_horiz=.2).enable_rig()
+s.export("outputs/rigged.glb")
+```
+
+Surface transfer uses exact closest triangle and barycentric interpolation with a distance bound and optional region selection. Equipment fitting stores topology-bound offsets in triangle-local frames, provides candidate body hide masks and weight transfer; equipment exports separately, not as a qualified combined rig. Rig uses deformed MakeHuman joint helpers, 22-joint hierarchy, normalized proximity weights, baked GLB skin, and diagnostic elbow, knee, shoulder, hip/head poses. It does not provide finger rigs, dual-quaternion skinning or validated Godot/Unity animation compatibility. Local quality metrics and opt-in bounded non-adjacent triangle intersections are diagnostics, not an artistic or collision-free certificate. There are no authored corrective packs for extreme combinations yet.
+
+CI is configured to generate 12 Quaternius clay variants with actual GLBs, 24 orthographic renders and audit/recipe files, plus a pinned MakeHuman smoke and rig export. Elder, feminine and goblin variants are approximate presets, not independent anatomies. No Wayfinder texture showcase or PR #8 integration is claimed; external art and registration are still needed. No local execution of the repository test suite was possible in the authoring environment. Inspect Actions outputs before merge.
