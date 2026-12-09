@@ -10,12 +10,26 @@ and JSON measurements, critique the result, then fix one issue at a time.
 
 ## Start here
 
+- [AGENTS.md](AGENTS.md): shortest routing and contributor instructions
+- [docs/agent-tools.md](docs/agent-tools.md): crate map, CLI/MCP, Rhai tools, character workflows, branch status
+
 - [SKILL.md](SKILL.md): model-writing and visual-review checklist
 - [METHOD.md](METHOD.md): why the iterative loop works
 - [README.md](README.md): CLI, gallery and example map
 - [docs/geo-language.md](docs/geo-language.md): compact declarative syntax
 - [docs/agent-pipeline.md](docs/agent-pipeline.md): guarded runs and MCP
 - [benchmarks/migration.md](benchmarks/migration.md): initial Rust migration data
+
+## Experimental character workflows
+
+- [Anatomy library](experiments/anatomy-library/ANATOMY_LIBRARY.md): public CC0 topology and presets
+- [Morph engine](experiments/anatomy-library/MORPH_ENGINE.md): signed V1 character controls
+- [Reusable bases](experiments/anatomy-library/REUSABLE_BASES.md): local anatomia_02 catalog entry (asset pack required)
+- [Ghibli 01](experiments/anatomy-library/GHIBLI_01.md): local dressed character reference (asset pack required)
+- [Image-to-skin](experiments/anatomy-library/IMAGE_TO_SKIN.md): calibrated image projection and skin packs
+- [Mesh modifiers](docs/mesh-modifiers.md): native geometry operations and limits
+
+The Python experiment is separate from the Rust CLI. Read the tool map to distinguish main features from unmerged PRs. Never assume private reference meshes are included in a clone.
 
 ## Examples
 
@@ -30,9 +44,9 @@ and JSON measurements, critique the result, then fix one issue at a time.
 
 ## Commands
 
-- `cargo build --offline -p geomeshy-cli`
-- `cargo run --offline -p geomeshy-cli -- build path/to/model.geo`
-- `cargo run --offline -p geomeshy-cli -- render path/to/model.geo -o preview.png`
-- `cargo test --offline --workspace`
+- `cargo build --locked -p geomeshy-cli --bin geomeshy`
+- `cargo run --locked -p geomeshy-cli --bin geomeshy -- build path/to/model.geo`
+- `cargo run --locked -p geomeshy-cli --bin geomeshy -- render path/to/model.geo -o preview.png`
+- `cargo test --locked --workspace`
 
 Model scripts execute as code. Run only trusted files.

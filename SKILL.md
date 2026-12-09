@@ -1,6 +1,6 @@
 ---
-name: geoforge
-description: Build 3D models with GeoMeshy's Rust engine, using compact .geo declarations or Rhai scripts. Use for characters, creatures, props, buildings, terrain, maps and dioramas when the user has not required a different tool.
+name: geomeshy
+description: Build 3D models with GeoMeshy's Rust engine, using compact .geo declarations, Rhai scripts, or the separate experimental Python anatomy library. Use for characters, creatures, props, buildings, terrain, maps and dioramas when the user has not required a different tool.
 ---
 
 # GeoMeshy modeling checklist
@@ -9,6 +9,10 @@ Write static assemblies in the compact `.geo` language and computed models in
 `.rhai`; build through the Rust CLI, inspect the fixed-view render and report,
 then improve one visible issue at a time. Read `METHOD.md` once for the
 reasoning behind the loop.
+
+## Choose a workflow first
+
+Read [AGENTS.md](AGENTS.md) and the relevant section of [the tool map](docs/agent-tools.md). For human/stylized characters, prefer an existing compatible anatomy and its documented morph/skin workflow. Do not force a procedural Rust blockout onto a request for a reusable reference mesh. The Python experiment is not exposed by the Rust CLI or MCP.
 
 ## Compact declarative models
 
@@ -34,11 +38,11 @@ make a model shorter and clearer.
 ## Setup
 
 ```bash
-cargo build --offline -p geomeshy-cli
-cargo run --offline -p geomeshy-cli -- build examples/paladin/paladin.rhai
+cargo build --locked -p geomeshy-cli --bin geomeshy
+cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/paladin/paladin.rhai
 ```
 
-The CLI writes PNG, JSON checks, GLB, OBJ, STL and an HTML viewer under `out/`.
+The CLI writes PNG, JSON checks, GLB, OBJ, STL and an HTML viewer under the model's parent directory/out unless --out is supplied. Add --offline to Cargo only after dependencies are cached.
 
 ## Model shape
 
@@ -57,7 +61,7 @@ fn build() {
 }
 ```
 
-Use one file per iteration (`iter_NN_<change>.rhai`). Import the preceding
+Use one file per iteration (`iter_NN_<change>.rhai` for Rhai). Import the preceding
 iteration and change only the parts called out by the critique. Keep units in
 meters, Y up and the model's front facing +Z. Give independently editable
 parts unique `.named("...")` names.
@@ -71,8 +75,8 @@ parts unique `.named("...")` names.
 5. Keep iterating until remaining changes are cosmetic.
 
 ```bash
-cargo run --offline -p geomeshy-cli -- build examples/crab/iter_03_claws.rhai --out out/candidate
-cargo run --offline -p geomeshy-cli -- compare out/baseline/model.json out/candidate/model.json --allow-change claw
+cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/crab/iter_03_claws.rhai --out out/candidate
+cargo run --locked -p geomeshy-cli --bin geomeshy -- compare out/baseline/model.json out/candidate/model.json --allow-change claw
 ```
 
 A passing geometry check does not establish visual quality. Inspect proportions,
@@ -111,7 +115,7 @@ can be launched with `geomeshy mcp --workspace <dir>`.
 
 ## Rules
 
-- All generated geometry must come from code; do not use image or 3D generators.
+- Build or reuse actual geometry through GeoMeshy. External concept images may guide visual design and feed the experimental skin pipeline; do not substitute an image or an unrelated generated mesh for a GeoMeshy build. Use licensed reference geometry and verify its availability.
 - Never rewrite a prior iteration to conceal its history.
 - A failing check must be fixed or its range corrected with an explanation.
 - Treat model scripts as executable code and only run trusted files.

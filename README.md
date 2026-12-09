@@ -16,16 +16,19 @@ Blender or image-generation service.
 - **Portable:** the workspace builds with stable Rust and runs on CPU.
 - **Interoperable:** every build writes GLB, OBJ, STL and an HTML orbit viewer.
 
+## Agent navigation
+
+Start with [AGENTS.md](AGENTS.md) and the [tool map](docs/agent-tools.md) to choose a workflow, discover exact tool names and locate examples. The separate experimental [anatomy library](experiments/anatomy-library/ANATOMY_LIBRARY.md) supports reusable character meshes, morphs and [image-to-skin projection](experiments/anatomy-library/IMAGE_TO_SKIN.md). It is not part of the Rust CLI. Local reference packs must be supplied separately.
+
 ## Quick start
 
 Install Rust stable, then build a model from the repository root:
 
 ```bash
-cargo run --offline -p geomeshy-cli -- build examples/robot_arm/robot.geo
+cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/robot_arm/robot.geo
 ```
 
-The CLI writes a PNG preview, JSON checks, GLB, OBJ, STL and HTML viewer under
-`out/`.
+The CLI writes a PNG preview, JSON checks, GLB, OBJ, STL and HTML viewer under the model's parent directory/out by default; use --out DIR to choose a different location.
 
 Start from an example close to the requested asset:
 
@@ -104,7 +107,7 @@ geomeshy critic <reference.png> <candidate.png> [--view NAME]
 geomeshy mcp --workspace <dir> [--allow-build]
 ```
 
-Run locally with `cargo run --offline -p geomeshy-cli -- <command>`, or install
+Run locally with `cargo run --locked -p geomeshy-cli --bin geomeshy -- <command>`, or install
 the CLI from this checkout with `cargo install --path crates/geomeshy-cli`.
 `.geo` is GeoMeshy's compact declarative language for static assemblies.
 Use `.rhai` when a model needs formulas, repetition, imports or procedural
@@ -129,7 +132,7 @@ usage; those require generation traces from the model that produced each file.
 The Rust workspace test suite runs with:
 
 ```bash
-cargo test --offline --workspace
+cargo test --locked --workspace
 ```
 
 ## License
