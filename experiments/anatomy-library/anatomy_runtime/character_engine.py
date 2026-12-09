@@ -115,6 +115,7 @@ class CharacterEngine(MorphEngine):
 
     def discover(self):
         return {"reference_sha256": self.reference_digest, "parts": list(self.parts),
+                "manifest_sha256": self.manifest_sha256, "asset_sha256": dict(self.asset_sha256),
                 "controls": [{"id": k, "kind": s["kind"], "category": s.get("category", "other")} for k,s in self.specs.items()],
                 "presets": list(self.catalog["presets"]), "correctives": [c[0] for c in self.correctives]}
 
