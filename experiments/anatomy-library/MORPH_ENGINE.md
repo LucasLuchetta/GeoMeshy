@@ -1,6 +1,6 @@
 # GeoMeshy Morph Engine v1 (experimental)
 
-A character is no longer just a skin. This reference-bound engine exposes 52 signed controls in six categories and 9 presets. All controls alter actual reference vertex positions; no primitives, remeshing or decimation are used. Original connectivity, vertex order and all recovered UV sets are retained. The base is the CC0 Quaternius superhero male anatomy, not a new anatomical scan.
+A character is no longer just a skin. This reference-bound engine exposes 52 signed controls in five categories and 9 presets. All controls alter actual reference vertex positions; no primitives, remeshing or decimation are used. Original connectivity, vertex order and all recovered UV sets are retained. The base is the CC0 Quaternius superhero male anatomy, not a new anatomical scan.
 
 ## CLI
 
@@ -45,3 +45,7 @@ Generate new artistic views and landmark correspondences from the morphed scene,
 - The six-character clay comparison and independent visual review are acceptance gates before production. Tests include neutral identity, symmetry, locality, composition, presets, UV retention, native target reconstruction, reimport and skin integration. Tests must run in CI; do not treat authored tests as passing results.
 
 Next: artist-sculpted reference-bound displacement library, corrective combinations, rig/pose transfer, armor fitting, interactive preview, visual quality benchmarks.
+
+## CI showcase
+
+The workflow publishes six baked GLBs, calibrated per-character guides and a common-camera front/profile sheet so relative height and silhouette can be compared. An independent JavaScript evaluation of the exact catalog and source geometry found all 52 controls nonzero on body, 14,318 triangles, no increase in degenerate triangles for the nine presets, and edge ratios across presets 0.2985–1.9217. This is not Python CI, a GLB validator, or visual approval.
