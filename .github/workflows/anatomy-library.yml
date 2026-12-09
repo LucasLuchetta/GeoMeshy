@@ -24,6 +24,9 @@ jobs:
       - run: python -m anatomy_runtime.skin checker --out outputs/checker --texture-size 512
       - run: python -m anatomy_runtime.skin_demo --out outputs/showcase --size 256 --texture-size 512
       - run: python -m anatomy_runtime.morph_showcase --out outputs/morph-showcase --size 256
+      - run: python -m anatomy_runtime.character_showcase --out outputs/character-v2 --size 256
+      - run: python -m anatomy_runtime.source_character --root outputs/source-assets --install nose_nose_scale_horiz torso_torso_muscle_pectoral --weights '{"nose_nose_scale_horiz":0.3}' --triangle-budget 30000 --out outputs/makehuman.glb
+      - run: python -m anatomy_runtime.source_smoke --root outputs/source-assets --out outputs/source-v2
       - uses: actions/upload-artifact@v4
         with:
           name: anatomy-skin-showcase
