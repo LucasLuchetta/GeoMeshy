@@ -16,6 +16,6 @@ The kit provides stone tiles, basalt clusters, broken arch voussoirs, wooden bri
 - Run Rust workspace tests and the native build/render smoke; inspect native PNG and GLB.
 - Validate animation import in a game engine and compare proportions against the reference.
 - Add smooth multi-joint weighting, UV texture atlases, point-light/emissive bounce, collision/navigation and a playable HTML export in later iterations. The existing HTML orbit viewer is not a game.
-- Add additional distinct anatomy/equipment families rather than merely recoloring this knight.
+- Six class recipes now share the same rigid body and pivots but have distinct weapon, off-hand and head geometry. Independent anatomy, clothing fit and animation sets still need qualification. The expanded `realms.rhai` example adds four connected regions, with matching walkable/obstacle rectangles in `navigation.json`.
 
 The reference thumbnail is user-supplied, derived from an earlier auxiliary generator, and deliberately labeled as a target. No native render parity or completed smooth skinning is claimed.

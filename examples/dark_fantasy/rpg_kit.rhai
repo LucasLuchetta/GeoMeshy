@@ -58,9 +58,9 @@ fn df_brazier(x,z,id) {
 }
 // Lava is a mesh painted by deterministic noise; bright fissures are face colors,
 // not an image billboard. Emissive export uses the existing glow flag.
-fn df_lava() {
-    let v=[];let f=[];let n=64;let step=9.0/n;
-    for i in 0..n+1 { for j in 0..n+1 { v.push([-4.5+i*step,-0.12,-4.5+j*step]); }}
+fn df_lava_span(half,n) {
+    let v=[];let f=[];let step=2.0*half/n;
+    for i in 0..n+1 { for j in 0..n+1 { v.push([-half+i*step,-0.12,-half+j*step]); }}
     for i in 0..n { for j in 0..n {
         let a=i*(n+1)+j;let b=a+n+1;
         f.push([a,a+1,b]);f.push([a+1,b+1,b]);
@@ -70,6 +70,7 @@ fn df_lava() {
        .paint_where(|q| abs(sin(q.x*2.2+sin(q.z*1.8)*1.7)+sin(q.z*2.7))<0.07,hx(0xffda73))
        .glowing()
 }
+fn df_lava() { df_lava_span(4.5,64) }
 fn df_ruins() {
     let p=[box(9.0,0.65,9.0,hx(0x322735)).move(0,-0.49,0).named("foundation"),df_lava()];
     for i in -2..3 { for j in -2..3 { p.push(df_tile(i,j,(i+3)*5+j+3)); }}
@@ -77,5 +78,40 @@ fn df_ruins() {
     p.push(df_bridge(0.0,2.45,7));p.push(df_brazier(-1.7,1.0,0));p.push(df_brazier(1.7,1.0,1));
     let cols=[[-3.4,-3.0,2.6],[-3.7,0.5,1.6],[-3.3,2.8,2.0],[3.2,-3.5,1.8],[3.7,-0.8,2.3],[3.3,2.9,1.35],[0.0,-3.6,2.1]];
     for i in 0..cols.len() { let c=cols[i]; p.push(df_column(c[0],c[1],c[2],i)); }
+    join(p)
+}
+
+fn df_island(cx,cz,id) {
+    let p=[];
+    for i in -2..3 { for j in -2..3 {
+        p.push(df_tile(cx+i,cz+j,id*25+(i+2)*5+j+2));
+    }}
+    p
+}
+fn df_realms() {
+    let p=[box(23.0,0.65,23.0,hx(0x322735)).move(0,-0.49,0).named("realm_foundation"),
+           df_lava_span(11.5,100)];
+    // Central court, northern volcanic gate, eastern forge and western crypt.
+    p+=df_island(0,0,0);p+=df_island(0,-7,1);p+=df_island(7,0,2);p+=df_island(-7,0,3);
+    p.push(df_bridge(0,0,8).rotate("y",180).move(0,0,-2.38).named("north_bridge"));
+    p.push(df_bridge(0,0,8).rotate("y",90).move(2.38,0,0).named("east_bridge"));
+    p.push(df_bridge(0,0,8).rotate("y",-90).move(-2.38,0,0).named("west_bridge"));
+    p.push(df_arch(-1.65,-8.7,-1));p.push(df_arch(1.65,-8.7,1));
+    for k in 0..4 {
+        let a=[[0,0],[0,-7],[7,0],[-7,0]][k];
+        p.push(df_brazier(a[0]-1.7,a[1]+1.4,k*2));
+        p.push(df_brazier(a[0]+1.7,a[1]+1.4,k*2+1));
+    }
+    for k in 0..3 {
+        let x=-8.4+k*1.4;
+        p.push(roundbox(0.85,0.38,1.55,0.035,hx(0x514956)).move(x,0.43,-1.2).named("crypt_tomb_"+k));
+        p.push(box(0.64,0.09,1.30,hx(0x746775)).move(x,0.67,-1.2).named("crypt_lid_"+k));
+    }
+    p.push(box(1.25,0.72,1.1,hx(0x443642)).move(7,0.60,-1.25).named("forge_base"));
+    p.push(box(0.78,0.17,0.72,hx(0xf26c28)).move(7,1.04,-1.25).named("forge_fire").glowing());
+    for k in 0..6 {
+        p.push(df_column(-10.4+k*4.0,3.7,1.3+(k%3)*0.36,100+k));
+        p.push(df_column(-10.4+k*4.0,-10.4,1.6+(k%2)*0.5,110+k));
+    }
     join(p)
 }
