@@ -14,6 +14,7 @@ from scipy.ndimage import distance_transform_edt
 import trimesh
 
 from .anatomy_library import ROOT, build
+from .base_catalog import CATALOG, build_scene
 from .registration import register_rgba, safe_alpha, rgb_to_linear, linear_to_rgb
 
 # Camera points toward origin; depth increases toward camera.
@@ -29,6 +30,13 @@ VIEWS = {
 
 
 def body_uv(scene):
+    if scene.metadata.get("geomeshy_local_base") in CATALOG:
+        mesh = scene.geometry["body"]
+        uv = np.asarray(mesh.visual.uv, dtype=float).copy()
+        if uv.shape != (len(mesh.vertices),2) or not np.isfinite(uv).all() or np.any((uv<0)|(uv>1)):
+            raise ValueError("invalid local base UVs")
+        uv[:,1] = 1-uv[:,1]
+        return uv
     data = json.loads((ROOT / "quaternius_uv.json").read_text())
     part = next(p for p in data["parts"] if p["name"] == "body")
     uv = np.asarray(next(s["uv"] for s in part["uvsets"] if s["key"] == "TEXCOORD_0"), dtype=float)
@@ -112,6 +120,9 @@ def signature(scene):
         h.update(name.encode())
         h.update(np.asarray(m.vertices,dtype="<f8").tobytes())
         h.update(np.asarray(m.faces,dtype="<i8").tobytes())
+    if scene.metadata.get("geomeshy_local_base") in CATALOG:
+        h.update(scene.metadata["geomeshy_local_base"].encode())
+        h.update(np.asarray(body_uv(scene),dtype="<f8").tobytes())
     return h.hexdigest()
 
 
@@ -223,6 +234,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode",choices=["guides","bake","checker"])
     parser.add_argument("--preset",default="neutral")
+    parser.add_argument("--base",choices=["quaternius",*CATALOG],default="quaternius")
+    parser.add_argument("--asset-dir",type=Path)
+    parser.add_argument("--triangle-budget",type=int,default=20000)
+    for axis in ("width","height","depth"):
+        parser.add_argument("--"+axis,type=float,default=1.)
     parser.add_argument("--overrides",default="{}")
     parser.add_argument("--size",type=int,default=768)
     parser.add_argument("--texture-size",type=int,default=1024)
@@ -238,7 +254,14 @@ def main():
         parser.error("min coverage must be in [0,1]")
     if not 128 <= a.size <= 2048 or not 128 <= a.texture_size <= 2048:
         parser.error("sizes must be between 128 and 2048")
-    scene,report = build(a.preset,json.loads(a.overrides))
+    if a.base == "quaternius":
+        if (a.width,a.height,a.depth)!=(1.,1.,1.):
+            parser.error("use --overrides for Quaternius morphs")
+        scene,report = build(a.preset,json.loads(a.overrides),triangle_budget=a.triangle_budget)
+    else:
+        if a.preset != "neutral" or json.loads(a.overrides):
+            parser.error("local bases use global scale, not Quaternius presets")
+        scene,report = build_scene(a.base,a.asset_dir,a.triangle_budget,a.width,a.height,a.depth)
     a.out.mkdir(parents=True,exist_ok=True)
     if a.mode == "guides":
         guides(scene,a.out,a.size)
