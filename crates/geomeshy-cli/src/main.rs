@@ -18,6 +18,8 @@ USAGE
   geomeshy render <model.geo|model.rhai> -o <file.png> [--view NAME|YAW,PITCH] [--size W[xH]]
                   [--style studio|toon] [--sun X,Y,Z] [--bg R,G,B]
                   [--preset dark-fantasy] [--pixel-scale 1..8]
+  geomeshy showcase <actor.geo|rhai> <scene.geo|rhai> -o <file.png> [--pixel-scale 1..8]
+      One horizontal strip: front, side, back, three-quarter and game view.
   geomeshy beauty <model.geo|model.rhai> -o <file.png> [--yaw D] [--pitch D] [--size WxH]
       PBR presentation shot via headless Chrome/Edge (GEOMESHY_BROWSER).
   geomeshy run <dir> init <plan.json>
@@ -222,6 +224,22 @@ fn cmd_render(a: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn cmd_showcase(a: &Args) -> Result<ExitCode, String> {
+    a.check(&["out", "pixel-scale"])?;
+    let [actor, scene] = a.pos.as_slice() else {
+        return Err("showcase: give an actor and a scene model".into());
+    };
+    let actor = load(actor)?;
+    let scene = load(scene)?;
+    let scale = a.one("pixel-scale").unwrap_or("3").parse::<usize>()
+        .map_err(|_| "--pixel-scale: expected integer 1..8")?;
+    let out = a.one("out").ok_or("showcase: give -o <file.png>")?;
+    pixel::showcase(&actor.mesh,&scene.mesh,scale)?
+        .save(Path::new(out)).map_err(|e| e.to_string())?;
+    println!("{out}");
+    Ok(ExitCode::SUCCESS)
+}
+
 fn cmd_beauty(a: &Args) -> Result<ExitCode, String> {
     a.check(&["out", "yaw", "pitch", "size", "fov", "dist"])?;
     let m = load(a.pos.first().ok_or("beauty: give a model file")?)?;
@@ -376,6 +394,7 @@ fn main() -> ExitCode {
                 "eval" => cmd_eval(&a),
                 "render" => cmd_render(&a),
                 "beauty" => cmd_beauty(&a),
+                "showcase" => cmd_showcase(&a),
                 "run" => cmd_run(&a),
                 "compare" => cmd_compare(&a),
                 "critic" => cmd_critic(&a),
