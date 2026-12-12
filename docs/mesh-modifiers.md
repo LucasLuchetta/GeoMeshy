@@ -18,6 +18,10 @@ Y is up and the front faces +Z. Available in Rust and Rhai.
 | `m.subdivide(1, true)` | Loop subdivision with boundary rules. |
 | `m.extrude_facing([0,1,0], 10, 0.2)` | Replace selected patch with displaced cap and perimeter walls. |
 | `m.solidify(0.01)` | Thicken an open sheet inward and close its perimeter. |
+| `m.displace(\|p, n\| 0.004 * fbm3(p * 20.0, 1, 3))` | Move welded vertices along their normal; seams stay closed. |
+| `m.displace_noise(0.002, 30.0, 7)` | Noise displacement: amplitude (m), features per meter, seed. |
+| `m.grain(120.0, 0.08, 3)` | Multiply face colors by 3D fBm: mottling for skin, cloth, leather, wood. |
+| `m.occlusion(0.035, 0.7)` | Bake ambient occlusion into face colors: darkens creases and part contacts. |
 
 ## Contracts and limitations
 

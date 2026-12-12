@@ -61,7 +61,7 @@ See [the RPG workflow](docs/dark-fantasy-rpg.md) for capabilities, export limita
 
 ## Agent navigation
 
-Start with [AGENTS.md](AGENTS.md) and the [tool map](docs/agent-tools.md) to choose a workflow, discover exact tool names and locate examples. The separate experimental [anatomy library](experiments/anatomy-library/ANATOMY_LIBRARY.md) supports reusable character meshes, morphs and [image-to-skin projection](experiments/anatomy-library/IMAGE_TO_SKIN.md). It is not part of the Rust CLI. Local reference packs must be supplied separately.
+Start with [AGENTS.md](AGENTS.md) and the [tool map](docs/agent-tools.md) to choose a workflow, discover exact tool names and locate examples. Every model, characters included, is generated procedurally from code.
 
 ## Quick start
 

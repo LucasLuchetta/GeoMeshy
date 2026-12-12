@@ -1084,4 +1084,63 @@ pub fn register(e: &mut Engine) {
     register_sdf(e);
     register_procedural(e);
     register_checks(e);
+    register_surface(e);
+}
+
+/// Surface detail without UVs: displacement, 3D noise, baked occlusion, grain.
+fn register_surface(e: &mut Engine) {
+    use geomeshy_mesh::surface;
+    // f(point, normal) -> meters along the normal
+    e.register_fn(
+        "displace",
+        |ctx: NativeCallContext, m: &mut Mesh, f: FnPtr| -> Res<Mesh> {
+            let mut failure = None;
+            let out = surface::displace(m, |p, n| {
+                if failure.is_some() {
+                    return 0.0;
+                }
+                match f.call_within_context::<Dynamic>(&ctx, (p, n)).and_then(|d| num(&d)) {
+                    Ok(x) => x,
+                    Err(e) => {
+                        failure = Some(e);
+                        0.0
+                    }
+                }
+            });
+            match failure {
+                Some(e) => Err(e),
+                None => Ok(out),
+            }
+        },
+    );
+    // Noise displacement: amplitude (m), features per meter, seed.
+    e.register_fn(
+        "displace_noise",
+        |m: &mut Mesh, amount: Dynamic, scale: Dynamic, seed: INT| -> Res<Mesh> {
+            let (a, s) = (num(&amount)?, num(&scale)?);
+            Ok(surface::displace(m, |p, _| a * surface::fbm3(p * s, seed, 4)))
+        },
+    );
+    e.register_fn("noise3", |p: Dynamic, seed: INT| -> Res<f64> {
+        Ok(surface::noise3(pt(&p)?, seed))
+    });
+    e.register_fn("fbm3", |p: Dynamic, seed: INT, octaves: INT| -> Res<f64> {
+        Ok(surface::fbm3(pt(&p)?, seed, octaves.clamp(1, 8) as u32))
+    });
+    e.register_fn(
+        "occlusion",
+        |m: &mut Mesh, radius: Dynamic, strength: Dynamic| -> Res<Mesh> {
+            let r = num(&radius)?;
+            if !(0.0..=2.0).contains(&r) {
+                return err("occlusion: radius must be 0..2 m");
+            }
+            Ok(surface::occlusion(m, r, num(&strength)?))
+        },
+    );
+    e.register_fn(
+        "grain",
+        |m: &mut Mesh, scale: Dynamic, amount: Dynamic, seed: INT| -> Res<Mesh> {
+            Ok(surface::grain(m, num(&scale)?, num(&amount)?, seed))
+        },
+    );
 }

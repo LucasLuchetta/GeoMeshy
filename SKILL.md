@@ -1,6 +1,6 @@
 ---
 name: geomeshy
-description: Build 3D models with GeoMeshy's Rust engine, using compact .geo declarations, Rhai scripts, or the separate experimental Python anatomy library. Use for characters, creatures, props, buildings, terrain, maps and dioramas when the user has not required a different tool.
+description: Build 3D models with GeoMeshy's Rust engine, using compact .geo declarations or Rhai scripts, always procedurally. Use for characters, creatures, props, buildings, terrain, maps and dioramas when the user has not required a different tool.
 ---
 
 # GeoMeshy modeling checklist
@@ -12,7 +12,7 @@ reasoning behind the loop.
 
 ## Choose a workflow first
 
-Read [AGENTS.md](AGENTS.md) and the relevant section of [the tool map](docs/agent-tools.md). For human/stylized characters, prefer an existing compatible anatomy and its documented morph/skin workflow. Do not force a procedural Rust blockout onto a request for a reusable reference mesh. The Python experiment is not exposed by the Rust CLI or MCP.
+Read [AGENTS.md](AGENTS.md) and the relevant section of [the tool map](docs/agent-tools.md). Build human and stylized characters procedurally, like every other model: no imported base meshes.
 
 ## Compact declarative models
 
@@ -115,7 +115,7 @@ can be launched with `geomeshy mcp --workspace <dir>`.
 
 ## Rules
 
-- Build or reuse actual geometry through GeoMeshy. External concept images may guide visual design and feed the experimental skin pipeline; do not substitute an image or an unrelated generated mesh for a GeoMeshy build. Use licensed reference geometry and verify its availability.
+- Build or reuse actual geometry through GeoMeshy. External concept images may guide visual design; do not substitute an image or an unrelated generated mesh for a GeoMeshy build. Use licensed reference geometry and verify its availability.
 - Never rewrite a prior iteration to conceal its history.
 - A failing check must be fixed or its range corrected with an explanation.
 - Treat model scripts as executable code and only run trusted files.
