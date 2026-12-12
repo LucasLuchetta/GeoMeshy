@@ -93,7 +93,7 @@ Worst problem first. Each line names what is wrong **and** where it shows
 
 ## Organic shapes: what makes them work
 
-For humanoids, first evaluate the existing compatible reference topology and morph/skin pipeline in [the character workflow](docs/agent-tools.md#character-workflow-experimental-python). The procedural methods below describe building new geometry; they are not a requirement to rebuild an available anatomy.
+Humanoids follow the same procedural methods as any other model; no imported base topology is used.
 
 Characters and faces are where code-built models usually fail. What helps:
 
