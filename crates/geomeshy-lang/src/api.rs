@@ -689,6 +689,9 @@ fn register_mesh(e: &mut Engine) {
             Dynamic::from_map(row)
         }).collect())
     });
+    e.register_fn("fill_boundary", |m: &mut Mesh, index: Dynamic, tolerance: Dynamic, color: Dynamic| -> Res<Mesh> {
+        serr(m.fill_boundary(count(&index,"loop index")?,num(&tolerance)?,rgb(&color)?))
+    });
     e.register_fn("outward", |m: &mut Mesh| m.clone().outward());
     e.register_fn("join", |parts: Array| -> Res<Mesh> {
         let ms: Vec<Mesh> = parts
@@ -1284,6 +1287,11 @@ fn register_skeleton(e: &mut Engine) {
             sweep(path, p, sc, num(&twist)?, rgb(&c)?)
         },
     );
+    e.register_fn("sweep_profile_open", |path: Dynamic, p: Profile, sc: Dynamic, twist: Dynamic, c: Dynamic| -> Res<Mesh> {
+        let spec = SweepSpec { profile: &p, end_profile: None, scale: scales(&sc)?,
+            twist_deg: num(&twist)?, caps: false, reference: None };
+        Ok(serr(curves::sweep(&points(&path)?, &spec, rgb(&c)?))?.mesh)
+    });
     // One profile per path point, e.g. a limb that turns from a box into a cylinder.
     e.register_fn("loft", |path: Dynamic, profiles: Array| -> Res<Mesh> {
         let path = points(&path)?;

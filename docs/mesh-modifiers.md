@@ -158,3 +158,20 @@ simulation, contraction, or skinning.
 
 Welding and adaptive bridging validate local topology but do not test global
 self-intersections. A successful vertex-link audit does not certify geometry.
+
+### Open sweeps and hole capping
+
+`sweep_profile_open(path,profile,scale,twist_deg,color)` generates the side
+surface with no end caps. Its winding follows the section orientation, not
+the signed volume of an open surface.
+
+`m.fill_boundary(index,tolerance,color)` closes a selected simple planar
+boundary (including concave polygons) with ear clipping and existing vertices.
+Tolerance is maximum deviation from the Newell plane in meters; loops up to
+512 vertices are supported. Rejects self-crossing projected rings, invalid
+topology and degenerate ears. Recompute boundary loop indices after each
+operation. Does not detect intersections with the rest of the mesh.
+
+Example: [adaptive_transition.rhai](../examples/mesh_modifiers/adaptive_transition.rhai)
+combines open sweeps with 8 and 15 vertices per ring, adaptive bridging,
+and hole filling. No anatomy-specific library is required.

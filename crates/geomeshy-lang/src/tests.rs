@@ -309,3 +309,14 @@ fn adaptive_topology_tools_are_registered() {
     assert!(e.eval::<bool>("box(1,1,1).validate_vertex_links()").unwrap());
     assert!(eval_mesh("box(1,1,1).bridge_adaptive(0,1,0xaaaaaa)").is_err());
 }
+
+#[test]
+fn open_sweep_can_be_capped_in_rhai() {
+    let m=mesh(r#"
+        let m = sweep_profile_open([[0,0,0],[0,1,0]],ellipse_profile(0.2,0.2,12),1,0,0xaaaaaa);
+        m.fill_boundary(0,0.00001,0xaaaaaa).fill_boundary(0,0.00001,0xaaaaaa)
+    "#);
+    assert_eq!(m.f.len(),44);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert!(m.volume()>0.0);
+}

@@ -58,7 +58,16 @@ pub fn loft(sections: &[Section], caps: bool, color: Rgb) -> Result<Lofted, Stri
         f.extend((0..s).map(|j| [c0, j, (j + 1) % s]));
         f.extend((0..s).map(|j| [c1, last + (j + 1) % s, last + j]));
     }
-    Ok(Lofted { mesh: Mesh::new(v, f, color).outward(), rings })
+    // Signed volume is origin-dependent on open surfaces. With the stated
+    // right-handed section convention the raw side winding is inward, so
+    // explicitly reverse it for open sweeps instead of guessing via volume.
+    let mesh = if caps {
+        Mesh::new(v,f,color).outward()
+    } else {
+        for tri in &mut f { tri.reverse(); }
+        Mesh::new(v,f,color)
+    };
+    Ok(Lofted { mesh, rings })
 }
 
 /// How to sweep.
