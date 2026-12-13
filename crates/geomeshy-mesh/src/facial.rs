@@ -87,7 +87,7 @@ fn regions(o:FaceOptions)->[Rect;3]{
     let n=o.segments;let j=o.rows;
     [Rect{a:n/2-n/8,b:n/2-n/32,c:j*8/16,d:j*11/16},
      Rect{a:n/2+n/32,b:n/2+n/8,c:j*8/16,d:j*11/16},
-     Rect{a:n/2-n/16,b:n/2+n/16,c:j*3/16,d:j*6/16}]
+     Rect{a:n/2-n/8,b:n/2+n/8,c:j*3/16,d:j*6/16}]
 }
 fn theta(o:FaceOptions,i:f64)->f64{TAU*i/o.segments as f64-PI}
 fn center(o:FaceOptions,r:Rect)->Vec3{
@@ -291,7 +291,8 @@ pub fn facial_landmarks(o:FaceOptions)->Result<BTreeMap<String,Vec3>,String>{
 fn eyeball(o:FaceOptions,e:Eye,name:&str)->Mesh{
     // A single sphere with painted iris/pupil on its forward cap.
     // No coincident layered spheres or texture dependency.
-    let mut m=prims::sphere(e.radius,32,16,o.sclera);
+    let segments=(o.segments/2).min(48);
+    let mut m=prims::sphere(e.radius,segments,segments/2,o.sclera);
     for i in 0..m.f.len(){
         let p=m.centroid(i);
         let r=p.x.hypot(p.y)/e.radius;
@@ -307,7 +308,7 @@ pub fn facial_surface(o:FaceOptions)->Result<Mesh,String>{
         let r=regions(o);
         m=m.add(&eyeball(o,eye(o,r[0]),"eye_L")).add(&eyeball(o,eye(o,r[1]),"eye_R"));
     }
-    if o.ears{m=m.add(&ear_surface(o,-1.,32)?).add(&ear_surface(o,1.,32)?);}
+    if o.ears{let samples=(o.segments/2).min(48);m=m.add(&ear_surface(o,-1.,samples)?).add(&ear_surface(o,1.,samples)?);}
     Ok(m)
 }
 #[cfg(test)]
@@ -345,5 +346,27 @@ mod tests{
         let p:Vec<_>=(0..16).map(|i|{let a=TAU*i as f64/16.;Vec3::new(a.cos()*0.1,a.sin()*0.06,0.)}).collect();
         assert_eq!(eyelid_surface(&p,Vec3::ZERO,0.05,0.04,0.02,o.skin).unwrap().f.len(),32);
         assert!(cranial_surface(FaceOptions{rows:3,..o}).is_err());
+    }
+}
+
+#[cfg(test)]
+mod resolution_tests{
+    use super::*;
+    #[test]
+    fn head_topology_at_three_resolutions(){
+        for (segments,rows) in [(32,16),(64,32),(96,48)]{
+            let o=FaceOptions{segments,rows,jaw:1.15,cheek:0.9,brow:1.1,nose:1.2,eye_open:0.45,..Default::default()};
+            let m=facial_skin(o).unwrap();
+            assert!(m.boundary_loops().unwrap().is_empty());
+            assert!(m.v.iter().all(|p|p.to_array().iter().all(|x|x.is_finite())));
+            assert_eq!(m.facial_edge_loops("lips").unwrap().len(),2);
+            assert_eq!(m.facial_edge_loops("eyelid_L").unwrap().len(),2);
+        }
+    }
+    #[test]
+    fn low_resolution_head_has_bounded_geometry(){
+        let o=FaceOptions{segments:32,rows:16,..Default::default()};
+        let m=facial_surface(o).unwrap();
+        assert!(m.f.len()<2000,"triangle count {}",m.f.len());
     }
 }

@@ -610,3 +610,5 @@ automatic fit to a foreign head. Example: [facial_surface_study.rhai](../example
   reflected nearest-surface error. Not a test of anatomy or aesthetics.
 
 All methods use local geometry checks; no global intersection guarantees.
+
+The head study uses the same authored shape at multiple resolutions. `facial_resolution_study.rhai` compares 32×16 and 64×32 skin grids with matching eye/ear tessellation scaling. The low-resolution complete head has a regression-test ceiling of 2,000 triangles; this is not an artistic quality guarantee. The mouth transition region is wider than the lip outline to avoid a reversed outer band. Rust and Rhai tests cover generated feature interfaces and execute both examples.

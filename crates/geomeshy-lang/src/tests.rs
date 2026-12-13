@@ -541,3 +541,16 @@ fn facial_editing_is_registered(){
     "#);
     assert!(m.boundary_loops().unwrap().is_empty());
 }
+
+#[test]
+fn facial_examples_execute_as_models(){
+    for src in [
+        include_str!("../../../examples/mesh_modifiers/facial_surface_study.rhai"),
+        include_str!("../../../examples/mesh_modifiers/facial_resolution_study.rhai"),
+    ]{
+        let m=run_model(src,None).unwrap().mesh;
+        assert!(!m.f.is_empty());
+        assert!(m.v.iter().all(|p|p.to_array().iter().all(|x|x.is_finite())));
+        assert!(m.grp().iter().any(|g|g.name=="lips"));
+    }
+}
