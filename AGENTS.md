@@ -2,6 +2,10 @@
 
 GeoMeshy is a local, code-driven 3D asset toolkit. The Rust workspace is the geometry engine, and every model, characters included, is generated procedurally from code. Choose the smallest suitable workflow, not a new engine.
 
+## Discover existing geometry engines first
+
+Before authoring any geometry, read the [task-to-tool routing index](docs/tool-discovery.md). Prefer native engines over recreating them from primitives. Use `geomeshy tools --query "your task"` (or MCP `discover_tools`) to locate current registrations, examples and documentation. If execution is unavailable, use the linked static table and API source directly. Check exact signatures before using a function; discovery does not execute a model.
+
 ## Start here (progressive disclosure)
 
 1. Check the current checkout/ref and working tree; do not assume an open PR is merged.
@@ -13,7 +17,11 @@ GeoMeshy is a local, code-driven 3D asset toolkit. The Rust workspace is the geo
 | --- | --- |
 | Static prop, mechanical asset | [Geo language](docs/geo-language.md), examples/robot_arm/robot_detail.geo |
 | Procedural geometry, clothing, organic creature | [Tool map: Rhai](docs/agent-tools.md#rhai-tool-map), examples/paladin/, examples/guardian/ |
-| Human or stylized character | [Tool map: Rhai](docs/agent-tools.md#rhai-tool-map), examples/paladin/, examples/guardian/ |
+| Human or stylized character | [Anatomy and facial routing](docs/tool-discovery.md#task-to-tool-routing-works-without-a-binary-or-mcp), examples/skeleton/organic_humanoid.rhai, examples/mesh_modifiers/facial_surface_study.rhai |
+| Face, facial expression, eyes, mouth, nose | [Facial engine and editing](docs/mesh-modifiers.md#facial-surface-foundation), examples/mesh_modifiers/facial_surface_study.rhai |
+| Rough or pointed geometry, smoothing, local polish | [Surface refinement](docs/mesh-modifiers.md#surface-refinement-engine), examples/mesh_modifiers/surface_refinement_study.rhai |
+| Holes, intersections, invalid topology | [Mesh repair](docs/mesh-modifiers.md#mesh-repair-engine), examples/mesh_modifiers/mesh_repair_study.rhai |
+| Hair, cloth, animation, CSG | [Native engine routing](docs/tool-discovery.md), examples/mesh_modifiers/ |
 | New mesh operations or topology changes | [Mesh modifiers](docs/mesh-modifiers.md), crates/geomeshy-lang/src/api.rs |
 | Retro isometric RPG assets | [Dark fantasy RPG workflow](docs/dark-fantasy-rpg.md), examples/dark_fantasy/ |
 | Buildings, terrain, vegetation | [Tool map: Rhai](docs/agent-tools.md#rhai-tool-map), examples/pagoda/, examples/island/, examples/diorama/ |
@@ -42,5 +50,7 @@ Rust MSRV is 1.80 (workspace manifest); use stable Rust. After dependencies are 
 - Keep generated outputs in ignored directories (`out/`). Commit gallery assets intentionally; never publish private reference meshes/textures or assets without redistribution rights. Record provenance.
 - Treat scripts and model inputs as untrusted until reviewed; MCP is local and read-only by default. Do not enable writes for an untrusted workspace.
 - For engine changes, run workspace tests and rebuild/inspect at least one character and one scenery example. Report checks actually run, failures and omissions; never imply CI passed merely because tests exist.
+
+When adding a new native capability, update its semantic route, example, contracts and tests (see [maintenance](docs/tool-discovery.md#maintenance)).
 
 See [the tool map](docs/agent-tools.md#branch-and-capability-status) for experimental PRs. Do not use experimental functionality as if it were in the current checkout.

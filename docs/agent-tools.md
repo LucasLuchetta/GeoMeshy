@@ -2,6 +2,10 @@
 
 This is a routing index, not a second API implementation. Start at [AGENTS.md](../AGENTS.md). Read the matching source/example for exact signatures; the checkout and its tests override this index if they disagree.
 
+## Discover by intent first
+
+Use the [task-to-tool index](tool-discovery.md) for advanced engines and runnable studies. `geomeshy tools --query "your task"` or read-only MCP `discover_tools` exposes source-derived Rhai registrations, categories and examples. This is not a callable schema; check overloads in api.rs. The curated table below is secondary to the checked-out registration source.
+
 ## Optional local image reconstruction
 
 For an explicit request to reconstruct a reference mesh from an RGBA image on CPU, see the [isolated SF3D experiment](../experiments/sf3d-cpu/README.md). It has its own Python environment and does not change the procedural Rust workflow.
@@ -33,6 +37,7 @@ From the repository root, run `cargo run --locked -p geomeshy-cli --bin geomeshy
 | Command (arguments after binary) | Use |
 | --- | --- |
 | `--help` | Discover the current syntax |
+| `tools [--query TEXT]` | Search native Rhai registrations, docs and examples |
 | `build MODEL --out out/candidate` | Build .geo or .rhai; writes model-stem PNG, JSON, GLB, OBJ, STL and HTML |
 | `render MODEL -o out/front.png --view front` | Single fixed view; also supports size, style, sun, background |
 | `beauty MODEL -o out/beauty.png` | Browser-based PBR shot (Chrome/Edge, GEOMESHY_BROWSER) |
@@ -62,6 +67,7 @@ MCP: initialize, call tools/list and use the advertised schemas. All file argume
 
 | Tool | Arguments | Access |
 | --- | --- | --- |
+| discover_tools | (query: string) | Read |
 | run_status | run | Read |
 | inspect_revision | run, revision | Read |
 | init_run | run, plan | Write |
@@ -70,7 +76,7 @@ MCP: initialize, call tools/list and use the advertised schemas. All file argume
 | finish_run | run | Write |
 | open_studio | run | Write |
 
-No generic MCP tool for arbitrary Rhai operations, image generation or texture baking is implied. Use the corresponding CLI/API instead. Keep the server local and run trusted scripts only.
+Discovery is read-only and does not invoke the returned Rhai functions. No generic MCP tool for arbitrary Rhai operations, image generation or texture baking is implied. Use the corresponding CLI/API instead. Keep the server local and run trusted scripts only.
 
 ## Retro RPG workflow
 

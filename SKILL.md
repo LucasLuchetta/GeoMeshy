@@ -12,7 +12,7 @@ reasoning behind the loop.
 
 ## Choose a workflow first
 
-Read [AGENTS.md](AGENTS.md) and the relevant section of [the tool map](docs/agent-tools.md). Build human and stylized characters procedurally, like every other model: no imported base meshes.
+Read [AGENTS.md](AGENTS.md) and [task-to-tool routing](docs/tool-discovery.md) before writing geometry. Search `geomeshy tools --query "your task"` or MCP `discover_tools` for existing native engines; read the relevant example and exact API registration. Do not recreate a face from primitive parts when the native facial engine fits, or invent a smoothing algorithm when native refinement covers the task. Build human and stylized characters procedurally, like every other model: no imported base meshes.
 
 ## Compact declarative models
 
@@ -87,6 +87,11 @@ silhouette, material separation, attachments and the intended game camera.
 | need | API |
 | --- | --- |
 | hard surface | `box`, `roundbox`, `cylinder`, `cone`, `lathe`, `tube` |
+| human anatomy and hands | `skeleton_graph`, `skin_wrap`, `skin_field` |
+| face and facial features | `facial_surface`, `facial_landmarks`, `eyelid_surface`, `nasal_surface` |
+| smooth rough or pointed mesh | `refine_surface`, `remove_spikes`, `normal_polish`, `preserve_volume` |
+| mesh repair | `repair_audit`, `sanitize_mesh`, `fill_small_holes` |
+| hair and clothing | `hair_bundle`, `strand_guides`, `cloth_state`, `cloth_simulate` |
 | organic volumes | `sdf::ellipsoid`, `sdf::capsule`, `sdf::smooth`, `sdf::mesh` |
 | repeatable scenery | `scenery::tree`, `scenery::pine`, `scenery::rocks`, `scenery::island` |
 | surface markings | `paint_where`, projected mesh patches |

@@ -35,6 +35,7 @@ use geomeshy_mesh::Mesh;
 
 mod api;
 mod declarative;
+pub mod discovery;
 
 pub use api::register;
 

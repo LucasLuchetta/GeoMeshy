@@ -62,6 +62,7 @@ impl Server {
         let s = json!({"type": "string"});
         let list = json!({"type": "array", "items": {"type": "string"}});
         let mut t = vec![
+            tool("discover_tools", "Discover native Rhai geometry capabilities before writing a model. Search by intent (face, smoothing, repair, hair, cloth, animation) or exact function name; returns documentation, examples and registration lines. Empty query lists categories. Read-only; does not execute geometry.", json!({"query": {"type":"string"}}), &[]),
             tool(
                 "run_status",
                 "Inspect the accepted and pending revisions of a local run.",
@@ -117,6 +118,13 @@ impl Server {
             return Err("this server is read-only; start it with --allow-build".into());
         }
         match name {
+            "discover_tools" => {
+                let query = match a.get("query") {
+                    None => "",
+                    Some(v) => v.as_str().ok_or("query must be a string")?,
+                };
+                Ok(geomeshy_lang::discovery::discover(query))
+            }
             "run_status" => run()?.status(),
             "inspect_revision" => {
                 let r = run()?;
@@ -154,7 +162,7 @@ impl Server {
                 Ok(
                     json!({"protocolVersion": version, "capabilities": {"tools": {"listChanged": false}},
                           "serverInfo": {"name": "GeoMeshy", "version": env!("CARGO_PKG_VERSION")},
-                          "instructions": "Inspect and drive GeoMeshy modeling runs. Paths are workspace-relative."}),
+                          "instructions": "Call discover_tools before authoring geometry; then use the referenced Rhai examples and signatures. Inspect and drive modeling runs. Paths are workspace-relative."}),
                 )
             }
             "ping" => Ok(json!({})),
@@ -234,7 +242,10 @@ mod tests {
         let tools = ro
             .handle(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}))
             .unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 2);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 3);
+        let found = ro.handle(&json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"discover_tools","arguments":{"query":"rosto"}}})).unwrap();
+        assert_eq!(found["result"]["isError"], json!(false));
+        assert!(found["result"]["structuredContent"]["categories"].as_array().unwrap().iter().any(|v|v["id"]=="facial"));
         let denied = ro.handle(&json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "init_run", "arguments": {"run": "r", "plan": "p.json"}}})).unwrap();
         assert_eq!(denied["result"]["isError"], json!(true));
         assert!(ro.scoped("../x").is_err());

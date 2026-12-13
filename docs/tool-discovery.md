@@ -1,0 +1,73 @@
+# Discover GeoMeshy tools before modeling
+
+**Start here for any modeling task.** GeoMeshy has native facial, anatomy,
+refinement, repair, topology, CSG, rigging, hair and cloth engines. Do not
+default to primitive assemblies just because they are easier to remember.
+
+## Search by intent
+
+CLI (from the repository root):
+
+```sh
+cargo run --locked -p geomeshy-cli --bin geomeshy -- tools
+cargo run --locked -p geomeshy-cli --bin geomeshy -- tools --query "refinar rosto"
+cargo run --locked -p geomeshy-cli --bin geomeshy -- tools --query "remove_spikes"
+```
+
+With the compiled CLI, run `geomeshy tools --query "hair"`. The same read-only
+index is exposed by MCP as `discover_tools` with optional string `query`.
+No build permissions or model execution are needed. Empty query lists
+categories; a query returns ranked categories, function names, source lines,
+and links to existing examples. Narrow the query when results are truncated.
+
+The index reads literal registrations embedded from the same Rhai API source
+at compile time, including `reg!`, `register_fn`, and the existing static
+modules. It is not runtime reflection: dynamic registrations, properties,
+built-in Rhai functions, and Rust-only operations are not enumerated. Names
+and locations are not full callable signatures. Read the relevant source and
+example to determine overloads, options, return types and constraints.
+
+## Task-to-tool routing (works without a binary or MCP)
+
+| User intent / search terms | Prefer existing native tools | Start from |
+| --- | --- | --- |
+| Human body, continuous anatomy, hand, low-poly | `skeleton_graph`, `skin_wrap`, `skin_field`, `decimate_qem`, `sdf::muscle_volume` | [organic body](../examples/skeleton/organic_humanoid.rhai), [2000 triangle study](../examples/skeleton/organic_humanoid_lowpoly.rhai), [arm and hand](../examples/skeleton/arm_and_hand.rhai) |
+| Face, head, eyes, nose, lips, ears / rosto, cabeça | `facial_surface`, `cranial_surface`, `facial_landmarks`, `eyelid_surface`, `nasal_surface`, `lip_surface`, `ear_surface` | [facial study](../examples/mesh_modifiers/facial_surface_study.rhai), [resolution study](../examples/mesh_modifiers/facial_resolution_study.rhai), [facial docs](mesh-modifiers.md#parametric-craniofacial-geometry) |
+| Fit or change face, expression, morph | `landmark_fit`, `facial_edge_loops`, `surface_fairing`, `facial_symmetry`, `morph_target`, `apply_morph`, `blend_morphs` | [facial editing](mesh-modifiers.md#facial-editing); start with the facial study above |
+| Smooth rough or pointy geometry / suavizar pontas | `refine_surface`, `remove_spikes`, `bilateral_smooth`, `taubin_smooth`, `preserve_volume`, `normal_polish` | [refinement study](../examples/mesh_modifiers/surface_refinement_study.rhai), [refinement docs](mesh-modifiers.md#surface-refinement-engine) |
+| Local surface repair, polish, masks | `spatial_mask`, `geodesic_mask`, `refine_masked`, `adaptive_polish`, `multiscale_polish`, `repair_patch`, `refinement_report` | [adaptive study](../examples/mesh_modifiers/adaptive_refinement_study.rhai), [multiscale study](../examples/mesh_modifiers/multiscale_refinement_study.rhai) |
+| Holes, invalid faces, overlap | `repair_audit`, `sanitize_mesh`, `repair_winding`, `self_intersections`, `fill_small_holes`, `excise_faces` | [repair study](../examples/mesh_modifiers/mesh_repair_study.rhai), [repair docs](mesh-modifiers.md#mesh-repair-engine) |
+| Boolean union, cut, remesh | `mesh_union`, `mesh_difference`, `mesh_intersection`, `voxel_remesh`, `mesh_shell` | [volumetric operators](../examples/mesh_modifiers/volumetric_operators.rhai) |
+| Topology, fewer triangles, bridge loops | `decimate_qem`, `recover_quads`, `isotropic_remesh`, `bridge_adaptive`, `weld_vertices` | [topology](../examples/mesh_modifiers/topology.rhai), [remeshing](../examples/mesh_modifiers/isotropic_remesh.rhai) |
+| Hair, beard, strands / cabelo | `hair_lock`, `hair_ribbon`, `hair_bundle`, `strand_guides` | [strand geometry](../examples/mesh_modifiers/procedural_strands.rhai) |
+| Clothes, cloth, cape / tecido | `cloth_state`, `pin_rest`, `cloth_simulate`, `cloth_mesh` | [cloth drape](../examples/mesh_modifiers/cloth_drape.rhai) |
+| Bones, weights, skeletal animation | `rig`, `bind_geodesic`, `skin_pose_dual`, `animation_clip`, `ik_fabrik`; CLI `skin` | [skin](../examples/mesh_modifiers/two_bone_skin.rhai), [animation](../examples/mesh_modifiers/procedural_animation.rhai) |
+| Sculpt, reshape, project | `sculpt_grab`, `sculpt_crease`, `lattice_deform`, `shrinkwrap`, `surface_correspondence` | [deformation](../examples/mesh_modifiers/deformation_fields.rhai), [projection](../examples/mesh_modifiers/surface_projection.rhai) |
+| Image to mesh on CPU (explicit request) | Separate experimental Python workflow, not a Rhai primitive | [neural lab](../experiments/neural-lab/README.md), [SF3D CPU](../experiments/sf3d-cpu/README.md) |
+
+These are starting points, not quality guarantees or a claim of complete
+automatic retopology, UV unwrap, or morph-target GLB export. The body and
+facial studies are engineering examples, not finished artistic character
+libraries. Mesh CSG is sampled; respect its documented limits.
+
+## Agent workflow
+
+1. Check the checkout/ref. Use this table, CLI search, or MCP discovery.
+2. Read the closest example and exact registration in
+   [api.rs](../crates/geomeshy-lang/src/api.rs), then the relevant
+   [contracts](mesh-modifiers.md). Use native operators before implementing
+   duplicate geometry algorithms or switching engines.
+3. Build a small candidate, inspect fixed views and JSON, then refine the
+   actual defect (proportions, silhouette, topology, contacts, roughness).
+4. Report the native capabilities used, measured triangles, output artifacts
+   and actual verification. If a capability is absent, distinguish missing
+   registration from missing docs or unavailable execution.
+
+## Maintenance
+
+When adding a native tool, register it in the Rhai API (if intended for Rhai),
+add or update a runnable example, document options/limits and add tests.
+Update the semantic route in discovery.rs when the new tool introduces a new
+intent or category. Add a row here when agents need a new workflow.
+Never hand-edit the dynamically extracted inventory. Verify with
+`cargo test --locked -p geomeshy-lang -p geomeshy-mcp`.

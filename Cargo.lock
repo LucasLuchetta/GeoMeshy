@@ -275,6 +275,7 @@ dependencies = [
 name = "geomeshy-mcp"
 version = "0.1.0"
 dependencies = [
+ "geomeshy-lang",
  "geomeshy-workflow",
  "serde_json",
 ]

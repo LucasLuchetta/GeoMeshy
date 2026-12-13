@@ -31,6 +31,8 @@ USAGE
   geomeshy compare <before.json> <after.json> [--allow-change P]... [--allow-removal P]...
                    [--min-triangle-ratio R] [--out FILE]
   geomeshy critic <reference.png> <candidate.png> [--view NAME] [--landmarks FILE]
+  geomeshy tools [--query TEXT]
+      Discover native Rhai capabilities, source locations and example recipes.
   geomeshy mcp --workspace <dir> [--allow-build]
   geomeshy --version | --help
 ";
@@ -382,6 +384,13 @@ fn cmd_critic(a: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn cmd_tools(a: &Args) -> Result<ExitCode, String> {
+    a.check(&["query"])?;
+    if !a.pos.is_empty() { return Err("tools: use --query TEXT".into()); }
+    print_json(&geomeshy_lang::discovery::discover(a.one("query").unwrap_or("")));
+    Ok(ExitCode::SUCCESS)
+}
+
 fn cmd_mcp(a: &Args) -> Result<ExitCode, String> {
     a.check(&["workspace", "allow-build"])?;
     let ws = a.one("workspace").ok_or("mcp: give --workspace <dir>")?;
@@ -419,6 +428,7 @@ fn main() -> ExitCode {
                 "run" => cmd_run(&a),
                 "compare" => cmd_compare(&a),
                 "critic" => cmd_critic(&a),
+                "tools" => cmd_tools(&a),
                 "mcp" => cmd_mcp(&a),
                 _ => Err(format!("unknown command {cmd}; see geomeshy --help")),
             })
