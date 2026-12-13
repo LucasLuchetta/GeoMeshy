@@ -186,3 +186,371 @@ fn topology_modifiers_and_deformations_are_available_to_rhai() {
     assert!(eval_mesh("box(1,1,1).solidify(0.1)").is_err());
     assert!(eval_mesh("box(1,1,1).bend(\"x\", \"x\", 30)").is_err());
 }
+
+#[test]
+fn skeleton_graph_builds_a_mirrored_arm() {
+    let m = mesh(
+        r#"
+        let g = skeleton_graph();
+        g.node("chest", [0, 1.3, 0], 0.15);
+        g.node("shoulder", [0.2, 1.35, 0], 0.06);
+        g.node("elbow", [0.4, 1.1, 0], 0.045, 1.3, 0.8);
+        g.node("wrist", [0.6, 0.9, 0], 0.03);
+        g.chain(["chest", "shoulder", "elbow", "wrist"]);
+        g.mirror_x();
+        g.build(#{ sides: 10, samples: 4 })
+        "#,
+    );
+    assert!(m.volume() > 0.0);
+    let (lo, hi) = m.bounds();
+    assert!((lo.x + hi.x).abs() < 1e-6, "mirrored arms are symmetric");
+    assert!(m.grp().iter().any(|g| g.name.starts_with("limb:") && g.name.contains("_mirror")), "{:?}", m.grp());
+}
+
+#[test]
+fn skeleton_errors_are_readable() {
+    let e = eval_mesh("let g = skeleton_graph(); g.node(\"a\", [0,0,0], 0.1); g.edge(\"a\", \"b\"); g.build()")
+        .unwrap_err();
+    assert!(e.contains("unknown node 'b'"), "{e}");
+    let e = eval_mesh("let g = skeleton_graph(); g.build(#{ nope: 1 })").unwrap_err();
+    assert!(e.contains("unknown option"), "{e}");
+}
+
+#[test]
+fn curves_and_profile_sweeps() {
+    let m = mesh(
+        r#"
+        let path = catmull_rom([[0,0,0],[0.3,0.5,0],[0.3,1,0.2]], 8);
+        sweep_profile(path, superellipse_profile(0.1, 0.05, 3.0, 24), [1.0, 1.5], 45)
+        "#,
+    );
+    assert!(m.volume() > 0.0);
+    let len = mesh_len("curve_length(bezier_curve([[0,0,0],[1,0,0],[2,0,0]], 9))");
+    assert!((len - 2.0).abs() < 1e-9);
+    let l = mesh(
+        "loft([[0,0,0],[0,1,0],[0,2,0]], [rect_profile(1,1), ellipse_profile(0.6,0.6,8), ellipse_profile(0.3,0.3,8)])",
+    );
+    assert!(l.volume() > 0.0);
+    assert!(eval_mesh("loft([[0,0,0],[0,1,0]], [rect_profile(1,1)])").unwrap_err().contains("one profile per path point"));
+}
+
+fn mesh_len(src: &str) -> f64 {
+    let mut e = rhai::Engine::new();
+    crate::api::register(&mut e);
+    e.eval::<f64>(src).unwrap()
+}
+
+#[test]
+fn skeleton_skin_wrap_is_available_to_rhai() {
+    let m = mesh(r#"
+        let g = skeleton_graph();
+        g.node("base", [0,0,0], 0.1);
+        g.node("top", [0,0.4,0], 0.1);
+        g.edge("base","top");
+        g.skin_wrap(#{resolution:0.035, max_triangles:10000})
+    "#);
+    assert!(m.volume() > 0.0);
+    assert_eq!(m.name, "skin");
+    let e = eval_mesh("let g = skeleton_graph(); g.skin_wrap(#{nope: 1})").unwrap_err();
+    assert!(e.contains("unknown option"), "{e}");
+}
+
+#[test]
+fn native_decimation_and_stitching_are_available() {
+    let m = mesh("icosphere(1.0, 2, 0xaaaaaa).decimate_qem(160)");
+    assert!(m.f.len() <= 160);
+    let m = mesh(r#"
+        let b = box(1,1,1).select_facing([0,-1,0],1);
+        let t = box(1,1,1).select_facing([0,1,0],1);
+        join([b,t]).bridge_boundaries(0,1,0xaaaaaa)
+    "#);
+    assert_eq!(m.f.len(),12);
+    assert!((m.volume()-1.0).abs()<1e-9);
+    assert!(eval_mesh("box(1,1,1).decimate_qem(0)").is_err());
+}
+
+#[test]
+fn native_sculpt_and_patch_are_available() {
+    let m=mesh("icosphere(1.0, 2, 0xaaaaaa).sculpt_inflate([0,0,1], [0.6,0.6,0.6], 0.03).sculpt_grab([0,0,1], 0.6, [0,0,0.02])");
+    assert!(m.bounds().1.z>1.0);
+    let p=mesh(r#"
+        let ctrl = [];
+        for j in 0..4 {
+            for i in 0..4 {
+                ctrl.push([i*1.0/3.0,j*1.0/3.0,0]);
+            }
+        }
+        bezier_patch(ctrl,8,6,0xaaaaaa)
+    "#);
+    assert_eq!(p.f.len(),96);
+    assert!(eval_mesh("box(1,1,1).sculpt_inflate([0,0,0],0,1)").is_err());
+    assert!(eval_mesh("bezier_patch([],8,8,0xffffff)").is_err());
+}
+
+#[test]
+fn implicit_anatomy_is_available_to_rhai() {
+    let m=mesh(r#"
+        let f = sdf::muscle_volume([0,0,0],[0,1,0],[0.04,0.05],[0.2,0.1],0.4,[1,0,0]);
+        let f = sdf::gaussian_offset(f,[0,0.4,0.1],[0.1,0.2,0.1],0.01);
+        sdf::mesh(f,#{lo:[-0.3,-0.15,-0.2],hi:[0.3,1.15,0.2],res:0.025})
+    "#);
+    assert!(m.volume()>0.0);
+    assert!(eval_mesh("sdf::mesh(sdf::muscle_volume([0,0,0],[0,1,0],[0.04,0.05],[0.2,0.1],0.4,[0,1,0]))").is_err());
+}
+
+#[test]
+fn adaptive_topology_tools_are_registered() {
+    let m=mesh("box(1,1,1).weld_vertices(0.00001)");
+    assert_eq!(m.v.len(),8);
+    let mut e=rhai::Engine::new();
+    crate::api::register(&mut e);
+    let q=e.eval::<rhai::Array>("box(1,1,1).recover_quads(5,0.3)").unwrap();
+    assert_eq!(q.len(),6);
+    assert!(e.eval::<bool>("box(1,1,1).validate_vertex_links()").unwrap());
+    assert!(eval_mesh("box(1,1,1).bridge_adaptive(0,1,0xaaaaaa)").is_err());
+}
+
+#[test]
+fn open_sweep_can_be_capped_in_rhai() {
+    let m=mesh(r#"
+        let m = sweep_profile_open([[0,0,0],[0,1,0]],ellipse_profile(0.2,0.2,12),1,0,0xaaaaaa);
+        m.fill_boundary(0,0.00001,0xaaaaaa).fill_boundary(0,0.00001,0xaaaaaa)
+    "#);
+    assert_eq!(m.f.len(),44);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert!(m.volume()>0.0);
+}
+
+#[test]
+fn spatial_queries_are_available_to_rhai() {
+    let mut e=rhai::Engine::new();
+    crate::api::register(&mut e);
+    let src=r#"
+        let target=box(1,1,1);
+        let b=target.bvh();
+        let h=b.raycast([0,0,2],[0,0,-2],3,true);
+        h.distance
+    "#;
+    assert!((e.eval::<f64>(src).unwrap()-1.5).abs()<1e-12);
+    assert!(e.eval::<bool>("let b=box(1,1,1).bvh(); b.nearest_surface([0,0,2],0.1)==()").unwrap());
+}
+
+#[test]
+fn projection_and_color_transfer_are_available_to_rhai() {
+    let m=mesh(r#"
+        let target=box(2,0.1,2,0x445566).select_facing([0,1,0],1);
+        let source=box(1,0.1,1).select_facing([0,1,0],1).move(0,0.4,0);
+        source.project_along(target.bvh(),[0,-1,0],false,true,#{max_distance:1,offset:0.01})
+            .transfer_face_colors(target,0.1)
+    "#);
+    assert!(m.v.iter().all(|p|(p.y-0.06).abs()<1e-10));
+    assert_eq!(m.c[0],geomeshy_core::hx(0x445566));
+    assert!(eval_mesh("box(1,1,1).shrinkwrap(box(1,1,1).bvh(),#{bad:1})").is_err());
+}
+
+#[test]
+fn edge_remeshing_operators_are_available() {
+    let m=mesh("box(1,1,1).split_long_edges(1.1).collapse_short_edges(0.01,45).flip_edges(45)");
+    assert_eq!(m.f.len(),24);
+    assert!((m.volume()-1.0).abs()<1e-10);
+}
+
+#[test]
+fn isotropic_remeshing_and_quality_are_registered(){
+    let m=mesh("box(1,1,1).isotropic_remesh(#{target_length:0.45,iterations:2})");
+    assert!(m.f.len()>12);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    let mut e=rhai::Engine::new();
+    crate::api::register(&mut e);
+    assert_eq!(e.eval::<rhai::INT>("box(1,1,1).mesh_quality().edges").unwrap(),18);
+    assert!(eval_mesh("box(1,1,1).isotropic_remesh(#{unknown:1})").is_err());
+}
+
+#[test]
+fn surface_analysis_is_registered(){
+    let mut e=rhai::Engine::new();
+    crate::api::register(&mut e);
+    let n=e.eval::<rhai::INT>("box(1,1,1).curvature_estimate().len()").unwrap();
+    assert_eq!(n,8);
+    let d=e.eval::<f64>("box(1,1,1).geodesic_distance([0],10)[0]").unwrap();
+    assert_eq!(d,0.0);
+}
+
+#[test]
+fn deformation_fields_are_registered(){
+    let m=mesh(r#"
+        let l=lattice([-0.5,-0.5,-0.5],[0.5,0.5,0.5],2,2,2);
+        l.set_offset(1,1,1,[0.05,0,0]);
+        let f=rbf_field([[0,0,0]],[[0,0.01,0]],0.5,0);
+        box(1,1,1).lattice_deform(l).rbf_deform(f)
+    "#);
+    assert_eq!(m.f.len(),12);
+    assert!(m.bounds().1.x>0.5);
+    assert!(eval_mesh("box(1,1,1).laplacian_deform([0,1],[[0,0,0]],4)").is_err());
+}
+
+#[test]
+fn spine_field_is_available_to_rhai(){
+    let m=mesh(r#"
+        let f=spine_field([[0,0,0],[0,1,0]],0,1);
+        box(0.1,1,0.1).move(0,0.5,0).spine_deform(f)
+    "#);
+    assert_eq!(m.f.len(),12);
+    assert!((m.volume()-0.01).abs()<1e-10);
+}
+
+#[test]
+fn rig_and_skin_are_registered(){
+    let m=mesh(r#"
+        let r=rig();
+        r.bone("root","",[0,0,0],[0,1,0]);
+        r.bone("tip","root",[0,1,0],[0,2,0]);
+        let m=box(0.2,2,0.2).move(0,1,0);
+        let s=m.bind_distance(r,0.05,4);
+        let p=r.bind_pose();
+        p.rotate_bone("root",[0,0,1],90);
+        s.skin_pose(p)
+    "#);
+    assert_eq!(m.f.len(),12);
+    assert!(m.bounds().0.x< -1.9);
+    assert!((m.volume()-0.08).abs()<1e-9);
+}
+
+#[test]
+fn advanced_skinning_is_registered(){
+    let m=mesh(r#"
+        let r=rig();
+        r.bone("root","",[0,0,0],[0,1,0]);
+        let s=box(1,1,1).bind_geodesic(r,[[0]],0.1,4,10);
+        let a=r.bind_pose();
+        let b=r.bind_pose();
+        b.rotate_bone("root",[0,0,1],90);
+        s.skin_pose_dual(a.pose_blend(b,0.5))
+    "#);
+    assert!((m.volume()-1.0).abs()<1e-9);
+}
+
+#[test]
+fn animation_and_ik_are_registered(){
+    let mut e=rhai::Engine::new();
+    crate::api::register(&mut e);
+    let ok=e.eval::<bool>(r#"
+        let r=rig();
+        r.bone("a","",[0,0,0],[0,1,0]);
+        r.bone("b","a",[0,1,0],[0,2,0]);
+        let p=r.bind_pose();
+        let q=p.ik_two_bone("a","b",[1,1,0],[0,0,1],0.00001);
+        let c=animation_clip(r,"bend",1,"linear");
+        c.keyframe(0,p);
+        c.keyframe(1,q.pose);
+        let end=c.sample_animation(1,false).tip_position("b");
+        q.converged && (end-vec3(1,1,0)).length()<0.00001
+    "#).unwrap();
+    assert!(ok);
+}
+
+#[test]
+fn fabrik_and_hinge_are_registered(){
+    let mut e=rhai::Engine::new();
+    crate::api::register(&mut e);
+    assert!(e.eval::<bool>(r#"
+        let r=rig();
+        r.bone("a","",[0,0,0],[0,1,0]);
+        r.bone("b","a",[0,1,0],[0,2,0]);
+        let p=r.bind_pose();
+        let q=p.ik_fabrik("a","b",[1,1,0],0.00001,128);
+        let limited=q.pose.limit_hinge("b",[0,0,1],-45,45);
+        q.converged && limited.tip_position("b").length()>0
+    "#).unwrap());
+}
+
+#[test]
+fn solid_distance_queries_are_registered(){
+    let mut e=rhai::Engine::new();crate::api::register(&mut e);
+    assert_eq!(e.eval::<f64>("let m=box(2,2,2); let s=m.solid_index(); s.signed_distance([0,0,0])").unwrap(),-1.);
+    assert!(e.eval::<bool>("let s=box(2,2,2).solid_index(); s.contains_point([0,0,0])").unwrap());
+    assert_eq!(e.eval::<rhai::INT>("let b=box(2,2,2).bvh(); b.raycast_all([0.2,0.3,3],[0,0,-1],10,false).len()").unwrap(),2);
+}
+
+#[test]
+fn volume_grid_is_registered(){
+    let m=mesh(r#"
+        let g=sdf::volume_grid(sdf::sphere([0,0,0],0.73),[-1.17,-1.17,-1.17],[1.17,1.17,1.17],0.08);
+        g.grid_extract(0,0xaaaaaa,100000)
+    "#);
+    assert!(!m.f.is_empty());
+    assert!(m.boundary_loops().unwrap().is_empty());
+}
+
+#[test]
+fn sampled_mesh_booleans_are_registered(){
+    let m=mesh(r#"
+        let a=box(1,1,1);
+        let b=box(1,1,1).move(0.5,0,0);
+        a.mesh_difference(b,#{res:0.08,color:0x8899aa})
+    "#);
+    assert!((m.volume()-0.5).abs()<0.13);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert!(eval_mesh("box(1,1,1).mesh_offset(0.1,#{unknown:1})").is_err());
+}
+
+#[test]
+fn cloth_simulation_is_registered(){
+    let m=mesh(r#"
+        let panel=box(0.4,0.02,0.4).select_facing([0,1,0],1).move(0,0.8,0);
+        let s=panel.cloth_state();
+        let solid=box(1,1,1).solid_index();
+        s.cloth_simulate(solid,#{steps:40,clearance:0.02}).cloth_mesh()
+    "#);
+    assert!(m.v.iter().all(|p|p.y>=0.51999));
+}
+
+#[test]
+fn strand_geometry_is_registered(){
+    let m=mesh(r#"
+        let g=curl_guide([[0,0,0],[0,1,0]],0.03,1,16);
+        hair_bundle(g,#{count:4,samples:12,sides:5,width:0.02,depth:0.01,
+            spread:0.03,seed:3,max_triangles:500})
+    "#);
+    assert_eq!(m.f.len(),480);
+    assert!(m.boundary_loops().unwrap().is_empty());
+}
+
+#[test]
+fn coons_surface_is_registered(){
+    let m=mesh("coons_patch([[0,0,0],[1,0,0]],[[0,1,0],[1,1,0]],[[0,0,0],[0,1,0]],[[1,0,0],[1,1,0]],8,4,0xaaaaaa)");
+    assert_eq!(m.f.len(),64);
+}
+
+#[test]
+fn facial_surface_engine_is_registered(){
+    let m=mesh("facial_skin(#{segments:32,rows:16,jaw:1.1,nose:1.2})");
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert!(m.grp().iter().any(|g|g.name=="lips"));
+    assert!(m.f.len()<2000);
+    assert!(eval_mesh("facial_surface(#{rows:1})").is_err());
+}
+
+#[test]
+fn facial_editing_is_registered(){
+    let m=mesh(r#"
+        let base=facial_skin(#{segments:32,rows:16});
+        let edited=base.landmark_fit([[0,0.1,0.1]],[[0,0.1,0.101]],0.04,0.001);
+        let target=base.morph_target(edited);
+        target.apply_morph(0.5)
+    "#);
+    assert!(m.boundary_loops().unwrap().is_empty());
+}
+
+#[test]
+fn facial_examples_execute_as_models(){
+    for src in [
+        include_str!("../../../examples/mesh_modifiers/facial_surface_study.rhai"),
+        include_str!("../../../examples/mesh_modifiers/facial_resolution_study.rhai"),
+    ]{
+        let m=run_model(src,None).unwrap().mesh;
+        assert!(!m.f.is_empty());
+        assert!(m.v.iter().all(|p|p.to_array().iter().all(|x|x.is_finite())));
+        assert!(m.grp().iter().any(|g|g.name=="lips"));
+    }
+}

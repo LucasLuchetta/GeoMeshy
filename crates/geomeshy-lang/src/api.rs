@@ -660,6 +660,91 @@ fn register_mesh(e: &mut Engine) {
     e.register_fn("solidify", |m: &mut Mesh, thickness: Dynamic| -> Res<Mesh> {
         m.solidify(num(&thickness)?).map_err(|msg| msg.into())
     });
+    e.register_fn("decimate_qem", |m: &mut Mesh, target: Dynamic| -> Res<Mesh> {
+        serr(m.decimate_qem(count(&target, "target triangles")?))
+    });
+    e.register_fn("boundary_loops", |m: &mut Mesh| -> Res<Array> {
+        Ok(serr(m.boundary_loops())?.into_iter().map(|ring| {
+            Dynamic::from_array(ring.into_iter().map(|i|Dynamic::from(i as INT)).collect())
+        }).collect())
+    });
+    e.register_fn("bridge_boundaries", |m: &mut Mesh, first: Dynamic, second: Dynamic, color: Dynamic| -> Res<Mesh> {
+        serr(m.bridge_boundaries(count(&first, "first loop")?, count(&second, "second loop")?, rgb(&color)?))
+    });
+    e.register_fn("weld_vertices", |m: &mut Mesh, tolerance: Dynamic| -> Res<Mesh> {
+        serr(m.weld_vertices(num(&tolerance)?))
+    });
+    e.register_fn("validate_vertex_links", |m: &mut Mesh| -> Res<bool> {
+        serr(geomeshy_mesh::weld::validate_vertex_links(m))?;
+        Ok(true)
+    });
+    e.register_fn("bridge_adaptive", |m: &mut Mesh, first: Dynamic, second: Dynamic, color: Dynamic| -> Res<Mesh> {
+        serr(m.bridge_adaptive(count(&first,"first loop")?,count(&second,"second loop")?,rgb(&color)?))
+    });
+    e.register_fn("recover_quads", |m: &mut Mesh, angle: Dynamic, quality: Dynamic| -> Res<Array> {
+        Ok(serr(m.recover_quads(num(&angle)?,num(&quality)?))?.into_iter().map(|p| {
+            let mut row=Map::new();
+            row.insert("vertices".into(),Dynamic::from_array(p.vertices.into_iter().map(|i|Dynamic::from(i as INT)).collect()));
+            row.insert("source_faces".into(),Dynamic::from_array(p.source_faces.into_iter().map(|i|Dynamic::from(i as INT)).collect()));
+            Dynamic::from_map(row)
+        }).collect())
+    });
+    e.register_fn("fill_boundary", |m: &mut Mesh, index: Dynamic, tolerance: Dynamic, color: Dynamic| -> Res<Mesh> {
+        serr(m.fill_boundary(count(&index,"loop index")?,num(&tolerance)?,rgb(&color)?))
+    });
+    e.register_fn("split_long_edges",|m:&mut Mesh,length:Dynamic|->Res<Mesh>{
+        serr(m.split_long_edges(num(&length)?))
+    });
+    e.register_fn("collapse_short_edges",|m:&mut Mesh,length:Dynamic,angle:Dynamic|->Res<Mesh>{
+        serr(m.collapse_short_edges(num(&length)?,num(&angle)?))
+    });
+    e.register_fn("flip_edges",|m:&mut Mesh,angle:Dynamic|->Res<Mesh>{
+        serr(m.flip_edges(num(&angle)?))
+    });
+    e.register_fn("tangential_relax",|m:&mut Mesh,strength:Dynamic,n:Dynamic,angle:Dynamic|->Res<Mesh>{
+        serr(m.tangential_relax(num(&strength)?,count(&n,"iterations")?,num(&angle)?))
+    });
+    e.register_fn("isotropic_remesh",|m:&mut Mesh,o:Map|->Res<Mesh>{
+        let mut opt=geomeshy_mesh::isotropic::RemeshOptions::default();
+        for (k,v) in &o{
+            match k.as_str(){
+                "target_length"=>opt.target_length=num(v)?,
+                "iterations"=>opt.iterations=count(v,"iterations")?,
+                "feature_angle"=>opt.feature_angle=num(v)?,
+                "relax_strength"=>opt.relax_strength=num(v)?,
+                "reproject"=>opt.reproject=v.as_bool().map_err(|_|->Box<EvalAltResult>{"reproject must be boolean".into()})?,
+                other=>return err(format!("isotropic_remesh: unknown option '{other}'")),
+            }
+        }
+        serr(m.isotropic_remesh(opt))
+    });
+    e.register_fn("mesh_quality",|m:&mut Mesh|->Res<Map>{
+        let q=serr(m.mesh_quality())?;
+        let mut row=Map::new();
+        row.insert("edges".into(),Dynamic::from(q.edges as INT));
+        for (k,v) in [("min_edge",q.min_edge),("mean_edge",q.mean_edge),("max_edge",q.max_edge),
+            ("edge_cv",q.edge_cv),("min_triangle_quality",q.min_triangle_quality),("mean_triangle_quality",q.mean_triangle_quality)]{
+            row.insert(k.into(),Dynamic::from_float(v));
+        }
+        Ok(row)
+    });
+    e.register_fn("geodesic_distance",|m:&mut Mesh,seeds:Array,max:Dynamic|->Res<Array>{
+        if m.v.len()>50_000{return err("geodesic_distance: Rhai output limited to 50k vertices");}
+        let seeds=seeds.iter().map(|v|count(v,"seed vertex")).collect::<Res<Vec<_>>>()?;
+        Ok(serr(m.geodesic_distance(&seeds,num(&max)?))?.into_iter()
+            .map(|d|d.map(Dynamic::from_float).unwrap_or(Dynamic::UNIT)).collect())
+    });
+    e.register_fn("curvature_estimate",|m:&mut Mesh|->Res<Array>{
+        if m.v.len()>50_000{return err("curvature_estimate: Rhai output limited to 50k vertices");}
+        Ok(serr(m.curvature_estimate())?.into_iter().map(|c|{
+            let mut row=Map::new();
+            row.insert("angle_defect".into(),Dynamic::from_float(c.angle_defect));
+            row.insert("area".into(),Dynamic::from_float(c.area));
+            row.insert("gaussian".into(),c.gaussian.map(Dynamic::from_float).unwrap_or(Dynamic::UNIT));
+            row.insert("boundary".into(),Dynamic::from(c.boundary));
+            Dynamic::from_map(row)
+        }).collect())
+    });
     e.register_fn("outward", |m: &mut Mesh| m.clone().outward());
     e.register_fn("join", |parts: Array| -> Res<Mesh> {
         let ms: Vec<Mesh> = parts
@@ -722,6 +807,54 @@ fn mesh_options(o: &Map) -> Res<MeshOptions> {
 }
 
 fn register_sdf(e: &mut Engine) {
+    use sdf::VolumeGrid;
+    fn volume_options(o:Map)->Res<sdf::VolumeOptions>{
+        let mut v=sdf::VolumeOptions::default();
+        for (k,x) in &o{
+            match k.as_str(){
+                "res"=>v.res=num(x)?,
+                "color"=>v.color=rgb(x)?,
+                "max_triangles"=>v.max_triangles=count(x,"max triangles")?,
+                other=>return err(format!("mesh volume: unknown option '{other}'")),
+            }
+        }
+        Ok(v)
+    }
+    e.register_fn("mesh_to_sdf",|m:&mut Mesh|->Res<Sdf>{serr(sdf::mesh_to_sdf(m))});
+    e.register_fn("mesh_to_udf",|m:&mut Mesh|->Res<Sdf>{serr(sdf::mesh_to_udf(m))});
+    e.register_fn("mesh_union",|m:&mut Mesh,b:Mesh,o:Map|->Res<Mesh>{
+        serr(sdf::mesh_boolean(m,&b,sdf::BooleanOp::Union,volume_options(o)?))
+    });
+    e.register_fn("mesh_difference",|m:&mut Mesh,b:Mesh,o:Map|->Res<Mesh>{
+        serr(sdf::mesh_boolean(m,&b,sdf::BooleanOp::Difference,volume_options(o)?))
+    });
+    e.register_fn("mesh_intersection",|m:&mut Mesh,b:Mesh,o:Map|->Res<Mesh>{
+        serr(sdf::mesh_boolean(m,&b,sdf::BooleanOp::Intersection,volume_options(o)?))
+    });
+    e.register_fn("mesh_smooth_union",|m:&mut Mesh,b:Mesh,k:Dynamic,o:Map|->Res<Mesh>{
+        serr(sdf::mesh_boolean(m,&b,sdf::BooleanOp::SmoothUnion(num(&k)?),volume_options(o)?))
+    });
+    e.register_fn("mesh_union_many",|ms:Array,k:Dynamic,o:Map|->Res<Mesh>{
+        if ms.len()>16{return err("mesh_union_many: at most 16 meshes");}
+        let ms=ms.into_iter().map(|d|d.try_cast::<Mesh>().ok_or_else(||"mesh_union_many: expected Mesh".into())).collect::<Res<Vec<_>>>()?;
+        serr(sdf::mesh_union_many(&ms,num(&k)?,volume_options(o)?))
+    });
+    e.register_fn("voxel_remesh",|m:&mut Mesh,o:Map|->Res<Mesh>{serr(sdf::voxel_remesh(m,volume_options(o)?))});
+    e.register_fn("mesh_offset",|m:&mut Mesh,d:Dynamic,o:Map|->Res<Mesh>{serr(sdf::mesh_offset(m,num(&d)?,volume_options(o)?))});
+    e.register_fn("mesh_shell",|m:&mut Mesh,inner:Dynamic,outer:Dynamic,o:Map|->Res<Mesh>{
+        serr(sdf::mesh_shell(m,num(&inner)?,num(&outer)?,volume_options(o)?))
+    });
+    e.register_fn("mesh_thicken",|m:&mut Mesh,d:Dynamic,o:Map|->Res<Mesh>{serr(sdf::mesh_thicken(m,num(&d)?,volume_options(o)?))});
+
+    e.register_type_with_name::<VolumeGrid>("VolumeGrid")
+        .register_get("sample_count",|g:&mut VolumeGrid|g.sample_count() as INT)
+        .register_get("dims",|g:&mut VolumeGrid|->Array{g.dims().into_iter().map(|n|Dynamic::from(n as INT)).collect()});
+    e.register_fn("grid_eval",|g:&mut VolumeGrid,p:Dynamic|->Res<f64>{serr(g.evaluate(pt(&p)?))});
+    e.register_fn("grid_volume",|g:&mut VolumeGrid,iso:Dynamic|->Res<f64>{serr(g.estimate_volume(num(&iso)?))});
+    e.register_fn("grid_extract",|g:&mut VolumeGrid,iso:Dynamic,c:Dynamic,max:Dynamic|->Res<Mesh>{
+        serr(g.extract(num(&iso)?,rgb(&c)?,count(&max,"max triangles")?))
+    });
+
     e.register_type_with_name::<Sdf>("Sdf");
     e.register_type_with_name::<Part>("Part");
     e.register_type_with_name::<Scene>("Scene");
@@ -729,6 +862,20 @@ fn register_sdf(e: &mut Engine) {
         Ok(f.eval(pt(&p)?))
     });
     let mut m = Module::new();
+    m.set_native_fn("volume_grid",|f:Dynamic,lo:Dynamic,hi:Dynamic,step:Dynamic|->Res<VolumeGrid>{
+        serr(VolumeGrid::sample(&sdf_of(&f)?,pt(&lo)?,pt(&hi)?,num(&step)?))
+    });
+    m.set_native_fn("muscle_volume", |a: Dynamic, b: Dynamic, tendon: Dynamic, belly: Dynamic, peak: Dynamic, width: Dynamic| -> Res<Sdf> {
+        let pair = |d: &Dynamic| -> Res<[f64;2]> {
+            let p = nums(d)?;
+            if p.len()!=2 { return err("muscle_volume: expected two radii"); }
+            Ok([p[0],p[1]])
+        };
+        serr(sdf::muscle_volume(pt(&a)?,pt(&b)?,pair(&tendon)?,pair(&belly)?,num(&peak)?,pt(&width)?))
+    });
+    m.set_native_fn("gaussian_offset", |f: Dynamic, p: Dynamic, sigma: Dynamic, amount: Dynamic| -> Res<Sdf> {
+        serr(sdf::gaussian_offset(&sdf_of(&f)?,pt(&p)?,pt(&sigma)?,num(&amount)?))
+    });
     m.set_native_fn("sphere", |c: Dynamic, r: Dynamic| {
         Ok(sdf::sphere(pt(&c)?, num(&r)?))
     });
@@ -1085,6 +1232,17 @@ pub fn register(e: &mut Engine) {
     register_procedural(e);
     register_checks(e);
     register_surface(e);
+    register_spatial(e);
+    register_sculpt(e);
+    register_face_surfaces(e);
+    register_facial(e);
+    register_facial_edit(e);
+    register_deform(e);
+    register_rig(e);
+    register_animation(e);
+    register_cloth(e);
+    register_strands(e);
+    register_skeleton(e);
 }
 
 /// Surface detail without UVs: displacement, 3D noise, baked occlusion, grain.
@@ -1143,4 +1301,610 @@ fn register_surface(e: &mut Engine) {
             Ok(surface::grain(m, num(&scale)?, num(&amount)?, seed))
         },
     );
+}
+
+fn serr<T>(r: Result<T, String>) -> Res<T> {
+    r.map_err(|m| m.into())
+}
+
+fn points_out(v: Vec<Vec3>) -> Array {
+    v.into_iter().map(Dynamic::from).collect()
+}
+
+/// `n`, `[sx, sy]`, or a list of either (one per path point) -> `[sx, sy]` list.
+fn scales(d: &Dynamic) -> Res<Vec<[f64; 2]>> {
+    if let Ok(x) = num(d) {
+        return Ok(vec![[x, x]]);
+    }
+    let a = d.read_lock::<Array>().ok_or("scale: a number, [sx, sy] or a list of them")?;
+    if a.len() == 2 && a.iter().all(|x| num(x).is_ok()) {
+        return Ok(vec![[num(&a[0])?, num(&a[1])?]]);
+    }
+    a.iter()
+        .map(|x| {
+            if let Ok(v) = num(x) {
+                return Ok([v, v]);
+            }
+            let q = x.read_lock::<Array>().ok_or("scale: a number or [sx, sy]")?;
+            if q.len() != 2 {
+                return err("scale: a number or [sx, sy]");
+            }
+            Ok([num(&q[0])?, num(&q[1])?])
+        })
+        .collect()
+}
+
+/// Curves, profile sweeps, lofts and the node-and-edge skeleton graph.
+fn register_skeleton(e: &mut Engine) {
+    use geomeshy_curves::{self as curves, Profile, SweepSpec};
+    use geomeshy_skeleton::{BuildOptions, Interp, SkeletonGraph};
+
+    // Curves -> point lists usable by tube(), sweep_profile() and loft().
+    reg!(e, "bezier_curve", |c, n| Ok(points_out(serr(curves::bezier(
+        &points(&c)?,
+        count(&n, "samples")?
+    ))?)));
+    reg!(e, "catmull_rom", |c, n| Ok(points_out(serr(curves::catmull_rom(
+        &points(&c)?,
+        count(&n, "samples per segment")?
+    ))?)));
+    reg!(e, "bspline", |c, d, n| Ok(points_out(serr(curves::bspline(
+        &points(&c)?,
+        count(&d, "degree")?,
+        count(&n, "samples")?
+    ))?)));
+    reg!(e, "resample_curve", |c, n| Ok(points_out(serr(curves::resample(
+        &points(&c)?,
+        count(&n, "samples")?
+    ))?)));
+    reg!(e, "curve_length", |c| Ok(curves::length(&points(&c)?)));
+
+    // Profiles: closed 2D cross-sections in meters.
+    e.register_type_with_name::<Profile>("Profile")
+        .register_get("count", |p: &mut Profile| p.len() as INT);
+    reg!(e, "ellipse_profile", |rx, ry, n| Ok(serr(Profile::ellipse(
+        num(&rx)?,
+        num(&ry)?,
+        count(&n, "points")?
+    ))?));
+    reg!(e, "superellipse_profile", |rx, ry, x, n| Ok(serr(Profile::superellipse(
+        num(&rx)?,
+        num(&ry)?,
+        num(&x)?,
+        count(&n, "points")?
+    ))?));
+    reg!(e, "rect_profile", |w, h| Ok(serr(Profile::rect(num(&w)?, num(&h)?))?));
+    reg!(e, "profile", |pts| Ok(serr(Profile::new(
+        pair_list(&pts)?.into_iter().map(|(x, y)| [x, y]).collect()
+    ))?));
+    e.register_fn("resample", |p: &mut Profile, n: INT| -> Res<Profile> {
+        serr(p.resample(n.max(0) as usize))
+    });
+    e.register_fn("lerp", |a: &mut Profile, b: Profile, t: Dynamic| -> Res<Profile> {
+        serr(a.lerp(&b, num(&t)?))
+    });
+
+    let sweep = |path: Dynamic, p: Profile, sc: Dynamic, twist: f64, c: Rgb| -> Res<Mesh> {
+        let spec = SweepSpec { profile: &p, end_profile: None, scale: scales(&sc)?, twist_deg: twist, caps: true, reference: None };
+        Ok(serr(curves::sweep(&points(&path)?, &spec, c))?.mesh)
+    };
+    e.register_fn("sweep_profile", move |path: Dynamic, p: Profile, sc: Dynamic| {
+        sweep(path, p, sc, 0.0, DEFAULT_COLOR)
+    });
+    e.register_fn("sweep_profile", move |path: Dynamic, p: Profile, sc: Dynamic, twist: Dynamic| {
+        sweep(path, p, sc, num(&twist)?, DEFAULT_COLOR)
+    });
+    e.register_fn(
+        "sweep_profile",
+        move |path: Dynamic, p: Profile, sc: Dynamic, twist: Dynamic, c: Dynamic| {
+            sweep(path, p, sc, num(&twist)?, rgb(&c)?)
+        },
+    );
+    e.register_fn("sweep_profile_open", |path: Dynamic, p: Profile, sc: Dynamic, twist: Dynamic, c: Dynamic| -> Res<Mesh> {
+        let spec = SweepSpec { profile: &p, end_profile: None, scale: scales(&sc)?,
+            twist_deg: num(&twist)?, caps: false, reference: None };
+        Ok(serr(curves::sweep(&points(&path)?, &spec, rgb(&c)?))?.mesh)
+    });
+    // One profile per path point, e.g. a limb that turns from a box into a cylinder.
+    e.register_fn("loft", |path: Dynamic, profiles: Array| -> Res<Mesh> {
+        let path = points(&path)?;
+        let profs: Vec<Profile> = profiles
+            .into_iter()
+            .map(|d| d.try_cast::<Profile>().ok_or_else(|| "loft: expected a list of profiles".into()))
+            .collect::<Result<_, Box<EvalAltResult>>>()?;
+        if profs.len() != path.len() {
+            return err("loft: one profile per path point");
+        }
+        let n = profs.iter().map(Profile::len).max().unwrap_or(3);
+        let fr = serr(curves::frames(&path))?;
+        let sections = fr
+            .iter()
+            .zip(&profs)
+            .map(|(f, p)| {
+                Ok(curves::Section { origin: f.pos, u: f.normal, v: f.binormal, ring: p.resample(n)? })
+            })
+            .collect::<Result<Vec<_>, String>>();
+        Ok(serr(curves::loft(&serr(sections)?, true, DEFAULT_COLOR))?.mesh)
+    });
+
+    // Skeleton graph: named nodes with radius, connected by edges, built into limbs.
+    e.register_type_with_name::<SkeletonGraph>("SkeletonGraph")
+        .register_get("node_count", |g: &mut SkeletonGraph| g.nodes.len() as INT)
+        .register_get("edge_count", |g: &mut SkeletonGraph| g.edges.len() as INT);
+    e.register_fn("skeleton_graph", SkeletonGraph::new);
+    e.register_fn("node", |g: &mut SkeletonGraph, name: &str, p: Dynamic, r: Dynamic| -> Res<()> {
+        serr(g.add_node(name, pt(&p)?, num(&r)?))
+    });
+    e.register_fn(
+        "node",
+        |g: &mut SkeletonGraph, name: &str, p: Dynamic, r: Dynamic, w: Dynamic, d: Dynamic| -> Res<()> {
+            serr(g.add_node(name, pt(&p)?, num(&r)?))?;
+            serr(g.set_profile(name, num(&w)?, num(&d)?))
+        },
+    );
+    e.register_fn("profile", |g: &mut SkeletonGraph, name: &str, w: Dynamic, d: Dynamic| -> Res<()> {
+        serr(g.set_profile(name, num(&w)?, num(&d)?))
+    });
+    e.register_fn("edge", |g: &mut SkeletonGraph, a: &str, b: &str| -> Res<()> { serr(g.add_edge(a, b)) });
+    e.register_fn("chain", |g: &mut SkeletonGraph, names: Array| -> Res<()> {
+        let names: Vec<String> = names.into_iter().map(|d| d.to_string()).collect();
+        serr(g.chain(&names))
+    });
+    e.register_fn("mirror_x", |g: &mut SkeletonGraph| -> Res<()> { serr(g.mirror_x()) });
+    let build = |g: &SkeletonGraph, o: Map| -> Res<Mesh> {
+        let mut opt = BuildOptions::default();
+        for (k, v) in &o {
+            match k.as_str() {
+                "sides" => opt.sides = count(v, "sides")?,
+                "samples" => opt.samples = count(v, "samples")?,
+                "color" => opt.color = rgb(v)?,
+                "joints" => opt.joints = v.as_bool().map_err(|_| "joints: true or false")?,
+                "interpolation" => {
+                    opt.interpolation = match v.clone().into_string()?.as_str() {
+                        "linear" => Interp::Linear,
+                        "catmull_rom" => Interp::CatmullRom,
+                        other => return err(format!("interpolation: 'linear' or 'catmull_rom', got '{other}'")),
+                    }
+                }
+                other => return err(format!("build: unknown option '{other}'")),
+            }
+        }
+        serr(g.build(&opt))
+    };
+    e.register_fn("build", move |g: &mut SkeletonGraph| build(g, Map::new()));
+    e.register_fn("build", move |g: &mut SkeletonGraph, o: Map| build(g, o));
+
+    // Organic exterior surface from the graph, preserving the existing build API.
+    fn skin_options(o: Map) -> Res<geomeshy_skeleton::SkinOptions> {
+        let mut opt = geomeshy_skeleton::SkinOptions::default();
+        for (k, v) in &o {
+            match k.as_str() {
+                "resolution" => opt.resolution = num(v)?,
+                "smoothness" => opt.smoothness = num(v)?,
+                "offset" => opt.offset = num(v)?,
+                "samples" => opt.samples = count(v, "samples")?,
+                "relax" => opt.relax = count(v, "relax")?,
+                "max_triangles" => opt.max_triangles = count(v, "max_triangles")?,
+                "color" => opt.color = rgb(v)?,
+                "interpolation" => {
+                    opt.interpolation = match v.clone().into_string()?.as_str() {
+                        "linear" => Interp::Linear,
+                        "catmull_rom" => Interp::CatmullRom,
+                        other => return err(format!("skin: unknown interpolation '{other}'")),
+                    };
+                }
+                other => return err(format!("skin: unknown option '{other}'")),
+            }
+        }
+        Ok(opt)
+    }
+    e.register_fn("skin_wrap", |g: &mut SkeletonGraph| -> Res<Mesh> {
+        serr(g.skin_wrap(&geomeshy_skeleton::SkinOptions::default()))
+    });
+    e.register_fn("skin_wrap", |g: &mut SkeletonGraph, o: Map| -> Res<Mesh> {
+        serr(g.skin_wrap(&skin_options(o)?))
+    });
+    e.register_fn("skin_field", |g: &mut SkeletonGraph| -> Res<Sdf> {
+        serr(g.skin_field(&geomeshy_skeleton::SkinOptions::default()))
+    });
+    e.register_fn("skin_field", |g: &mut SkeletonGraph, o: Map| -> Res<Sdf> {
+        serr(g.skin_field(&skin_options(o)?))
+    });
+
+}
+
+fn register_sculpt(e: &mut Engine) {
+    use geomeshy_mesh::sculpt::Brush;
+    let brush = |p: Dynamic, r: Dynamic| -> Res<Brush> {
+        let radii = match num(&r) {
+            Ok(x) => Vec3::new(x,x,x),
+            Err(_) => pt(&r)?,
+        };
+        serr(Brush::new(pt(&p)?,radii))
+    };
+    e.register_fn("sculpt_inflate", move |m: &mut Mesh, p: Dynamic, r: Dynamic, amount: Dynamic| -> Res<Mesh> {
+        serr(m.sculpt_inflate(brush(p,r)?,num(&amount)?))
+    });
+    e.register_fn("sculpt_grab", move |m: &mut Mesh, p: Dynamic, r: Dynamic, delta: Dynamic| -> Res<Mesh> {
+        serr(m.sculpt_grab(brush(p,r)?,pt(&delta)?))
+    });
+    e.register_fn("sculpt_crease", |m: &mut Mesh, a: Dynamic, b: Dynamic, r: Dynamic, depth: Dynamic| -> Res<Mesh> {
+        serr(m.sculpt_crease(pt(&a)?,pt(&b)?,num(&r)?,num(&depth)?))
+    });
+    e.register_fn("sculpt_smooth", move |m: &mut Mesh, p: Dynamic, r: Dynamic, s: Dynamic, n: Dynamic| -> Res<Mesh> {
+        serr(m.sculpt_smooth(brush(p,r)?,num(&s)?,count(&n,"iterations")?))
+    });
+    e.register_fn("gaussian_deform", |m: &mut Mesh, p: Dynamic, sigma: Dynamic, delta: Dynamic| -> Res<Mesh> {
+        serr(m.gaussian_deform(pt(&p)?,pt(&sigma)?,pt(&delta)?))
+    });
+    e.register_fn("bezier_patch", |ctrl: Dynamic, u: Dynamic, v: Dynamic, color: Dynamic| -> Res<Mesh> {
+        let p: [Vec3;16] = points(&ctrl)?.try_into()
+            .map_err(|_| -> Box<EvalAltResult> { "bezier_patch: expected 16 control points".into() })?;
+        serr(geomeshy_mesh::patch::bezier_patch(&p,count(&u,"u subdivisions")?,count(&v,"v subdivisions")?,rgb(&color)?))
+    });
+}
+
+fn register_spatial(e: &mut Engine) {
+    use geomeshy_mesh::spatial::{Bvh, SurfaceHit};
+    fn hit_map(h: Option<SurfaceHit>) -> Dynamic {
+        let Some(h)=h else { return Dynamic::UNIT; };
+        let mut m=Map::new();
+        m.insert("face".into(),Dynamic::from(h.face as INT));
+        m.insert("point".into(),Dynamic::from(h.point));
+        m.insert("normal".into(),Dynamic::from(h.normal));
+        m.insert("barycentric".into(),Dynamic::from_array(h.barycentric.into_iter().map(Dynamic::from_float).collect()));
+        m.insert("distance".into(),Dynamic::from_float(h.distance));
+        Dynamic::from_map(m)
+    }
+    e.register_type_with_name::<Bvh>("Bvh")
+        .register_get("triangle_count",|b:&mut Bvh|b.triangle_count() as INT)
+        .register_get("node_count",|b:&mut Bvh|b.node_count() as INT);
+    e.register_fn("bvh",|m:&mut Mesh|->Res<Bvh>{serr(Bvh::new(m))});
+    use geomeshy_mesh::spatial::SolidIndex;
+    e.register_type_with_name::<SolidIndex>("SolidIndex");
+    e.register_fn("solid_index",|m:&mut Mesh|->Res<SolidIndex>{serr(SolidIndex::new(m))});
+    e.register_fn("signed_distance",|s:&mut SolidIndex,p:Dynamic|->Res<f64>{serr(s.signed_distance(pt(&p)?))});
+    e.register_fn("contains_point",|s:&mut SolidIndex,p:Dynamic|->Res<bool>{serr(s.contains(pt(&p)?))});
+    e.register_fn("unsigned_distance",|b:&mut Bvh,p:Dynamic|->Res<f64>{serr(b.unsigned_distance(pt(&p)?))});
+    e.register_fn("raycast_all",|b:&mut Bvh,o:Dynamic,d:Dynamic,max:Dynamic,cull:bool|->Res<Array>{
+        let hits=serr(b.raycast_all(pt(&o)?,pt(&d)?,num(&max)?,cull))?;
+        if hits.len()>50_000{return err("raycast_all: Rhai output limited to 50k hits");}
+        Ok(hits.into_iter().map(|h|hit_map(Some(h))).collect())
+    });
+
+    e.register_fn("nearest_surface",|b:&mut Bvh,p:Dynamic,max:Dynamic|->Res<Dynamic>{
+        Ok(hit_map(serr(b.nearest(pt(&p)?,num(&max)?))?))
+    });
+    e.register_fn("raycast",|b:&mut Bvh,o:Dynamic,d:Dynamic,max:Dynamic,cull:bool|->Res<Dynamic>{
+        Ok(hit_map(serr(b.raycast(pt(&o)?,pt(&d)?,num(&max)?,cull))?))
+    });
+
+    use geomeshy_mesh::projection::{ProjectionMode,ProjectionOptions};
+    fn projection_options(o:Map)->Res<ProjectionOptions> {
+        let mut opt=ProjectionOptions{max_distance:1.0,offset:0.0,strength:1.0};
+        for (k,v) in &o {
+            match k.as_str() {
+                "max_distance"=>opt.max_distance=num(v)?,
+                "offset"=>opt.offset=num(v)?,
+                "strength"=>opt.strength=num(v)?,
+                other=>return err(format!("projection: unknown option '{other}'")),
+            }
+        }
+        Ok(opt)
+    }
+    e.register_fn("shrinkwrap",|m:&mut Mesh,b:Bvh,o:Map|->Res<Mesh>{
+        serr(m.project_surface(&b,projection_options(o)?,ProjectionMode::Nearest))
+    });
+    e.register_fn("project_along",|m:&mut Mesh,b:Bvh,d:Dynamic,both:bool,cull:bool,o:Map|->Res<Mesh>{
+        let mode=ProjectionMode::Directional{direction:pt(&d)?,both_directions:both,cull_backfaces:cull};
+        serr(m.project_surface(&b,projection_options(o)?,mode))
+    });
+    e.register_fn("surface_correspondence",|m:&mut Mesh,b:Bvh,max:Dynamic|->Res<Array>{
+        if m.v.len()>50_000 {return err("surface_correspondence: Rhai output limited to 50k vertices");}
+        Ok(serr(m.surface_correspondence(&b,num(&max)?,ProjectionMode::Nearest))?.into_iter().map(hit_map).collect())
+    });
+    e.register_fn("transfer_face_colors",|m:&mut Mesh,target:Mesh,max:Dynamic|->Res<Mesh>{
+        serr(m.transfer_face_colors(&target,num(&max)?))
+    });
+
+}
+
+fn register_deform(e:&mut Engine){
+    use geomeshy_mesh::deform::{Lattice,RbfField};
+    e.register_type_with_name::<geomeshy_curves::SpineField>("SpineField");
+    e.register_fn("spine_field",|path:Dynamic,lo:Dynamic,hi:Dynamic|->Res<geomeshy_curves::SpineField>{
+        serr(geomeshy_curves::SpineField::new(&points(&path)?,num(&lo)?,num(&hi)?))
+    });
+    e.register_fn("spine_deform",|m:&mut Mesh,f:geomeshy_curves::SpineField|->Res<Mesh>{
+        serr(f.deform(m))
+    });
+
+    e.register_type_with_name::<Lattice>("Lattice")
+        .register_get("control_count",|l:&mut Lattice|l.control_count() as INT);
+    e.register_fn("lattice",|lo:Dynamic,hi:Dynamic,nx:Dynamic,ny:Dynamic,nz:Dynamic|->Res<Lattice>{
+        serr(Lattice::new(pt(&lo)?,pt(&hi)?,[count(&nx,"nx")?,count(&ny,"ny")?,count(&nz,"nz")?]))
+    });
+    e.register_fn("set_offset",|l:&mut Lattice,i:Dynamic,j:Dynamic,k:Dynamic,p:Dynamic|->Res<()>{
+        serr(l.set(count(&i,"i")?,count(&j,"j")?,count(&k,"k")?,pt(&p)?))
+    });
+    e.register_fn("lattice_deform",|m:&mut Mesh,l:Lattice|->Res<Mesh>{serr(m.lattice_deform(&l))});
+    e.register_type_with_name::<RbfField>("RbfField");
+    e.register_fn("rbf_field",|c:Dynamic,d:Dynamic,s:Dynamic,r:Dynamic|->Res<RbfField>{
+        serr(RbfField::fit(&points(&c)?,&points(&d)?,num(&s)?,num(&r)?))
+    });
+    e.register_fn("rbf_deform",|m:&mut Mesh,f:RbfField|->Res<Mesh>{serr(m.rbf_deform(&f))});
+    e.register_fn("geodesic_grab",|m:&mut Mesh,seeds:Array,r:Dynamic,d:Dynamic|->Res<Mesh>{
+        let seeds=seeds.iter().map(|v|count(v,"seed vertex")).collect::<Res<Vec<_>>>()?;
+        serr(m.geodesic_grab(&seeds,num(&r)?,pt(&d)?))
+    });
+    e.register_fn("laplacian_deform",|m:&mut Mesh,ids:Array,offsets:Dynamic,n:Dynamic|->Res<Mesh>{
+        let ids=ids.iter().map(|v|count(v,"anchor vertex")).collect::<Res<Vec<_>>>()?;
+        let offsets=points(&offsets)?;
+        if ids.len()!=offsets.len(){return err("laplacian_deform: one offset per anchor");}
+        let anchors:Vec<_>=ids.into_iter().zip(offsets).collect();
+        serr(m.laplacian_deform(&anchors,count(&n,"iterations")?))
+    });
+}
+
+fn register_rig(e:&mut Engine){
+    use geomeshy_mesh::rig::{Rig,Pose,Skin};
+    e.register_type_with_name::<Rig>("Rig")
+        .register_get("bone_count",|r:&mut Rig|r.bones().len() as INT);
+    e.register_fn("rig",Rig::new);
+    e.register_fn("bone",|r:&mut Rig,name:&str,parent:&str,p:Dynamic,tip:Dynamic|->Res<()>{
+        serr(r.add(name,if parent.is_empty(){None}else{Some(parent)},pt(&p)?,pt(&tip)?))
+    });
+    e.register_type_with_name::<Pose>("Pose");
+    e.register_fn("bind_pose",|r:&mut Rig|->Res<Pose>{serr(r.pose())});
+    e.register_fn("rotate_bone",|p:&mut Pose,name:&str,axis:Dynamic,degrees:Dynamic|->Res<()>{
+        serr(p.rotate(name,pt(&axis)?,num(&degrees)?))
+    });
+    e.register_fn("translate_bone",|p:&mut Pose,name:&str,d:Dynamic|->Res<()>{
+        serr(p.translate(name,pt(&d)?))
+    });
+    e.register_fn("joint_position",|p:&mut Pose,name:&str|->Res<Vec3>{serr(p.joint_position(name))});
+    e.register_type_with_name::<Skin>("Skin")
+        .register_get("vertex_count",|s:&mut Skin|s.weights().len() as INT);
+    e.register_fn("bind_distance",|m:&mut Mesh,r:Rig,radius:Dynamic,power:Dynamic|->Res<Skin>{
+        serr(Skin::bind_distance(m,&r,num(&radius)?,num(&power)?))
+    });
+    e.register_fn("skin_weights",|s:&mut Skin,i:Dynamic|->Res<Map>{
+        let i=count(&i,"vertex")?;
+        let w=s.weights().get(i).ok_or("skin: vertex index out of range")?;
+        let mut out=Map::new();
+        out.insert("joints".into(),Dynamic::from_array(w.joints.iter().map(|&j|Dynamic::from(j as INT)).collect()));
+        out.insert("weights".into(),Dynamic::from_array(w.weights.iter().map(|&w|Dynamic::from_float(w)).collect()));
+        Ok(out)
+    });
+    e.register_fn("set_weights",|s:&mut Skin,i:Dynamic,joints:Array,weights:Array|->Res<()>{
+        if joints.len()!=weights.len(){return err("skin: joint and weight counts differ");}
+        let v=joints.iter().zip(&weights).map(|(j,w)|Ok((count(j,"joint")?,num(w)?))).collect::<Res<Vec<_>>>()?;
+        serr(s.set_weights(count(&i,"vertex")?,&v))
+    });
+    e.register_fn("smooth_weights",|s:&mut Skin,strength:Dynamic,n:Dynamic|->Res<Skin>{
+        serr(s.smooth(num(&strength)?,count(&n,"iterations")?))
+    });
+    e.register_fn("transfer_weights",|s:&mut Skin,target:Mesh,max:Dynamic|->Res<Skin>{
+        serr(s.transfer(&target,num(&max)?))
+    });
+    e.register_fn("skin_pose",|s:&mut Skin,p:Pose|->Res<Mesh>{serr(s.deform(&p))});
+    e.register_fn("rest_mesh",|s:&mut Skin|->Mesh{s.mesh().clone()});
+    e.register_fn("pose_blend",|p:&mut Pose,other:Pose,t:Dynamic|->Res<Pose>{
+        serr(p.blend(&other,num(&t)?))
+    });
+    e.register_fn("skin_pose_dual",|s:&mut Skin,p:Pose|->Res<Mesh>{serr(s.deform_dual_quaternion(&p))});
+    e.register_fn("bind_geodesic",|m:&mut Mesh,r:Rig,seeds:Array,radius:Dynamic,power:Dynamic,max:Dynamic|->Res<Skin>{
+        let seeds=seeds.iter().map(|s|{
+            let arr=s.read_lock::<Array>().ok_or("bind_geodesic: expected array of seed index arrays")?;
+            arr.iter().map(|v|count(v,"seed index")).collect::<Res<Vec<_>>>()
+        }).collect::<Res<Vec<_>>>()?;
+        serr(Skin::bind_geodesic(m,&r,&seeds,num(&radius)?,num(&power)?,num(&max)?))
+    });
+
+}
+
+fn register_animation(e:&mut Engine){
+    use geomeshy_mesh::rig::{Rig,Pose,AnimationClip,Interpolation,IkResult};
+    fn ik_map(r:IkResult)->Map{
+        let mut m=Map::new();
+        m.insert("pose".into(),Dynamic::from(r.pose));
+        m.insert("error".into(),Dynamic::from_float(r.error));
+        m.insert("iterations".into(),Dynamic::from(r.iterations as INT));
+        m.insert("converged".into(),Dynamic::from(r.converged));m
+    }
+    e.register_type_with_name::<AnimationClip>("AnimationClip")
+        .register_get("duration",|c:&mut AnimationClip|c.duration())
+        .register_get("key_count",|c:&mut AnimationClip|c.keys().len() as INT);
+    e.register_fn("animation_clip",|r:Rig,name:&str,duration:Dynamic,mode:&str|->Res<AnimationClip>{
+        let mode=match mode{"linear"=>Interpolation::Linear,"step"=>Interpolation::Step,_=>return err("animation: interpolation must be linear or step")};
+        serr(AnimationClip::new(name,&r,num(&duration)?,mode))
+    });
+    e.register_fn("keyframe",|c:&mut AnimationClip,time:Dynamic,p:Pose|->Res<()>{serr(c.keyframe(num(&time)?,&p))});
+    e.register_fn("sample_animation",|c:&mut AnimationClip,time:Dynamic,looping:bool|->Res<Pose>{
+        serr(c.sample(num(&time)?,looping))
+    });
+    e.register_fn("pose_additive",|p:&mut Pose,reference:Pose,layer:Pose,w:Dynamic|->Res<Pose>{
+        serr(p.additive(&reference,&layer,num(&w)?))
+    });
+    e.register_fn("tip_position",|p:&mut Pose,name:&str|->Res<Vec3>{serr(p.tip_position(name))});
+    e.register_fn("look_at_constraint",|p:&mut Pose,name:&str,target:Dynamic|->Res<Pose>{serr(p.look_at(name,pt(&target)?))});
+    e.register_fn("ik_two_bone",|p:&mut Pose,root:&str,child:&str,target:Dynamic,pole:Dynamic,tol:Dynamic|->Res<Map>{
+        Ok(ik_map(serr(p.ik_two_bone(root,child,pt(&target)?,pt(&pole)?,num(&tol)?))?))
+    });
+    e.register_fn("ik_fabrik",|p:&mut Pose,root:&str,effector:&str,target:Dynamic,tol:Dynamic,n:Dynamic|->Res<Map>{
+        Ok(ik_map(serr(p.ik_fabrik(root,effector,pt(&target)?,num(&tol)?,count(&n,"iterations")?))?))
+    });
+    e.register_fn("limit_hinge",|p:&mut Pose,bone:&str,axis:Dynamic,lo:Dynamic,hi:Dynamic|->Res<Pose>{
+        serr(p.limit_hinge(bone,pt(&axis)?,num(&lo)?,num(&hi)?))
+    });
+    e.register_fn("ik_ccd",|p:&mut Pose,root:&str,effector:&str,target:Dynamic,tol:Dynamic,n:Dynamic,step:Dynamic|->Res<Map>{
+        Ok(ik_map(serr(p.ik_ccd(root,effector,pt(&target)?,num(&tol)?,count(&n,"iterations")?,num(&step)?))?))
+    });
+}
+
+fn register_cloth(e:&mut Engine){
+    use geomeshy_mesh::{cloth::{ClothState,ClothOptions},spatial::SolidIndex};
+    fn options(o:Map)->Res<ClothOptions>{
+        let mut v=ClothOptions::default();
+        for (k,x) in &o{match k.as_str(){
+            "dt"=>v.dt=num(x)?,"steps"=>v.steps=count(x,"steps")?,"iterations"=>v.iterations=count(x,"iterations")?,
+            "gravity"=>v.gravity=pt(x)?,"damping"=>v.damping=num(x)?,"stretch"=>v.stretch=num(x)?,
+            "bend"=>v.bend=num(x)?,"clearance"=>v.clearance=num(x)?,
+            other=>return err(format!("cloth: unknown option '{other}'")),
+        }}
+        Ok(v)
+    }
+    e.register_type_with_name::<ClothState>("ClothState")
+        .register_get("vertex_count",|s:&mut ClothState|s.vertex_count() as INT);
+    e.register_fn("cloth_state",|m:&mut Mesh|->Res<ClothState>{serr(ClothState::new(m))});
+    e.register_fn("pin_rest",|s:&mut ClothState,i:Dynamic|->Res<()>{serr(s.pin_rest(count(&i,"vertex")?))});
+    e.register_fn("pin_vertex",|s:&mut ClothState,i:Dynamic,p:Dynamic|->Res<()>{serr(s.pin(count(&i,"vertex")?,pt(&p)?))});
+    e.register_fn("unpin_vertex",|s:&mut ClothState,i:Dynamic|->Res<()>{serr(s.unpin(count(&i,"vertex")?))});
+    e.register_fn("cloth_position",|s:&mut ClothState,i:Dynamic|->Res<Vec3>{serr(s.position(count(&i,"vertex")?))});
+    e.register_fn("cloth_simulate",|s:&mut ClothState,o:Map|->Res<ClothState>{serr(s.simulate(None,options(o)?))});
+    e.register_fn("cloth_simulate",|s:&mut ClothState,solid:SolidIndex,o:Map|->Res<ClothState>{serr(s.simulate(Some(&solid),options(o)?))});
+    e.register_fn("cloth_mesh",|s:&mut ClothState|->Res<Mesh>{serr(s.mesh())});
+    e.register_fn("cloth_metrics",|s:&mut ClothState|->Map{
+        let q=s.metrics();let mut m=Map::new();
+        for (k,v) in [("max_relative_stretch",q.max_relative_stretch),("mean_relative_stretch",q.mean_relative_stretch),("max_speed",q.max_speed)]{
+            m.insert(k.into(),Dynamic::from_float(v));
+        }
+        m.insert("pinned_vertices".into(),Dynamic::from(q.pinned_vertices as INT));m
+    });
+}
+
+fn register_strands(e:&mut Engine){
+    use geomeshy_curves::strand::{self,StrandOptions,BundleOptions};
+    use geomeshy_mesh::spatial::Bvh;
+    fn strand_opt(o:&Map,bundle:bool)->Res<StrandOptions>{
+        let mut v=StrandOptions::default();
+        for (k,x) in o{match k.as_str(){
+            "width"=>v.width=num(x)?,"depth"=>v.depth=num(x)?,"tip_scale"=>v.tip_scale=num(x)?,
+            "samples"=>v.samples=count(x,"samples")?,"sides"=>v.sides=count(x,"sides")?,
+            "twist_deg"=>v.twist_deg=num(x)?,"color"=>v.color=rgb(x)?,
+            "count"|"spread"|"tip_spread"|"seed"|"max_triangles" if bundle=>{},
+            other=>return err(format!("strand: unknown option '{other}'")),
+        }}
+        Ok(v)
+    }
+    fn bundle_opt(o:Map)->Res<BundleOptions>{
+        let mut v=BundleOptions{strand:strand_opt(&o,true)?,..Default::default()};
+        for (k,x) in &o{match k.as_str(){
+            "count"=>v.count=count(x,"count")?,"spread"=>v.spread=num(x)?,
+            "tip_spread"=>v.tip_spread=num(x)?,"seed"=>v.seed=count(x,"seed")? as u64,
+            "max_triangles"=>v.max_triangles=count(x,"max triangles")?,_=>{},
+        }}
+        Ok(v)
+    }
+    fn array(p:Vec<Vec3>)->Array{p.into_iter().map(Dynamic::from).collect()}
+    e.register_fn("blend_guides",|a:Dynamic,b:Dynamic,w:Dynamic,n:Dynamic|->Res<Array>{
+        Ok(array(serr(strand::blend_guides(&points(&a)?,&points(&b)?,num(&w)?,count(&n,"samples")?))?))
+    });
+    e.register_fn("curl_guide",|p:Dynamic,r:Dynamic,t:Dynamic,n:Dynamic|->Res<Array>{
+        Ok(array(serr(strand::curl_guide(&points(&p)?,num(&r)?,num(&t)?,count(&n,"samples")?))?))
+    });
+    e.register_fn("project_guide_root",|p:Dynamic,b:Bvh,max:Dynamic,offset:Dynamic,fade:Dynamic|->Res<Array>{
+        Ok(array(serr(strand::project_guide_root(&points(&p)?,&b,num(&max)?,num(&offset)?,num(&fade)?))?))
+    });
+    e.register_fn("hair_lock",|p:Dynamic,o:Map|->Res<Mesh>{serr(strand::hair_lock(&points(&p)?,strand_opt(&o,false)?))});
+    e.register_fn("hair_ribbon",|p:Dynamic,o:Map|->Res<Mesh>{serr(strand::hair_ribbon(&points(&p)?,strand_opt(&o,false)?))});
+    e.register_fn("strand_guides",|p:Dynamic,o:Map|->Res<Array>{
+        let g=serr(strand::strand_guides(&points(&p)?,bundle_opt(o)?))?;
+        Ok(g.into_iter().map(|p|Dynamic::from_array(array(p))).collect())
+    });
+    e.register_fn("hair_bundle",|p:Dynamic,o:Map|->Res<Mesh>{serr(strand::hair_bundle(&points(&p)?,bundle_opt(o)?))});
+}
+
+fn register_face_surfaces(e:&mut Engine){
+    use geomeshy_mesh::surface_net::{self,PatchNetwork,Side};
+    e.register_fn("coons_patch",|b:Dynamic,t:Dynamic,l:Dynamic,r:Dynamic,u:Dynamic,v:Dynamic,c:Dynamic|->Res<Mesh>{
+        serr(surface_net::coons_patch(&points(&b)?,&points(&t)?,&points(&l)?,&points(&r)?,count(&u,"u")?,count(&v,"v")?,rgb(&c)?))
+    });
+    e.register_type_with_name::<PatchNetwork>("PatchNetwork");
+    e.register_fn("patch_network",PatchNetwork::new);
+    e.register_fn("add_patch",|n:&mut PatchNetwork,name:&str,p:Dynamic,c:Dynamic|->Res<INT>{
+        let p=points(&p)?.try_into().map_err(|_|->Box<EvalAltResult>{"add_patch: expected 16 controls".into()})?;
+        Ok(serr(n.add(name,p,rgb(&c)?))? as INT)
+    });
+    e.register_fn("connect_patch",|n:&mut PatchNetwork,a:Dynamic,sa:&str,b:Dynamic,sb:&str,reverse:bool,c1:bool|->Res<()>{
+        serr(n.connect(count(&a,"patch")?,serr(Side::parse(sa))?,count(&b,"patch")?,serr(Side::parse(sb))?,reverse,c1))
+    });
+    e.register_fn("surface_continuity",|n:&mut PatchNetwork,a:Dynamic,sa:&str,b:Dynamic,sb:&str,reverse:bool|->Res<Map>{
+        let q=serr(n.continuity(count(&a,"patch")?,serr(Side::parse(sa))?,count(&b,"patch")?,serr(Side::parse(sb))?,reverse))?;
+        let mut m=Map::new();m.insert("position_error".into(),Dynamic::from_float(q.position_error));
+        m.insert("derivative_error".into(),Dynamic::from_float(q.derivative_error));Ok(m)
+    });
+    e.register_fn("build_patches",|n:&mut PatchNetwork,s:Dynamic,tol:Dynamic,c1:bool|->Res<Mesh>{
+        serr(n.build(count(&s,"subdivisions")?,num(&tol)?,c1))
+    });
+}
+
+fn register_facial(e:&mut Engine){
+    use geomeshy_mesh::facial::{self,FaceOptions};
+    fn opts(m:Map)->Res<FaceOptions>{
+        let mut o=FaceOptions::default();
+        for (k,v) in &m{match k.as_str(){
+            "width"=>o.width=num(v)?,"height"=>o.height=num(v)?,"depth"=>o.depth=num(v)?,
+            "jaw"=>o.jaw=num(v)?,"cheek"=>o.cheek=num(v)?,"brow"=>o.brow=num(v)?,"nose"=>o.nose=num(v)?,
+            "eye_open"=>o.eye_open=num(v)?,"mouth_open"=>o.mouth_open=num(v)?,
+            "segments"=>o.segments=count(v,"segments")?,"rows"=>o.rows=count(v,"rows")?,
+            "skin"=>o.skin=rgb(v)?,"lips"=>o.lips=rgb(v)?,"cavity"=>o.cavity=rgb(v)?,
+            "sclera"=>o.sclera=rgb(v)?,"iris"=>o.iris=rgb(v)?,
+            "ears"=>o.ears=v.as_bool().map_err(|_|->Box<EvalAltResult>{"ears must be boolean".into()})?,
+            "eyes"=>o.eyes=v.as_bool().map_err(|_|->Box<EvalAltResult>{"eyes must be boolean".into()})?,
+            other=>return err(format!("facial surface: unknown option '{other}'")),
+        }}
+        Ok(o)
+    }
+    e.register_fn("cranial_surface",|o:Map|->Res<Mesh>{serr(facial::cranial_surface(opts(o)?))});
+    e.register_fn("facial_skin",|o:Map|->Res<Mesh>{serr(facial::facial_skin(opts(o)?))});
+    e.register_fn("facial_surface",|o:Map|->Res<Mesh>{serr(facial::facial_surface(opts(o)?))});
+    e.register_fn("facial_landmarks",|o:Map|->Res<Map>{
+        Ok(serr(facial::facial_landmarks(opts(o)?))?.into_iter().map(|(k,p)|(k.into(),Dynamic::from(p))).collect())
+    });
+    e.register_fn("eyelid_surface",|p:Dynamic,c:Dynamic,r:Dynamic,w:Dynamic,h:Dynamic,color:Dynamic|->Res<Mesh>{
+        serr(facial::eyelid_surface(&points(&p)?,pt(&c)?,num(&r)?,num(&w)?,num(&h)?,rgb(&color)?))
+    });
+    e.register_fn("orbital_surface",|p:Dynamic,c:Dynamic,r:Dynamic,w:Dynamic,h:Dynamic,color:Dynamic|->Res<Mesh>{
+        serr(facial::eyelid_surface(&points(&p)?,pt(&c)?,num(&r)?,num(&w)?,num(&h)?,rgb(&color)?))
+    });
+    e.register_fn("lip_surface",|o:Map,n:Dynamic|->Res<Mesh>{serr(facial::lip_surface(opts(o)?,count(&n,"samples")?))});
+    e.register_fn("nasal_surface",|o:Map,u:Dynamic,v:Dynamic|->Res<Mesh>{serr(facial::nasal_surface(opts(o)?,count(&u,"u")?,count(&v,"v")?))});
+    e.register_fn("ear_surface",|o:Map,s:Dynamic,n:Dynamic|->Res<Mesh>{serr(facial::ear_surface(opts(o)?,num(&s)?,count(&n,"samples")?))});
+}
+
+fn register_facial_edit(e:&mut Engine){
+    use geomeshy_mesh::facial_edit::{self,MorphTarget};
+    e.register_fn("landmark_fit",|m:&mut Mesh,a:Dynamic,b:Dynamic,s:Dynamic,r:Dynamic|->Res<Mesh>{
+        serr(m.landmark_fit(&points(&a)?,&points(&b)?,num(&s)?,num(&r)?))
+    });
+    e.register_fn("facial_edge_loops",|m:&mut Mesh,name:&str|->Res<Array>{
+        let loops=serr(m.facial_edge_loops(name))?;
+        if loops.iter().map(Vec::len).sum::<usize>()>50_000{return err("facial_edge_loops: output budget");}
+        Ok(loops.into_iter().map(|r|Dynamic::from_array(r.into_iter().map(|i|Dynamic::from(i as INT)).collect())).collect())
+    });
+    e.register_fn("adaptive_subdivision",|m:&mut Mesh,p:Dynamic,r:Dynamic,len:Dynamic,n:Dynamic,max:Dynamic|->Res<Mesh>{
+        serr(m.adaptive_subdivision(pt(&p)?,pt(&r)?,num(&len)?,count(&n,"iterations")?,count(&max,"max triangles")?))
+    });
+    e.register_fn("surface_fairing",|m:&mut Mesh,p:Dynamic,r:Dynamic,s:Dynamic,n:Dynamic,protect:bool|->Res<Mesh>{
+        serr(m.surface_fairing(pt(&p)?,pt(&r)?,num(&s)?,count(&n,"iterations")?,protect))
+    });
+    e.register_fn("facial_symmetry",|m:&mut Mesh,p:Dynamic,t:Dynamic,s:Dynamic|->Res<Mesh>{
+        serr(m.facial_symmetry(num(&p)?,num(&t)?,num(&s)?))
+    });
+    e.register_type_with_name::<MorphTarget>("MorphTarget").register_get("vertex_count",|t:&mut MorphTarget|t.vertex_count() as INT);
+    e.register_fn("morph_target",|m:&mut Mesh,b:Mesh|->Res<MorphTarget>{serr(MorphTarget::new(m,&b))});
+    e.register_fn("apply_morph",|t:&mut MorphTarget,w:Dynamic|->Res<Mesh>{serr(t.apply(num(&w)?))});
+    e.register_fn("blend_morphs",|ts:Array,ws:Dynamic|->Res<Mesh>{
+        if ts.len()>32{return err("blend_morphs: at most 32 targets");}
+        let ts=ts.into_iter().map(|x|x.try_cast::<MorphTarget>().ok_or_else(||"blend_morphs: expected MorphTarget".into())).collect::<Res<Vec<_>>>()?;
+        serr(MorphTarget::blend(&ts,&nums(&ws)?))
+    });
+    e.register_fn("facial_quality",|m:&mut Mesh,plane:Dynamic|->Res<Map>{
+        let q=serr(facial_edit::facial_quality(m,num(&plane)?))?;let mut o=Map::new();
+        for (k,v) in [("vertices",q.vertices),("triangles",q.triangles),("boundary_loops",q.boundary_loops)]{o.insert(k.into(),Dynamic::from(v as INT));}
+        for (k,v) in [("min_triangle_quality",q.min_triangle_quality),("mean_triangle_quality",q.mean_triangle_quality),
+            ("max_symmetry_error",q.max_symmetry_error),("rms_symmetry_error",q.rms_symmetry_error)]{o.insert(k.into(),Dynamic::from_float(v));}
+        Ok(o)
+    });
 }

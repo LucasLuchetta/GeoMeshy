@@ -13,6 +13,24 @@ pub mod modifiers;
 pub mod prims;
 pub mod surface;
 pub mod topology;
+pub mod remesh;
+pub mod stitch;
+pub mod sculpt;
+pub mod patch;
+pub mod weld;
+pub mod quad;
+pub mod fill;
+pub mod spatial;
+pub mod projection;
+pub mod edge_edit;
+pub mod isotropic;
+pub mod analysis;
+pub mod deform;
+pub mod rig;
+pub mod cloth;
+pub mod surface_net;
+pub mod facial;
+pub mod facial_edit;
 
 pub const DEFAULT_COLOR: Rgb = [0.8, 0.8, 0.8];
 

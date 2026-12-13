@@ -57,7 +57,558 @@ See `examples/mesh_modifiers/showcase.rhai` and
 ## Next milestones
 
 - General edge bevel, face inset and semantic edge selectors.
-- QEM decimation with boundary/material constraints.
+- Extend QEM with crease constraints, error metrics and optional color tolerance.
 - Explicit UV storage, UV unwrap and textured GLB/OBJ export.
 - Robust triangle-mesh CSG, clearance and cross-section queries.
 - Curve/lattice deformation and custom-profile sweeps.
+
+## Explicit stitching and triangle reduction
+
+- `m.boundary_loops()` returns ordered boundary vertex indices (zero-based).
+- `m.bridge_boundaries(first, second, color)` connects two equal-size boundary
+  loops already present in one mesh (use `join` on open surfaces first).
+  The strip shares the original vertices, reverses the second ring, and chooses
+  its cyclic alignment by minimum squared connector distance. The new strip is
+  named `bridge` (unique suffix if needed). Does not intersect solids, match
+  different ring sizes, weld coincident vertices, or test self-intersections.
+- `m.decimate_qem(target)` reduces indexed triangles with accumulated plane
+  quadrics and edge-constrained optimal collapse positions. Independent
+  collapses are batched deterministically; link and local normal checks reject
+  unsafe collapses. Boundary vertices, group boundaries and exact face-color
+  transitions are protected. It rejects invalid input and returns an explicit
+  error if the target cannot be reached. Input limits: 250k triangles / 500k
+  vertices, 128 rounds. Does not produce quads or guarantee a global
+  geometric error bound, vertex-manifoldness, symmetry or self-intersection freedom.
+
+```rhai
+let low = icosphere(1.0, 3, 0xaaaaaa).decimate_qem(400);
+let b = box(1,1,1).select_facing([0,-1,0],1);
+let t = box(1,1,1).select_facing([0,1,0],1);
+join([b,t]).bridge_boundaries(0,1,0xaaaaaa)
+```
+
+For graph skin, generate with a sufficiently high `max_triangles` ceiling and
+then explicitly call `.decimate_qem(target)`. The limit in `skin_wrap` is not
+itself a remeshing target. Use flat colors per layer for predictable reduction.
+
+## Procedural sculpting and Bézier surfaces
+
+All brushes return a new mesh, preserve indexed faces, colors and layer names,
+and use world-space meters. Compact ellipsoidal masks accept a scalar radius
+or `[rx,ry,rz]`. Vertices in the same existing weld bucket receive the same
+displacement; indices are not welded. Small strengths and adequate surface
+density are important. Local face-collapse/normal checks reject destructive
+edits; they do not guarantee a lack of global self-intersections.
+
+| Rhai | Purpose |
+| --- | --- |
+| `m.sculpt_inflate(center,radii,amount)` | push/pull along normals |
+| `m.sculpt_grab(center,radii,delta)` | translate a localized region |
+| `m.sculpt_crease(a,b,radius,depth)` | groove along a segment; negative depth raises a ridge |
+| `m.sculpt_smooth(center,radii,strength,iterations)` | local Jacobi relaxation, open boundaries locked |
+| `m.gaussian_deform(center,sigma,delta)` | smooth RBF translation, tapered cutoff at 4 sigma |
+| `bezier_patch(control,u,v,color)` | open bicubic 4x4 patch, row-major, u/v subdivision counts |
+
+Compact mask: max(0, 1 - squared ellipsoidal distance)^3. Smooth may shrink
+volume. Brushes use Euclidean rather than geodesic distance and may affect
+nearby surfaces. Patch winding is increasing u cross increasing v; use
+explicit boundary stitching for joining appropriate patches. There is no
+automatic facial topology or patch C1 continuity enforcement.
+
+See [face_volume_study.rhai](../examples/skeleton/face_volume_study.rhai)
+for a procedural cheek, orbit, nose and chin blockout. It is a geometry
+experiment, not a validated finished face, rig or expression system.
+
+## Implicit anatomical volumes
+
+- `sdf::muscle_volume(a,b,[tendon_a,tendon_b],[belly_width,belly_depth],peak,width_reference)`
+  produces an approximate elliptical spindle with a smoothly varying cross-section.
+  Endpoints are attachment centers; the ends have rounded caps. Peak position is
+  0.05..0.95 along the axis; the reference must not be parallel to the axis.
+- `sdf::gaussian_offset(field,center,sigma,amount)` changes the scalar field
+  before meshing (positive adds volume, negative carves it). Sigma is an XYZ
+  vector. This approximate offset drops scene color metadata; set a mesh color
+  or apply it before building a colored scene.
+
+Both compose with `sdf::smooth`, `sdf::cut`, and the graph's `skin_field`.
+See [arm_anatomy_study.rhai](../examples/skeleton/arm_anatomy_study.rhai).
+This is a static geometry experiment, not anatomically validated muscle
+simulation, contraction, or skinning.
+
+## Advanced topology tools
+
+- `m.weld_vertices(tolerance)`: real Euclidean-distance indexed weld, using a
+  deterministic spatial grid and original representative positions. Retains
+  face colors and groups, rejects collapsed/flipped/duplicate faces and invalid
+  vertex links. Does not delete degenerates or perform a boolean union.
+- `m.validate_vertex_links()`: returns true or errors; checks indexed edges and
+  whether each used vertex has a single connected path/cycle of adjacent faces.
+- `m.bridge_adaptive(first,second,color)`: unequal-size boundary-loop bridge
+  using a monotone dynamic-programming strip with triangle shape costs. Starts
+  at a nearest vertex pair, preserves both rings, inserts n+m triangles.
+  Caps: 1024 vertices per ring and 500k DP cells. No global intersection
+  guarantees or automatic selection of corresponding loops.
+- `m.recover_quads(max_angle_deg,min_quality)`: pairs compatible adjacent
+  triangles into convex quads, returns an array of maps with `vertices` and
+  `source_faces` (zero-based). Unpaired triangles remain in the array. The
+  score is the minimum projected corner sine times shortest/longest edge ratio;
+  max angle is 0..60 degrees, quality 0..1. Exact group/color seams are retained.
+  This is polygon recovery, not a curvature-field quad remesher. The Mesh and
+  GLB exporters remain triangular; returned polygon records are metadata.
+
+Welding and adaptive bridging validate local topology but do not test global
+self-intersections. A successful vertex-link audit does not certify geometry.
+
+### Open sweeps and hole capping
+
+`sweep_profile_open(path,profile,scale,twist_deg,color)` generates the side
+surface with no end caps. Its winding follows the section orientation, not
+the signed volume of an open surface.
+
+`m.fill_boundary(index,tolerance,color)` closes a selected simple planar
+boundary (including concave polygons) with ear clipping and existing vertices.
+Tolerance is maximum deviation from the Newell plane in meters; loops up to
+512 vertices are supported. Rejects self-crossing projected rings, invalid
+topology and degenerate ears. Recompute boundary loop indices after each
+operation. Does not detect intersections with the rest of the mesh.
+
+Example: [adaptive_transition.rhai](../examples/mesh_modifiers/adaptive_transition.rhai)
+combines open sweeps with 8 and 15 vertices per ring, adaptive bridging,
+and hole filling. No anatomy-specific library is required.
+
+## Spatial queries (BVH)
+
+`let index = mesh.bvh();` creates an immutable snapshot of the original
+triangles and a median-split bounding-volume hierarchy (leaf size 8).
+Cloning the index shares its allocation. Rebuild it after changing the
+source geometry. It accepts valid nondegenerate triangle soups, including
+open surfaces, with up to 500k triangles / 1M vertices.
+
+- `index.nearest_surface(point,max_distance)` finds the closest point on
+  a triangle, not merely a vertex.
+- `index.raycast(origin,direction,max_distance,cull_backfaces)` finds the
+  first nonnegative hit, with optional backface culling. Directions are
+  normalized; distances are world meters.
+- Both return unit `()` on a miss, or a map containing `face` (original
+  zero-based triangle index), `point`, `normal` (flat source normal),
+  `barycentric` (three weights in original index order), and `distance`.
+- `index.triangle_count` and `index.node_count` expose index size.
+
+The hierarchy prunes by AABB bounds and uses exact triangle-level queries
+up to floating-point tolerance. It does not compute signed distances,
+inside/outside classification or collision-free motion.
+
+### Surface correspondence and projection
+
+- `m.shrinkwrap(index, #{max_distance: 1, offset: 0, strength: 1})`:
+  project referenced vertices to the nearest target surface.
+- `m.project_along(index,direction,both_directions,cull_backfaces,options)`:
+  cast rays along a fixed world direction, optionally also in reverse,
+  selecting the closest hit.
+- `m.surface_correspondence(index,max_distance)`: per-vertex hit maps
+  (or unit on misses and unused vertices), aligned to the source vertex list.
+  Rhai output capped at 50k source vertices.
+- `m.transfer_face_colors(target,max_distance)`: nearest target triangle
+  color at each source face centroid.
+- Rust `projection::interpolate_scalar` interpolates a target vertex
+  attribute using a hit's barycentric coordinates. Caller must use the same
+  target topology as the BVH snapshot.
+
+Projection options use meters and strength 0..1; offset follows the flat
+target face normal (not a guaranteed clearance). All referenced vertices
+must hit for mesh projection; local face degeneration and flips reject the
+entire edit. Exact duplicate positions share correspondence. Source
+connectivity, groups and face colors are retained, except the explicit
+color-transfer operation. No global intersection test or inside/outside
+classification; sharp edges and concavities can cause discontinuities.
+Source operations are capped at 200k vertices / 400k triangles.
+
+See [surface_projection.rhai](../examples/mesh_modifiers/surface_projection.rhai).
+
+## Edge remeshing passes
+
+`m.split_long_edges(max_length)` splits all long edges in one conforming pass.
+Shared edges use one midpoint; the result preserves original piecewise-linear
+geometry, winding and face attributes. New edges can still exceed the limit.
+
+`m.collapse_short_edges(min_length,feature_angle)` performs one independent,
+shortest-first batch of midpoint collapses. Boundary, exact material/group
+seams and sharp-dihedral vertices are locked; the local link and normal checks
+from QEM are reused. Not all short edges can necessarily be collapsed.
+
+`m.flip_edges(feature_angle)` performs one vertex-disjoint batch of interior
+diagonal flips that improve the minimum normalized triangle quality.
+It does not move vertices or cross protected features, and retains source face
+slots and attributes. All three passes require valid vertex links and are
+capped at 250k faces and vertices. Feature angle is in degrees, 0..180.
+These are local operations, not global self-intersection prevention.
+
+### Iterative triangular remeshing
+
+`m.isotropic_remesh(#{target_length:0.05, iterations:3, feature_angle:45,
+relax_strength:0.5, reproject:true})` composes split (> 4/3 target length),
+collapse (< 4/5), triangle-quality flips, tangential Jacobi relaxation and
+optional nearest-surface reprojection on the original BVH snapshot.
+Iterations 1..8; 250k element ceiling. Boundary, material/color and sharp
+feature vertices remain fixed during collapse/relax/projection; splitting
+can refine protected edges. Feature detection is recomputed per pass.
+
+`m.tangential_relax(strength,iterations,feature_angle)` (1..16 iterations)
+performs the relaxation independently, without projection. Backtracking
+rejects local face collapses/flips; if no safe step is found, returns an error.
+
+`m.mesh_quality()` returns unique indexed edge count, min/mean/max edge
+length, coefficient of variation (edge_cv), min/mean triangle quality
+(2 sqrt(3) times doubled area / sum of squared edge lengths).
+Use these metrics to compare distributions, not as a guarantee of shape accuracy.
+Reprojection is nearest-point, not a bijection or collision test. No global
+intersection guarantee, exact triangle budget or guaranteed convergence;
+feature vertices can remain off the original surface after edge edits.
+The output is triangular, not a curvature-aligned quad mesh.
+
+### Indexed surface analysis
+
+`m.geodesic_distance([seed_vertex_indices],max_distance)` runs multi-source
+Dijkstra over unique indexed edges. Returns one value per input vertex, unit
+for unreachable, unused or out-of-range vertices. Distances are in meters.
+This is an edge-path approximation (not exact continuous surface geodesics);
+unwelded seams are disconnected.
+
+`m.curvature_estimate()` returns one record per vertex: angle_defect (radians),
+area (one third of incident triangle areas), gaussian (interior angle defect
+over area, inverse square meters), and boundary (boolean). Gaussian is unit
+at boundary and unused vertices; boundary defect uses pi instead of 2 pi.
+This is a discrete estimate, not principal curvature directions or a smooth
+curvature tensor. Both operations use the existing topology checks and
+250k native element cap; Rhai array output is limited to 50k vertices.
+
+## Generic deformation fields
+
+All operations preserve indexed connectivity, colors and layers. Position
+edits reject non-finite vertices and local face collapse/excessive rotation.
+They do not check global self-intersections or guarantee rigid rotations.
+
+- `lattice(lo,hi,nx,ny,nz)`: trilinear displacement grid (2..32 per axis).
+  `l.set_offset(i,j,k,delta)` uses zero-based indices; all controls start at
+  zero. Coordinates outside the box clamp to its boundary. Apply with
+  `m.lattice_deform(l)`. This is piecewise trilinear, not a spline lattice.
+- `rbf_field(centers,offsets,sigma,regularization)`: fit Gaussian radial
+  basis interpolation by pivoted elimination (1..64 controls).
+  Apply with `m.rbf_deform(field)`. Zero regularization interpolates controls
+  up to numerical tolerance; positive regularization trades accuracy for
+  conditioning. Near-singular systems are rejected.
+- `m.geodesic_grab(seed_indices,radius,delta)`: compact displacement falloff
+  along the indexed edge graph; disconnected surfaces are unaffected.
+- `m.laplacian_deform(anchor_indices,offsets,iterations)`: approximate
+  harmonic displacement by uniform Jacobi diffusion with fixed anchors,
+  1..128 iterations within work budget. Not rotation-invariant ARAP and
+  not a guaranteed converged sparse solve. Pin unaffected regions with zero
+  offsets. Unanchored components remain unchanged.
+
+All offsets and sigma/radius are world meters. No implicit weld.
+
+### Spine fields and transported frames
+
+`spine_field(path,y_min,y_max)` maps a straight rest spine on world Y to
+a target polyline using normalized arc length and transported cross sections.
+Apply with `m.spine_deform(field)`. X and Z are transverse rest coordinates;
+the rest spine is at x=z=0. Points outside the Y interval extend along
+endpoint tangents. Smooth/sample the path before use (e.g. Catmull-Rom).
+The shared curve frame code now uses minimal-rotation transport rather
+than normal projection, including a deterministic half-turn fallback.
+This is a static deformation, not a skeletal animation or collision solver.
+No guarantee of local volume preservation, especially around tight bends.
+
+Example: [deformation_fields.rhai](../examples/mesh_modifiers/deformation_fields.rhai)
+compares the same source mesh under lattice, RBF and spine deformation.
+
+## Rigging and skinning
+
+The animation rig is separate from the geometric skeleton graph. It has a
+single root, parent-before-child insertion, named bones, and world-space
+rest joint/tip coordinates. Rest bone axes are world-aligned, not automatically
+aligned to segment direction. Up to 256 bones.
+
+```rhai
+let r=rig();
+r.bone("root","",[0,0,0],[0,1,0]);
+r.bone("child","root",[0,1,0],[0,2,0]);
+let skin=model.bind_distance(r,0.05,4);
+let pose=r.bind_pose();
+pose.rotate_bone("child",[0,0,1],30);
+skin.skin_pose(pose)
+```
+
+- `bone`: empty parent means root, otherwise existing parent name.
+- `bind_pose`, `rotate_bone(name,axis,degrees)`, `translate_bone(name,delta)`,
+  `joint_position(name)`: hierarchical local pose; setters replace the
+  respective local rotation/translation rather than accumulating.
+- `bind_distance(rig,radius,power)`: inverse distance to rest segments,
+  regularized by radius (meters), power 1..8; strongest four influences.
+  No visibility, volumetric heat diffusion or anatomy-specific constraints.
+- `skin_weights(vertex)`, `set_weights(vertex,joints,weights)`:
+  inspect/edit zero-based indices; normalize and keep strongest four.
+- `smooth_weights(strength,iterations)`: indexed Jacobi weight smoothing,
+  1..16 iterations, no implicit weld.
+- `transfer_weights(target,max_distance)`: nearest-surface barycentric
+  weight transfer to another rest mesh; errors on misses.
+- `skin_pose(pose)`: linear blend skinning, returns a baked Mesh.
+  `rest_mesh()` returns the immutable bind geometry as a Mesh.
+
+Skin and pose hierarchies must match exactly. Skinning preserves topology
+and attributes, rejects collapsed triangles and non-finite positions,
+but has no collision or volume guarantee. Pose data is separate from Mesh.
+
+### Export an actual GLB skin
+
+Define `fn build_skin()` returning a Skin. The separate CLI command
+`geomeshy skin model.rhai -o out/model.glb` exports the rest mesh with
+glTF 2.0 skin, joint hierarchy, JOINTS_0 (unsigned short VEC4), WEIGHTS_0
+(float VEC4), and column-major inverse bind matrices. Attributes follow
+original triangle corner order; this initial exporter deliberately uses
+flat-shaded, unwelded corners to avoid position/weight mismatches in the
+existing smooth exporter. It does not emit animation clips, custom
+materials, LOD skins or poses. The normal `build` command still exports
+the Mesh returned by build() (baked if skin_pose was used).
+
+Example: [two_bone_skin.rhai](../examples/mesh_modifiers/two_bone_skin.rhai).
+Use normal build to compare rest and posed geometry, then skin to export
+the actual bind skeleton. No Blender/engine import validation is implied.
+
+### Advanced weight binding and pose blending
+
+- `m.bind_geodesic(rig,seed_sets,radius,power,max_distance)`: explicit
+  vertex-index seed array per bone, in insertion order. Edge-graph distance
+  replaces Euclidean segment distance. Every vertex must be covered; no
+  fallback across disconnected components. Bounded work (2M vertex-bone
+  and face-bone products). This is not automatic heat binding.
+- `pose.pose_blend(other,t)`: shortest-arc quaternion slerp of local
+  rotations and linear interpolation of local translations, t in 0..1.
+- `skin.skin_pose_dual(pose)`: dual quaternion skinning with hemisphere
+  alignment to the strongest influence. Supports rigid transforms only;
+  can reduce twist shrinkage but does not guarantee volume or collision
+  freedom. GLB export contains ordinary glTF linear-skinning weights,
+  not a dual-quaternion runtime extension.
+
+## Procedural animation and inverse kinematics
+
+`animation_clip(rig,name,duration,mode)` creates a clip of full-pose keys
+(time in seconds, duration 0.0001..3600, 1024 keys). Modes: "linear" uses
+local quaternion SLERP and linear translation; "step" holds previous key.
+`clip.keyframe(time,pose)` inserts/replaces sorted keys. `clip.sample_animation(time,looping)`
+clamps or wraps time; holds first/last keyed pose outside keyed interval.
+For seamless cycles explicitly repeat the first pose at duration.
+
+`pose.pose_additive(reference,layer,weight)` applies weighted local
+rotation/translation deltas on top of the base pose. `pose_blend` remains
+available for ordinary crossfades.
+
+`pose.tip_position(bone)` returns the posed rest segment endpoint.
+`pose.look_at_constraint(bone,target)` returns a new pose aiming that
+segment at a world point by minimum rotation.
+
+`pose.ik_two_bone(root,child,target,pole,tolerance)` analytically solves
+two segments (direct parent and child; endpoint is child tip).
+Pole is a world-space point. Unreachable targets are clamped and reported.
+`pose.ik_ccd(root,effector,target,tolerance,iterations,max_step_deg)`
+iterates ancestor joints toward the effector tip (1..128 iterations,
+up to 64 joints). Both return a map containing pose, error (meters),
+iterations and converged. Neither mutates the input pose. Step limit is
+not a joint-angle constraint; no anatomical limits or collision handling.
+
+### Animated GLB export
+
+The existing `skin` CLI now also reads optional `fn build_animations()`
+returning an array of AnimationClip values (max 32; matching skin rig,
+unique names, nonempty clips). Exports standard glTF animation channels
+for absolute local joint translation and XYZW quaternion rotation.
+Interpolation is LINEAR or STEP; quaternion signs are aligned between
+keys; endpoints are explicitly held at 0/duration. Rejects distinct key
+times that collide after float32 conversion. No animation-specific
+extension or baked DQ deformation is written. Runtime loop behavior is
+a player choice, not a glTF property.
+
+Example: [procedural_animation.rhai](../examples/mesh_modifiers/procedural_animation.rhai).
+
+```powershell
+geomeshy build examples/mesh_modifiers/procedural_animation.rhai --out out/animation
+geomeshy skin examples/mesh_modifiers/procedural_animation.rhai -o out/animation/animated.glb
+```
+
+### FABRIK and explicit hinge constraints
+
+`pose.ik_fabrik(root,effector,target,tolerance,iterations)` solves a fixed-root
+chain using forward/backward reaching, then reconstructs local rotations.
+Same result map as CCD, preserving segment lengths. Unreachable targets
+extend the chain and report residual. A deterministic perturbation handles
+straight-chain singularities; there is no pole vector, twist optimization
+or in-solver joint constraint. Convergence is not guaranteed.
+
+`pose.limit_hinge(bone,axis,min_deg,max_deg)` removes local swing and clamps
+signed twist to the specified interval within -180..180 degrees. Axis is
+in parent-local coordinates. Returns a new pose; this is an explicit
+post-process and may change the IK endpoint. No anatomical limits are
+hardcoded.
+
+### Closed-volume spatial queries
+
+`m.solid_index()` validates closed indexed topology and builds a reusable
+BVH. `index.signed_distance(p)` is negative inside, positive outside, zero
+within a scale-dependent surface tolerance. `index.contains_point(p)`
+tests strict interior. Uses orientation-independent ray parity with
+deterministic retries on ambiguous edge hits. Nested shells alternate
+solid/void. Requires a simple non-self-intersecting closed surface;
+the topology checks do not prove geometric validity. Weld disconnected
+seams explicitly before construction. `bvh.unsigned_distance(p)` works
+on open surfaces; `bvh.raycast_all(o,d,max,cull)` returns all triangle hits
+in sorted order, including coincident hits on shared edges.
+
+### Reusable scalar grids
+
+`sdf::volume_grid(field,lo,hi,step)` samples a bounded regular grid (max 2M
+samples). Upper bounds round up to the next lattice point. Grid clones
+share the sample array. `grid.dims`, `grid.sample_count`, `grid.grid_eval(p)`
+(trilinear, errors outside), `grid.grid_volume(iso)` (approximate midpoint
+occupancy), `grid.grid_extract(iso,color,max_triangles)` (direct Surface Nets).
+Extraction requires all boundary samples strictly above the iso level,
+uses sign-consistent orientation, and rejects invalid vertex links or
+open surfaces. It does not smooth, solve ambiguous cells or check global
+self-intersections; empty results are allowed. Exact iso/grid coincidences
+can fail; adjust origin or resolution. 500k triangle cap. The older
+`sdf::mesh` remains unchanged.
+
+### Approximate mesh CSG and volumetric reconstruction
+
+All volume operations take an options map `#{res:0.025,color:0xaaaaaa,
+max_triangles:250000}` (defaults; sample cap 2M, triangle cap 500k).
+Closed inputs must have valid indexed vertex links and no open boundaries.
+They are assumed simple, without global self-intersections. A concatenated
+mesh with overlapping components uses parity, not a union; pass them as
+separate inputs to the boolean functions.
+
+| Rhai | Purpose |
+| --- | --- |
+| `m.mesh_to_sdf()` | reusable signed distance field |
+| `m.mesh_to_udf()` | unsigned field, including open surfaces |
+| `a.mesh_union(b,options)` | sampled union |
+| `a.mesh_difference(b,options)` | sampled subtraction |
+| `a.mesh_intersection(b,options)` | sampled intersection |
+| `a.mesh_smooth_union(b,blend,options)` | polynomial smooth union |
+| `mesh_union_many([a,b,...],blend,options)` | up to 16 independent solids, blend 0 for hard union |
+| `m.voxel_remesh(options)` | rebuild triangle surface |
+| `m.mesh_offset(amount,options)` | dilate or erode |
+| `m.mesh_shell(inner,outer,options)` | asymmetric hollow envelope |
+| `m.mesh_thicken(thickness,options)` | rounded envelope of open or closed surface |
+
+Use `sdf::volume_grid` with mesh-derived fields to detect non-finite
+classification failures. Direct operators choose padded bounds and audit
+the extracted topology. Shell/rounded thickness must be at least 2 grid
+steps; this does not guarantee preservation of thin features.
+Empty results are valid. Reconstruction discards source vertex indices,
+layers, colors and skin weights; a new constant color is supplied.
+Transfer attributes separately if required. These are sampled operations,
+not exact triangle CSG, not globally intersection-checked, and not
+guaranteed to reproduce sharp creases. Increasing resolution increases
+cost; ambiguous cells may require changing resolution. Example:
+[volumetric_operators.rhai](../examples/mesh_modifiers/volumetric_operators.rhai).
+
+## Position-based cloth draping
+
+`m.cloth_state()` creates a reusable CPU simulation state on indexed
+triangles. Structural distance constraints use all unique edges; distances
+between opposite vertices of adjacent triangles approximate bending.
+Equal inverse masses for free vertices; no implicit weld.
+
+- `s.pin_rest(i)`, `s.pin_vertex(i,p)`, `s.unpin_vertex(i)` edit fixed anchors.
+- `s.cloth_position(i)` returns a simulated vertex.
+- `s.cloth_simulate(options)` or `s.cloth_simulate(solid_index,options)`
+  returns a new state with positions/velocities advanced. Defaults:
+  dt=1/60 seconds, steps=30, iterations=6, gravity=[0,-9.81,0],
+  damping=0.04, stretch=0.95, bend=0.15, clearance=0.005 meters.
+- `s.cloth_mesh()` bakes positions, preserving indexed topology and colors.
+- `s.cloth_metrics()`: max/mean relative stretch, max speed, pinned count.
+
+Max 50k vertices, 100k triangles, 240 steps and 32 constraint iterations,
+plus work budgets. Collision is discrete vertex-to-solid projection,
+not continuous collision detection, self-collision, friction, or edge/face
+collision. Pinned vertices are not collision-tested. Thin obstacles can
+be tunneled through; high stretch, clipping or inverted cloth remains
+possible. No material-specific cloth constitutive model or guaranteed
+physical accuracy. Example: [cloth_drape.rhai](../examples/mesh_modifiers/cloth_drape.rhai).
+
+## Guide-based strand geometry
+
+Generic curves for hair, fibers, foliage and decoration. Guide functions:
+
+- `blend_guides(a,b,weight,samples)`: arc-resampled interpolation.
+- `curl_guide(path,radius,turns,samples)`: transported curl with fixed root.
+- `project_guide_root(path,bvh,max_distance,offset,fade)`: nearest-root
+  projection with arc-length displacement fade (fraction of guide length).
+- `strand_guides(path,options)`: deterministic golden-angle root disk
+  with transported clumping, returns arrays of guides.
+
+Geometry: `hair_lock(path,options)` is a closed elliptical taper;
+`hair_ribbon(path,options)` is a single-sided open strip;
+`hair_bundle(path,options)` generates separately named capped strands.
+Shared options: width=0.04, depth=0.015 (full dimensions in meters),
+tip_scale=0.08, samples=12, sides=6, twist_deg=0, color. Bundle adds
+count=12, spread=0.05 (root disk radius), tip_spread=0.15, seed=0,
+max_triangles=100000. Caps count exactly 2*sides*samples per strand;
+ribbons 2*(samples-1). Bundle limits: 512 strands, 250k triangles.
+No automatic scalp distribution, collision, inter-strand separation,
+strand physics, UVs, cards with alpha textures, or grooming library.
+Project individual roots explicitly. Example:
+[procedural_strands.rhai](../examples/mesh_modifiers/procedural_strands.rhai).
+
+## Facial surface foundation
+
+`coons_patch(bottom,top,left,right,u,v,color)` uses four arc-parameterized polyline boundaries and transfinite interpolation. Bottom/top run left-to-right, left/right bottom-to-top. Corners must match. `patch_network()` creates a bicubic network; `add_patch(name,controls,color)` returns index; `connect_patch(a,side_a,b,side_b,reverse,fit_c1)` declares a seam (sides u0/u1/v0/v1). Optional C1 fitting copies the master boundary and reflects its adjacent control row; `surface_continuity(...)` returns position and derivative error. `build_patches(subdivisions,tolerance,require_c1)` shares indexed seam vertices and audits all declared seams. No implicit proximity weld, global intersection test or general multi-patch C1 optimizer.
+
+### Parametric craniofacial geometry
+
+`cranial_surface(options)` builds a closed continuous envelope using
+latitude rings and analytic coupled cheek, brow, orbit, bridge, nasal tip,
+alar, nostril-dimple, muzzle and chin volumes. `facial_skin(options)`
+replaces three rectangular parameter regions with explicitly shared
+eyelid and lip loops and recessed closed cavities. The skin remains one
+indexed connected surface. `facial_surface(options)` adds separate
+eyeball and ear geometry (toggle eyes/ears). No imported base meshes.
+
+Options: width/height/depth (reference diameters in meters), jaw/cheek/
+brow/nose (0..1.5), eye_open/mouth_open (0.05..1), segments (32..128,
+multiple of 32), rows (16..64, multiple of 16), skin/lips/cavity/sclera/iris
+colors, eyes/ears bool. Y up and +Z forward; base chin at y=0.
+`facial_landmarks(options)` returns authored geometry anchors.
+`eyelid_surface(outer,center,radius,width,height,color)` creates an
+open ring around a globe (width/height are aperture half axes);
+`orbital_surface` is its alias, not a separate orbit solver.
+`lip_surface(options,samples)`, `nasal_surface(options,u,v)`,
+`ear_surface(options,side,samples)` generate isolated regions for studies.
+Nostrils are analytic indentations, not through-holes; ears are simplified
+helix/concha shapes; iris/pupil use per-face color. Topology is structured
+triangular feature loops, not a general quad retopology algorithm.
+No intersection guarantees, eye closure, teeth/tongue, facial rig or
+automatic fit to a foreign head. Example: [facial_surface_study.rhai](../examples/mesh_modifiers/facial_surface_study.rhai).
+
+### Facial editing
+
+- `m.landmark_fit(source,target,sigma,regularization)`: 1..64 authored paired
+  RBF control positions. No automatic detection.
+- `m.facial_edge_loops(layer)`: indexed interface rings of named layers.
+- `m.adaptive_subdivision(center,radii,target_length,iterations,max_triangles)`:
+  conforming local edge splits, 1..8 passes, does not synthesize detail.
+- `m.surface_fairing(center,radii,strength,iterations,preserve_features)`:
+  masked Taubin-like two-pass smoothing, strength 0..0.8, fixed boundary,
+  optional fixed sharp/material seams.
+- `m.facial_symmetry(x_plane,tolerance,strength)`: mutual mirrored vertex
+  pairs, rejects missing/ambiguous partners; no reconstruction of missing half.
+- `base.morph_target(target)`, `target.apply_morph(weight)`,
+  `blend_morphs([targets],[weights])`: exact matching indexed topology,
+  immutable rest positions, additive deltas, weights -1..1. Baked meshes,
+  not glTF morph channels.
+- `m.facial_quality(x_plane)`: counts, boundaries, triangle quality and
+  reflected nearest-surface error. Not a test of anatomy or aesthetics.
+
+All methods use local geometry checks; no global intersection guarantees.
+
+The head study uses the same authored shape at multiple resolutions. `facial_resolution_study.rhai` compares 32×16 and 64×32 skin grids with matching eye/ear tessellation scaling. The low-resolution complete head has a regression-test ceiling of 2,000 triangles; this is not an artistic quality guarantee. The mouth transition region is wider than the lip outline to avoid a reversed outer band. Rust and Rhai tests cover generated feature interfaces and execute both examples.

@@ -60,9 +60,13 @@ fn edges(m: &Mesh) -> Result<BTreeMap<Edge, Vec<Use>>> {
     Ok(result)
 }
 
+pub(crate) fn validate_indexed(m: &Mesh) -> Result<()> {
+    edges(m).map(|_| ())
+}
+
 // Output faces are emitted in source face order so colors and layer ranges
 // can be propagated without guessing ownership from spatial proximity.
-fn rebuild(m: &Mesh, vertices: Vec<Vec3>, children: Vec<Vec<[u32; 3]>>) -> Result<Mesh> {
+pub(crate) fn rebuild(m: &Mesh, vertices: Vec<Vec3>, children: Vec<Vec<[u32; 3]>>) -> Result<Mesh> {
     let total: usize = children.iter().map(Vec::len).sum();
     if total == 0 || total > LIMIT || vertices.len() > LIMIT {
         return Err("topology output empty or exceeds element budget");

@@ -84,14 +84,23 @@ Use [api.rs](../crates/geomeshy-lang/src/api.rs) to check overloaded signatures 
 | Assembly / metadata | join, named, layer, layer_names, copy, move, scale, rotate, mirror_x, bounds, center, vertices |
 | Material / surface | paint, paint_where, paint_by, drop_where, flip_where, map_vertices, metallic, glowing, shade_smooth |
 | Deformation / placement | twist, taper, bend, align, place_on, mirror_at, pattern_linear, pattern_radial |
-| Topology | select_facing, subdivide, extrude_facing, solidify, outward |
+| Topology | select_facing, subdivide, extrude_facing, solidify, outward, boundary_loops, bridge_boundaries, bridge_adaptive, fill_boundary, weld_vertices, validate_vertex_links, recover_quads, decimate_qem, split_long_edges, collapse_short_edges, flip_edges, tangential_relax, isotropic_remesh, mesh_quality, geodesic_distance, curvature_estimate |
+| Curves / profiles / skeleton | bezier_curve, catmull_rom, bspline, resample_curve, curve_length, ellipse_profile, superellipse_profile, rect_profile, profile, sweep_profile, sweep_profile_open, loft, skeleton_graph (node, edge, chain, profile, mirror_x, build, skin_wrap, skin_field) — see [skeleton-graph.md](skeleton-graph.md) |
+| Volumetric mesh operations | mesh_to_sdf, mesh_to_udf, mesh_union, mesh_difference, mesh_intersection, mesh_smooth_union, mesh_union_many, voxel_remesh, mesh_offset, mesh_shell, mesh_thicken, sdf::volume_grid, grid_extract |
+| Spatial queries | bvh, nearest_surface, raycast, shrinkwrap, project_along, surface_correspondence, transfer_face_colors — see [mesh modifiers](mesh-modifiers.md#spatial-queries-bvh) |
 | Surface detail (no UVs) | displace, displace_noise, noise3, fbm3, grain, occlusion |
+| Guide-based strands | blend_guides, curl_guide, project_guide_root, strand_guides, hair_lock, hair_ribbon, hair_bundle |
+| Cloth simulation | cloth_state, pin_rest, pin_vertex, unpin_vertex, cloth_simulate, cloth_mesh, cloth_position, cloth_metrics |
+| Animation / IK | animation_clip, keyframe, sample_animation, pose_additive, tip_position, look_at_constraint, ik_two_bone, ik_ccd, ik_fabrik, limit_hinge; CLI `skin` exports optional `build_animations()` clips |
+| Rigging / skinning | rig, bone, bind_pose, rotate_bone, translate_bone, joint_position, bind_distance, skin_weights, set_weights, smooth_weights, transfer_weights, skin_pose, rest_mesh, bind_geodesic, pose_blend, skin_pose_dual; CLI `skin` for GLB joint/weight export |
+| Deformation fields | lattice, set_offset, lattice_deform, rbf_field, rbf_deform, geodesic_grab, laplacian_deform, spine_field, spine_deform |
+| Sculpt / parametric surface | sculpt_inflate, sculpt_grab, sculpt_crease, sculpt_smooth, gaussian_deform, bezier_patch, sdf::muscle_volume, sdf::gaussian_offset — see [mesh modifiers](mesh-modifiers.md#procedural-sculpting-and-bézier-surfaces) |
 | Organic solids | sdf::sphere, ellipsoid, capsule, box, polygon_extrusion, cone_y, torus, union, smooth, cut, intersect, shell, slab_y, translate, twist_y, part, scene, mirror_scene, mesh (all in sdf:: module) |
 | Natural scenery | scenery::tree, pine, bamboo, rocks, cloud, island, blob, bezier (all in scenery:: module) |
 | Architecture | arch::hall, wall, watchtower, house, pagoda (all in arch:: module) |
 | Inspection | check(mesh), penetration (check signature), mesh.triangles, mesh.vertex_count |
 
-Mesh modifier semantics, bounds and examples: [mesh-modifiers.md](mesh-modifiers.md). Subdivision increases geometry, patterns duplicate geometry, and closed topology does not prove lack of self-intersections. No automatic retopology, general UV unwrap or skeletal deformation in the main Rust path is documented. Do not mistake SDF cut for arbitrary triangle-mesh CSG.
+Mesh modifier semantics, bounds and examples: [mesh-modifiers.md](mesh-modifiers.md). Subdivision increases geometry, patterns duplicate geometry, and closed topology does not prove lack of self-intersections. No automatic quad retopology or general UV unwrap is documented. Skeletal deformation is available through the explicit Skin API. The new volumetric mesh CSG is sampled, not exact triangle-mesh CSG.
 
 Recipe selection:
 
@@ -125,3 +134,10 @@ Read the PR and check that its files exist in the chosen ref. Do not switch bran
 Rust code: `cargo test --locked --workspace`; follow [Rust CI](../.github/workflows/checks.yml) for smoke builds and comparison. For geometry changes, rebuild/inspect representative character and scenery examples. No need to run all expensive showcases for a docs-only edit.
 
 For an asset delivery, report the exact source/ref, recipe or command, seed, actual output GLB (or other requested format), previews, audit JSON, measured triangle count and budget, tests/checks actually run, remaining visual or topology limitations. Inspect target-engine import before claiming compatibility. If execution is not available, provide the recipe and state that no model was built.
+
+
+Facial surface foundation: `coons_patch`, `patch_network`, `add_patch`, `connect_patch`, `surface_continuity`, `build_patches`.
+
+Parametric facial tools: `cranial_surface`, `facial_skin`, `facial_surface`, `facial_landmarks`, `eyelid_surface`, `orbital_surface`, `lip_surface`, `nasal_surface`, `ear_surface`.
+
+Facial editing: `landmark_fit`, `facial_edge_loops`, `adaptive_subdivision`, `surface_fairing`, `facial_symmetry`, `morph_target`, `apply_morph`, `blend_morphs`, `facial_quality`.

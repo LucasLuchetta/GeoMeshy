@@ -4,6 +4,13 @@
 //! Combine shapes with `union`, `smooth`, `cut`, group colored parts in a
 //! [`Scene`], then polygonize with [`mesh`] (surface nets).
 
+mod anatomy;
+mod grid;
+mod volume;
+pub use volume::*;
+pub use grid::VolumeGrid;
+pub use anatomy::{muscle_volume, gaussian_offset};
+
 use std::collections::HashMap;
 use std::rc::Rc;
 

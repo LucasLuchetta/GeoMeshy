@@ -240,6 +240,14 @@ name = "geomeshy-core"
 version = "0.1.0"
 
 [[package]]
+name = "geomeshy-curves"
+version = "0.1.0"
+dependencies = [
+ "geomeshy-core",
+ "geomeshy-mesh",
+]
+
+[[package]]
 name = "geomeshy-export"
 version = "0.1.0"
 dependencies = [
@@ -253,9 +261,11 @@ name = "geomeshy-lang"
 version = "0.1.0"
 dependencies = [
  "geomeshy-core",
+ "geomeshy-curves",
  "geomeshy-mesh",
  "geomeshy-procedural",
  "geomeshy-sdf",
+ "geomeshy-skeleton",
  "geomeshy-validation",
  "rhai",
  "serde_json",
@@ -302,6 +312,16 @@ version = "0.1.0"
 dependencies = [
  "geomeshy-core",
  "geomeshy-mesh",
+]
+
+[[package]]
+name = "geomeshy-skeleton"
+version = "0.1.0"
+dependencies = [
+ "geomeshy-core",
+ "geomeshy-curves",
+ "geomeshy-mesh",
+ "geomeshy-sdf",
 ]
 
 [[package]]
