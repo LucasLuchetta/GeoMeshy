@@ -415,3 +415,22 @@ iterates ancestor joints toward the effector tip (1..128 iterations,
 up to 64 joints). Both return a map containing pose, error (meters),
 iterations and converged. Neither mutates the input pose. Step limit is
 not a joint-angle constraint; no anatomical limits or collision handling.
+
+### Animated GLB export
+
+The existing `skin` CLI now also reads optional `fn build_animations()`
+returning an array of AnimationClip values (max 32; matching skin rig,
+unique names, nonempty clips). Exports standard glTF animation channels
+for absolute local joint translation and XYZW quaternion rotation.
+Interpolation is LINEAR or STEP; quaternion signs are aligned between
+keys; endpoints are explicitly held at 0/duration. Rejects distinct key
+times that collide after float32 conversion. No animation-specific
+extension or baked DQ deformation is written. Runtime loop behavior is
+a player choice, not a glTF property.
+
+Example: [procedural_animation.rhai](../examples/mesh_modifiers/procedural_animation.rhai).
+
+```powershell
+geomeshy build examples/mesh_modifiers/procedural_animation.rhai --out out/animation
+geomeshy skin examples/mesh_modifiers/procedural_animation.rhai -o out/animation/animated.glb
+```

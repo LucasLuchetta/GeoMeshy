@@ -14,7 +14,7 @@ USAGE
   geomeshy build <model.geo|model.rhai>... [--out DIR]
       Build models: GLB/OBJ/STL, HTML viewer, PNG contact sheet, JSON checks.
   geomeshy skin <model.rhai> -o <file.glb>
-      Export a real bind skeleton and vertex weights from build_skin().
+      Export a bind skeleton, vertex weights and optional build_animations() clips.
   geomeshy eval <expression> -o <file.glb|obj|stl> [--png FILE]
       Evaluate a one-off expression, e.g. 'box(1, 0.6, 0.08).named(\"plate\")'.
   geomeshy render <model.geo|model.rhai> -o <file.png> [--view NAME|YAW,PITCH] [--size W[xH]]
@@ -158,14 +158,14 @@ fn cmd_skin(a:&Args)->Result<ExitCode,String>{
     if !out.extension().is_some_and(|e|e.eq_ignore_ascii_case("glb")){
         return Err("skin: output must be .glb".into());
     }
-    let skin=geomeshy_lang::load_skin(Path::new(src))?;
-    let bytes=geomeshy_export::to_skinned_glb(&skin).map_err(|e|e.to_string())?;
+    let (skin,clips)=geomeshy_lang::load_animated_skin(Path::new(src))?;
+    let bytes=geomeshy_export::to_animated_glb(&skin,&clips).map_err(|e|e.to_string())?;
     if let Some(dir)=out.parent().filter(|p|!p.as_os_str().is_empty()){
         std::fs::create_dir_all(dir).map_err(|e|e.to_string())?;
     }
     std::fs::write(out,bytes).map_err(|e|e.to_string())?;
     print_json(&json!({"file":out.display().to_string(),"bones":skin.rig().bones().len(),
-        "vertices":skin.mesh().v.len(),"triangles":skin.mesh().f.len()}));
+        "vertices":skin.mesh().v.len(),"triangles":skin.mesh().f.len(),"animations":clips.len()}));
     Ok(ExitCode::SUCCESS)
 }
 

@@ -14,7 +14,7 @@ use serde_json::{json, Map, Value};
 pub mod assets;
 pub mod viewer;
 pub mod skin;
-pub use skin::to_skinned_glb;
+pub use skin::{to_skinned_glb,to_animated_glb};
 
 pub use assets::{enrich_glb, pack_glb, unpack_glb};
 pub use viewer::html;
