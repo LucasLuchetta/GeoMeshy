@@ -585,3 +585,11 @@ fn adaptive_refinement_masks_are_registered(){
     assert_eq!(m.f.len(),320);
     assert!(m.boundary_loops().unwrap().is_empty());
 }
+
+#[test]
+fn adaptive_refinement_study_executes(){
+    let m=run_model(include_str!("../../../examples/mesh_modifiers/adaptive_refinement_study.rhai"),None).unwrap().mesh;
+    assert!(!m.f.is_empty());
+    assert!(m.grp().iter().any(|g|g.name=="roughness_mask"));
+    assert!(m.grp().iter().any(|g|g.name=="normal_polish"));
+}

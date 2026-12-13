@@ -25,7 +25,7 @@ impl RefineMask {
         Ok(Self{rest:Arc::new(m.clone()),weights:Arc::new(weights)})
     }
     pub fn weights(&self)->&[f64]{&self.weights}
-    fn matches(&self,m:&Mesh)->bool{self.rest.v==m.v&&self.rest.f==m.f}
+    pub(super) fn matches(&self,m:&Mesh)->bool{self.rest.v==m.v&&self.rest.f==m.f}
     /// Explicitly rebind to changed positions with identical connectivity.
     /// This is an index transfer, not spatial correspondence estimation.
     pub fn rebind(&self,m:&Mesh)->Result<Self,String>{

@@ -680,3 +680,20 @@ detected. `m.inflate_masked(mask,amount,options)` is signed normal
 displacement (amount in meters before strength/weight); respects locks and caps.
 All masks refer to indexed vertices, not UVs. No automatic seam weld or
 global collision guarantee.
+
+### Filtered normal reconstruction and diagnostic preview
+
+`m.normal_polish(sigma_degrees,normal_passes,options)` or
+`m.normal_polish(mask,sigma_degrees,normal_passes,options)` filters
+adjacent face normals with angular Gaussian/area weights, then fits
+vertices to the filtered planes through original face centroids.
+This modifies actual geometry rather than just shading. Open boundaries,
+protected features, selected layers and optional color seams are respected.
+Sigma 1..90 degrees, 1..16 normal passes. Fixed original plane centers
+reduce drift but do not guarantee volume restoration. It is a bounded
+explicit local reconstruction, not a global least-squares solver.
+
+`m.mask_preview(mask)` creates a diagnostic copy with per-face colors
+interpolated from mean vertex mask weight (blue = low, orange = high).
+It does not change original geometry. Do not use the diagnostic copy as
+the final textured asset. Example: `adaptive_refinement_study.rhai`.

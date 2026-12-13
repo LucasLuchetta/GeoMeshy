@@ -1976,6 +1976,13 @@ fn register_refinement(e:&mut Engine){
     e.register_fn("inflate_masked",|m:&mut Mesh,mask:RefineMask,amount:Dynamic,o:Map|->Res<Mesh>{
         serr(m.inflate_masked(&mask,num(&amount)?,&options(o)?))
     });
+    e.register_fn("normal_polish",|m:&mut Mesh,sigma:Dynamic,passes:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.normal_polish(None,num(&sigma)?,count(&passes,"normal passes")?,&options(o)?))
+    });
+    e.register_fn("normal_polish",|m:&mut Mesh,mask:RefineMask,sigma:Dynamic,passes:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.normal_polish(Some(&mask),num(&sigma)?,count(&passes,"normal passes")?,&options(o)?))
+    });
+    e.register_fn("mask_preview",|m:&mut Mesh,mask:RefineMask|->Res<Mesh>{serr(m.mask_preview(&mask))});
     e.register_fn("refine_surface",|m:&mut Mesh,mode:&str,o:Map|->Res<Mesh>{
         serr(m.refine_surface(serr(Filter::parse(mode))?,&options(o)?))
     });
