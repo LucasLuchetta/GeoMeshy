@@ -671,6 +671,24 @@ fn register_mesh(e: &mut Engine) {
     e.register_fn("bridge_boundaries", |m: &mut Mesh, first: Dynamic, second: Dynamic, color: Dynamic| -> Res<Mesh> {
         serr(m.bridge_boundaries(count(&first, "first loop")?, count(&second, "second loop")?, rgb(&color)?))
     });
+    e.register_fn("weld_vertices", |m: &mut Mesh, tolerance: Dynamic| -> Res<Mesh> {
+        serr(m.weld_vertices(num(&tolerance)?))
+    });
+    e.register_fn("validate_vertex_links", |m: &mut Mesh| -> Res<bool> {
+        serr(geomeshy_mesh::weld::validate_vertex_links(m))?;
+        Ok(true)
+    });
+    e.register_fn("bridge_adaptive", |m: &mut Mesh, first: Dynamic, second: Dynamic, color: Dynamic| -> Res<Mesh> {
+        serr(m.bridge_adaptive(count(&first,"first loop")?,count(&second,"second loop")?,rgb(&color)?))
+    });
+    e.register_fn("recover_quads", |m: &mut Mesh, angle: Dynamic, quality: Dynamic| -> Res<Array> {
+        Ok(serr(m.recover_quads(num(&angle)?,num(&quality)?))?.into_iter().map(|p| {
+            let mut row=Map::new();
+            row.insert("vertices".into(),Dynamic::from_array(p.vertices.into_iter().map(|i|Dynamic::from(i as INT)).collect()));
+            row.insert("source_faces".into(),Dynamic::from_array(p.source_faces.into_iter().map(|i|Dynamic::from(i as INT)).collect()));
+            Dynamic::from_map(row)
+        }).collect())
+    });
     e.register_fn("outward", |m: &mut Mesh| m.clone().outward());
     e.register_fn("join", |parts: Array| -> Res<Mesh> {
         let ms: Vec<Mesh> = parts

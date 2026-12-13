@@ -17,6 +17,8 @@ pub mod remesh;
 pub mod stitch;
 pub mod sculpt;
 pub mod patch;
+pub mod weld;
+pub mod quad;
 
 pub const DEFAULT_COLOR: Rgb = [0.8, 0.8, 0.8];
 

@@ -81,6 +81,80 @@ impl Mesh {
         validate_indexed(&out).map_err(str::to_owned)?;
         Ok(out)
     }
+
+    /// Bridge unequal-size boundary loops using a minimum-cost monotone
+    /// triangulation of the annular strip. No resampling or vertex insertion.
+    /// Equal loops can also use this operator; bridge_boundaries is unchanged.
+    pub fn bridge_adaptive(&self, first:usize, second:usize, color:Rgb)->Result<Mesh,String> {
+        use crate::weld::validate_vertex_links;
+        if first==second||color.iter().any(|x|!x.is_finite()||*x<0.0||*x>1.0) {
+            return Err("bridge_adaptive: distinct loops and valid RGB required".into());
+        }
+        let loops=self.boundary_loops()?;
+        let a=loops.get(first).ok_or("bridge_adaptive: unknown first loop")?;
+        let b=loops.get(second).ok_or("bridge_adaptive: unknown second loop")?;
+        let (n,m)=(a.len(),b.len());
+        if n>1024||m>1024||(n+1)*(m+1)>500_000||self.f.len()+n+m>2_000_000 {
+            return Err("bridge_adaptive: loop or face budget exceeded".into());
+        }
+        // Pick the closest pair of starting vertices; reverse B so both
+        // original boundary directions oppose the generated strip.
+        let mut best=(f64::INFINITY,0,0);
+        for i in 0..n { for j in 0..m {
+            let q=self.v[a[i] as usize]-self.v[b[j] as usize];
+            let cost=q.dot(q);
+            if cost<best.0 { best=(cost,i,j); }
+        }}
+        let a:Vec<_>=(0..=n).map(|i|a[(best.1+i)%n]).collect();
+        let b:Vec<_>=(0..=m).map(|i|b[(best.2+m-i)%m]).collect();
+        let idx=|i:usize,j:usize|i*(m+1)+j;
+        let mut costs=vec![f64::INFINITY;(n+1)*(m+1)];
+        let mut prev=vec![0u8;costs.len()];
+        costs[0]=0.0;
+        let score=|t:[u32;3]| {
+            let [a,b,c]=t.map(|v|self.v[v as usize]);
+            let area=(b-a).cross(c-a).length();
+            let edge=(b-a).dot(b-a)+(c-b).dot(c-b)+(a-c).dot(a-c);
+            if area<=1e-20||!area.is_finite()||!edge.is_finite() { f64::INFINITY }
+            else { edge*(1.0+0.1*edge/area) }
+        };
+        // Forbid completing an entire ring before advancing the other.
+        // Remaining ambiguous periodic cases are rejected by final topology checks.
+        for i in 0..=n { for j in 0..=m {
+            if (i==n&&j==0)||(i==0&&j==m) { continue; }
+            let k=idx(i,j);
+            if i>0 {
+                let cost=costs[idx(i-1,j)]+score([a[i],a[i-1],b[j]]);
+                if cost<costs[k] { costs[k]=cost;prev[k]=1; }
+            }
+            if j>0 {
+                let cost=costs[idx(i,j-1)]+score([a[i],b[j-1],b[j]]);
+                if cost<costs[k] { costs[k]=cost;prev[k]=2; }
+            }
+        }}
+        if !costs[idx(n,m)].is_finite() { return Err("bridge_adaptive: no valid strip".into()); }
+        let (mut i,mut j)=(n,m);
+        let mut strip=Vec::with_capacity(n+m);
+        while i>0||j>0 {
+            match prev[idx(i,j)] {
+                1=>{strip.push([a[i],a[i-1],b[j]]);i-=1;}
+                2=>{strip.push([a[i],b[j-1],b[j]]);j-=1;}
+                _=>return Err("bridge_adaptive: incomplete strip".into()),
+            }
+        }
+        strip.reverse();
+        let mut out=self.clone();
+        let start=out.f.len();
+        out.c.extend(std::iter::repeat(color).take(strip.len()));
+        out.f.extend(strip);
+        let mut groups=self.grp();
+        let mut name="bridge".to_string();
+        while groups.iter().any(|g|g.name==name) { name.push('_'); }
+        groups.push(Group{name,start,end:out.f.len()});
+        out.groups=Some(groups);
+        validate_vertex_links(&out)?;
+        Ok(out)
+    }
 }
 
 #[cfg(test)]
@@ -99,6 +173,28 @@ mod tests {
         assert!((stitched.volume()-1.0).abs()<1e-9);
         assert!(stitched.grp().iter().any(|g|g.name=="bridge"));
     }
+
+    #[test]
+    fn adaptive_bridge_closes_unequal_disk_rims() {
+        fn disk(n:usize,y:f64,up:bool)->Mesh {
+            let mut v=vec![Vec3::new(0.,y,0.)];
+            for i in 0..n {
+                let a=i as f64*std::f64::consts::TAU/n as f64;
+                v.push(Vec3::new(a.cos(),y,a.sin()));
+            }
+            let f=(0..n).map(|i|{
+                let (a,b)=((i+1) as u32,((i+1)%n+1) as u32);
+                if up {[0,b,a]} else {[0,a,b]}
+            }).collect();
+            Mesh::new(v,f,[0.5;3])
+        }
+        let m=disk(7,0.,false).add(&disk(12,1.,true));
+        let out=m.bridge_adaptive(0,1,[0.5;3]).unwrap();
+        assert_eq!(out.f.len(),38);
+        assert!(out.boundary_loops().unwrap().is_empty());
+        assert!(out.volume()>2.0);
+    }
+
     #[test]
     fn rejects_invalid_loops() {
         let m=prims::box_(1.,1.,1.,[0.5;3]);

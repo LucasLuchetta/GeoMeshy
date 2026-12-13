@@ -134,3 +134,27 @@ Both compose with `sdf::smooth`, `sdf::cut`, and the graph's `skin_field`.
 See [arm_anatomy_study.rhai](../examples/skeleton/arm_anatomy_study.rhai).
 This is a static geometry experiment, not anatomically validated muscle
 simulation, contraction, or skinning.
+
+## Advanced topology tools
+
+- `m.weld_vertices(tolerance)`: real Euclidean-distance indexed weld, using a
+  deterministic spatial grid and original representative positions. Retains
+  face colors and groups, rejects collapsed/flipped/duplicate faces and invalid
+  vertex links. Does not delete degenerates or perform a boolean union.
+- `m.validate_vertex_links()`: returns true or errors; checks indexed edges and
+  whether each used vertex has a single connected path/cycle of adjacent faces.
+- `m.bridge_adaptive(first,second,color)`: unequal-size boundary-loop bridge
+  using a monotone dynamic-programming strip with triangle shape costs. Starts
+  at a nearest vertex pair, preserves both rings, inserts n+m triangles.
+  Caps: 1024 vertices per ring and 500k DP cells. No global intersection
+  guarantees or automatic selection of corresponding loops.
+- `m.recover_quads(max_angle_deg,min_quality)`: pairs compatible adjacent
+  triangles into convex quads, returns an array of maps with `vertices` and
+  `source_faces` (zero-based). Unpaired triangles remain in the array. The
+  score is the minimum projected corner sine times shortest/longest edge ratio;
+  max angle is 0..60 degrees, quality 0..1. Exact group/color seams are retained.
+  This is polygon recovery, not a curvature-field quad remesher. The Mesh and
+  GLB exporters remain triangular; returned polygon records are metadata.
+
+Welding and adaptive bridging validate local topology but do not test global
+self-intersections. A successful vertex-link audit does not certify geometry.

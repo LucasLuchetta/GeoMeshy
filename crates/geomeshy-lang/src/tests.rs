@@ -297,3 +297,15 @@ fn implicit_anatomy_is_available_to_rhai() {
     assert!(m.volume()>0.0);
     assert!(eval_mesh("sdf::mesh(sdf::muscle_volume([0,0,0],[0,1,0],[0.04,0.05],[0.2,0.1],0.4,[0,1,0]))").is_err());
 }
+
+#[test]
+fn adaptive_topology_tools_are_registered() {
+    let m=mesh("box(1,1,1).weld_vertices(0.00001)");
+    assert_eq!(m.v.len(),8);
+    let mut e=rhai::Engine::new();
+    crate::api::register(&mut e);
+    let q=e.eval::<rhai::Array>("box(1,1,1).recover_quads(5,0.3)").unwrap();
+    assert_eq!(q.len(),6);
+    assert!(e.eval::<bool>("box(1,1,1).validate_vertex_links()").unwrap());
+    assert!(eval_mesh("box(1,1,1).bridge_adaptive(0,1,0xaaaaaa)").is_err());
+}
