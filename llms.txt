@@ -10,6 +10,7 @@ and JSON measurements, critique the result, then fix one issue at a time.
 
 ## Start here
 
+- [docs/tool-discovery.md](docs/tool-discovery.md): **first stop for advanced native tools**, intent-to-tool routes and examples; CLI `geomeshy tools --query "face"`, MCP `discover_tools`
 - [AGENTS.md](AGENTS.md): shortest routing and contributor instructions
 - [docs/agent-tools.md](docs/agent-tools.md): crate map, CLI/MCP, Rhai tools, character workflows, branch status
 
@@ -21,6 +22,12 @@ and JSON measurements, critique the result, then fix one issue at a time.
 - [benchmarks/migration.md](benchmarks/migration.md): initial Rust migration data
 
 ## Procedural tools
+
+- [Facial surface and editing](docs/mesh-modifiers.md#facial-surface-foundation): facial_surface, cranial_surface, facial_landmarks, morph_target
+- [Surface refinement](docs/mesh-modifiers.md#surface-refinement-engine): refine_surface, remove_spikes, normal_polish, adaptive_polish, multiscale_polish
+- [Mesh repair](docs/mesh-modifiers.md#mesh-repair-engine): repair_audit, sanitize_mesh, self_intersections, fill_small_holes
+- [Anatomical skeleton graph](docs/skeleton-graph.md): continuous body and hand geometry
+- [Cloth and strands](docs/mesh-modifiers.md#position-based-cloth-draping), [animation](docs/mesh-modifiers.md#procedural-animation-and-inverse-kinematics), [volumetric CSG](docs/mesh-modifiers.md#approximate-mesh-csg-and-volumetric-reconstruction)
 
 - [Mesh modifiers](docs/mesh-modifiers.md): native geometry operations and limits
 

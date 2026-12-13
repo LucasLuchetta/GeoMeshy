@@ -7,6 +7,16 @@ Blender or image-generation service.
 
 For image-based characters, see the experimental [local CPU reconstruction workflow](experiments/neural-lab/README.md).
 
+## Discover native modeling tools
+
+**For AI agents:** read [AGENTS.md](AGENTS.md) and the [task-to-tool index](docs/tool-discovery.md) before creating geometry. Facial anatomy, surface polish, mesh repair, volumetric CSG, hair, cloth and skeletal animation already have native operators and example scripts.
+
+```sh
+cargo run --locked -p geomeshy-cli --bin geomeshy -- tools --query "face"
+```
+
+Use MCP `discover_tools` for the same read-only index, or read the linked table without compiling anything.
+
 ## Gallery
 
 ### Island and village
@@ -103,6 +113,7 @@ geomeshy eval <expression> -o <file.glb|obj|stl>
 geomeshy run <dir> init|candidate|accept|reject|finish|studio ...
 geomeshy compare <before.json> <after.json> [--allow-change PART]
 geomeshy critic <reference.png> <candidate.png> [--view NAME]
+geomeshy tools [--query TEXT]
 geomeshy mcp --workspace <dir> [--allow-build]
 ```
 
