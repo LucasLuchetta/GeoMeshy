@@ -1,0 +1,16 @@
+{
+  "triposr": {
+    "hf_repo": "stabilityai/TripoSR",
+    "hf_revision": "5b521936b01fbe1890f6f9baed0254ab6351c04a",
+    "src_repo": "https://github.com/VAST-AI-Research/TripoSR.git",
+    "src_commit": "107cefdc244c39106fa830359024f6a2f1c78871",
+    "dino_repo": "facebook/dino-vitb16",
+    "chunk_size": 4096,
+    "foreground_ratio": 0.85
+  },
+  "memory_limit_gb": 12.0,
+  "resolutions": [64, 128, 192, 256],
+  "threshold": 25.0,
+  "seed": 0,
+  "torch_threads": 6
+}

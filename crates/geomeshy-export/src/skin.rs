@@ -4,7 +4,7 @@ use geomeshy_mesh::rig::{Skin,AnimationClip,Interpolation};
 use serde_json::{json,Value};
 use crate::{pack_glb,unpack_glb,to_glb,Result,ExportError};
 
-fn append(doc:&mut Value,bin:&mut Vec<u8>,bytes:&[u8],component:u32,count:usize,kind:&str,target:Option<u32>)->usize{
+pub(super) fn append(doc:&mut Value,bin:&mut Vec<u8>,bytes:&[u8],component:u32,count:usize,kind:&str,target:Option<u32>)->usize{
     bin.resize(bin.len().next_multiple_of(4),0);
     let offset=bin.len();
     bin.extend_from_slice(bytes);
