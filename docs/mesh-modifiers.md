@@ -612,3 +612,32 @@ automatic fit to a foreign head. Example: [facial_surface_study.rhai](../example
 All methods use local geometry checks; no global intersection guarantees.
 
 The head study uses the same authored shape at multiple resolutions. `facial_resolution_study.rhai` compares 32×16 and 64×32 skin grids with matching eye/ear tessellation scaling. The low-resolution complete head has a regression-test ceiling of 2,000 triangles; this is not an artistic quality guarantee. The mouth transition region is wider than the lip outline to avoid a reversed outer band. Rust and Rhai tests cover generated feature interfaces and execute both examples.
+
+## Surface refinement engine
+
+`m.refine_surface(mode,options)` and `m.brush_stroke(mode,path,radius,options)`
+perform index-preserving CPU filters. Modes: smooth/laplacian, cotangent
+(clamped nonnegative weights), taubin, hc (compensated smoothing), bilateral/polish
+(normal displacement with spatial/range weights), relax (tangent redistribution),
+despeckle/remove_spikes (median normal-neighbor height threshold), flatten
+(explicit plane). A stroke is the continuous swept-radius spatial mask of a
+polyline, not a sequence of independent dabs. Use layers to isolate nearby parts.
+
+Options: strength=0.45 (0..0.8), iterations=6 (1..64), feature_angle=75 degrees,
+protect_layers=true, optional color_seam (RGB jump threshold; omitted means no
+color lock), layers=[] (all; exact names otherwise), range_sigma=0.45 (relative
+local edge length), spike_threshold=0.005 m, max_displacement=0 (disabled),
+compensation=1.04 (negative Taubin pass multiplier). Flatten requires
+plane_point and plane_normal. Open boundaries and unselected/shared vertices
+remain fixed. Feature locks are determined once at input. Local edge-length
+caps and backtracking reject excessive face rotation/degeneracy; no global
+self-intersection checks or exact volume conservation. Indexed connected
+topology required; no implicit weld. Existing layer colors, flags and face
+indices are preserved by geometry filters.
+
+Convenience: `bilateral_smooth(strength,iterations)`,
+`taubin_smooth(lambda,mu,iterations)` (mu <= 0, |mu|/lambda <= 1.1),
+`remove_spikes(threshold)`. `smooth_colors(strength,iterations)` or
+`smooth_colors(options,color_sigma)` blends neighboring face colors without
+moving vertices; protected layer/feature/color boundaries remain separated.
+`shade_smooth()` is separate visual normal/color interpolation.

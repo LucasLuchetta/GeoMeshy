@@ -554,3 +554,14 @@ fn facial_examples_execute_as_models(){
         assert!(m.grp().iter().any(|g|g.name=="lips"));
     }
 }
+
+#[test]
+fn surface_refinement_is_registered(){
+    let a=mesh("icosphere(1,2,0xaaaaaa)");
+    let b=mesh(r#"icosphere(1,2,0xaaaaaa).refine_surface("bilateral",#{strength:0.4,iterations:2}).taubin_smooth(0.4,-0.42,2).smooth_colors(0.25,2)"#);
+    assert_eq!(a.f,b.f);assert_eq!(a.c,b.c);
+    let c=mesh(r#"icosphere(1,2,0xaaaaaa).brush_stroke("polish",[[0,0,1],[0,0.2,0.98]],0.4,#{iterations:2,max_displacement:0.01})"#);
+    assert_eq!(a.f,c.f);
+    assert!(a.v.iter().zip(&c.v).all(|(a,b)|(*a-*b).length()<=0.010000001));
+    assert!(eval_mesh(r#"box(1,1,1).refine_surface("unknown",#{})"#).is_err());
+}

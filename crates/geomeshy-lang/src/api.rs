@@ -1237,6 +1237,7 @@ pub fn register(e: &mut Engine) {
     register_face_surfaces(e);
     register_facial(e);
     register_facial_edit(e);
+    register_refinement(e);
     register_deform(e);
     register_rig(e);
     register_animation(e);
@@ -1906,5 +1907,52 @@ fn register_facial_edit(e:&mut Engine){
         for (k,v) in [("min_triangle_quality",q.min_triangle_quality),("mean_triangle_quality",q.mean_triangle_quality),
             ("max_symmetry_error",q.max_symmetry_error),("rms_symmetry_error",q.rms_symmetry_error)]{o.insert(k.into(),Dynamic::from_float(v));}
         Ok(o)
+    });
+}
+
+fn register_refinement(e:&mut Engine){
+    use geomeshy_mesh::refine::{Filter,RefineOptions};
+    fn options(m:Map)->Res<RefineOptions>{
+        let mut o=RefineOptions::default();
+        let (mut point,mut normal)=(None,None);
+        for (k,v) in &m{match k.as_str(){
+            "strength"=>o.strength=num(v)?,"iterations"=>o.iterations=count(v,"iterations")?,
+            "feature_angle"=>o.feature_angle=num(v)?,
+            "protect_layers"=>o.protect_layers=v.as_bool().map_err(|_|->Box<EvalAltResult>{"protect_layers must be bool".into()})?,
+            "color_seam"=>o.color_seam=Some(num(v)?),
+            "layers"=>{
+                let ar=v.read_lock::<Array>().ok_or("layers must be an array")?;
+                o.layers=ar.iter().map(|x|x.clone().try_cast::<rhai::ImmutableString>().map(|s|s.to_string()).ok_or_else(||"layer name must be a string".into())).collect::<Res<Vec<_>>>()?;
+            },
+            "range_sigma"=>o.range_sigma=num(v)?,"spike_threshold"=>o.spike_threshold=num(v)?,
+            "max_displacement"=>o.max_displacement=num(v)?,"compensation"=>o.compensation=num(v)?,
+            "plane_point"=>point=Some(pt(v)?),"plane_normal"=>normal=Some(pt(v)?),
+            other=>return err(format!("refine: unknown option '{other}'")),
+        }}
+        o.plane=match (point,normal){(Some(a),Some(b))=>Some((a,b)),(None,None)=>None,_=>return err("flatten requires both plane_point and plane_normal")};
+        Ok(o)
+    }
+    e.register_fn("refine_surface",|m:&mut Mesh,mode:&str,o:Map|->Res<Mesh>{
+        serr(m.refine_surface(serr(Filter::parse(mode))?,&options(o)?))
+    });
+    e.register_fn("brush_stroke",|m:&mut Mesh,mode:&str,p:Dynamic,radius:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.brush_stroke(serr(Filter::parse(mode))?,&points(&p)?,num(&radius)?,&options(o)?))
+    });
+    e.register_fn("bilateral_smooth",|m:&mut Mesh,s:Dynamic,n:Dynamic|->Res<Mesh>{
+        serr(m.refine_surface(Filter::Bilateral,&RefineOptions{strength:num(&s)?,iterations:count(&n,"iterations")?,..Default::default()}))
+    });
+    e.register_fn("taubin_smooth",|m:&mut Mesh,s:Dynamic,mu:Dynamic,n:Dynamic|->Res<Mesh>{
+        let s=num(&s)?;let mu=num(&mu)?;
+        if s<=0.||mu>0.{return err("taubin_smooth: positive lambda and nonpositive mu required");}
+        serr(m.refine_surface(Filter::Taubin,&RefineOptions{strength:s,compensation:-mu/s,iterations:count(&n,"iterations")?,..Default::default()}))
+    });
+    e.register_fn("remove_spikes",|m:&mut Mesh,t:Dynamic|->Res<Mesh>{
+        serr(m.refine_surface(Filter::Despeckle,&RefineOptions{spike_threshold:num(&t)?,..Default::default()}))
+    });
+    e.register_fn("smooth_colors",|m:&mut Mesh,s:Dynamic,n:Dynamic|->Res<Mesh>{
+        serr(m.smooth_colors(&RefineOptions{strength:num(&s)?,iterations:count(&n,"iterations")?,..Default::default()},0.25))
+    });
+    e.register_fn("smooth_colors",|m:&mut Mesh,o:Map,sigma:Dynamic|->Res<Mesh>{
+        serr(m.smooth_colors(&options(o)?,num(&sigma)?))
     });
 }
