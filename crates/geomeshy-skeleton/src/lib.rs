@@ -18,7 +18,8 @@ pub struct Node {
     pub name: String,
     pub pos: Vec3,
     pub radius: f64,
-    /// Cross-section multipliers on `radius`, across (local normal) and along depth.
+    /// Cross-section multipliers on `radius`. `width` follows the world X axis (world Y for
+    /// limbs running along X) and `depth` the perpendicular section axis.
     pub width: f64,
     pub depth: f64,
 }
@@ -217,7 +218,7 @@ impl SkeletonGraph {
                     [r * lerp(a.width, b.width), r * lerp(a.depth, b.depth)]
                 })
                 .collect();
-            let spec = SweepSpec { profile: &ring, end_profile: None, scale, twist_deg: 0.0, caps: true };
+            let spec = SweepSpec { profile: &ring, end_profile: None, scale, twist_deg: 0.0, caps: true, reference: Some((Vec3::X, Vec3::Y)) };
             let name = format!("limb:{}-{}", nodes[0].name, nodes[nodes.len() - 1].name);
             parts.push(sweep(&path, &spec, o.color)?.mesh.named(&name));
             joint_nodes.push(chain[0]);
@@ -313,6 +314,20 @@ mod tests {
         assert_eq!(a.v, b.v);
         let lin = g.build(&BuildOptions { interpolation: Interp::Linear, ..Default::default() }).unwrap();
         assert_eq!(lin.f.len(), a.f.len());
+    }
+
+    #[test]
+    fn width_follows_world_x_on_a_vertical_limb() {
+        let mut g = SkeletonGraph::new();
+        g.add_node("a", v(0., 0., 0.), 0.1).unwrap();
+        g.add_node("b", v(0., 1., 0.), 0.1).unwrap();
+        g.add_edge("a", "b").unwrap();
+        g.set_profile("a", 2.0, 0.5).unwrap();
+        g.set_profile("b", 2.0, 0.5).unwrap();
+        let m = g.build(&BuildOptions { joints: false, ..Default::default() }).unwrap();
+        let (lo, hi) = m.bounds();
+        assert!((hi.x - lo.x - 0.4).abs() < 0.02, "x span {}", hi.x - lo.x);
+        assert!((hi.z - lo.z - 0.1).abs() < 0.02, "z span {}", hi.z - lo.z);
     }
 
     #[test]

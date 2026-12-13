@@ -1228,7 +1228,7 @@ fn register_skeleton(e: &mut Engine) {
     });
 
     let sweep = |path: Dynamic, p: Profile, sc: Dynamic, twist: f64, c: Rgb| -> Res<Mesh> {
-        let spec = SweepSpec { profile: &p, end_profile: None, scale: scales(&sc)?, twist_deg: twist, caps: true };
+        let spec = SweepSpec { profile: &p, end_profile: None, scale: scales(&sc)?, twist_deg: twist, caps: true, reference: None };
         Ok(serr(curves::sweep(&points(&path)?, &spec, c))?.mesh)
     };
     e.register_fn("sweep_profile", move |path: Dynamic, p: Profile, sc: Dynamic| {

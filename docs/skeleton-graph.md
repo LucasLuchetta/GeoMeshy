@@ -31,6 +31,8 @@ g.mirror_x();                                     // adds <name>_mirror nodes an
 g.build(#{ sides: 14, samples: 6, interpolation: "catmull_rom", joints: true, color: 0xc89878 })
 ```
 
+`width` follows the world X axis (world Y for limbs that run along X) and `depth` is the other section axis, so a vertical torso with width 1.5 and depth 0.7 is wide left-to-right and shallow front-to-back.
+
 The graph is split into limbs at endpoints and branch points (degree != 2). Each limb is swept with an elliptical section whose radius, width and depth are interpolated between nodes. Limbs are named `limb:<first>-<last>`, joint blobs `joint:<node>`, so `layer()` and `paint` can address them. Validation errors name the node (unknown node, duplicate name, radius <= 0, coincident nodes).
 
 Example: [examples/skeleton/arm_and_hand.rhai](../examples/skeleton/arm_and_hand.rhai).

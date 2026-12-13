@@ -144,6 +144,13 @@ pub struct Frame {
 
 /// Parallel-transport frames along a polyline: no sudden spin, so sweeps do not twist.
 pub fn frames(path: &[Vec3]) -> Result<Vec<Frame>, String> {
+    frames_with_reference(path, None)
+}
+
+/// Like [`frames`], but the first `normal` is the projection of `reference` onto the plane
+/// perpendicular to the path, so section axes line up with a world direction (e.g. width
+/// along X). If `reference` is nearly parallel to the path start, `fallback` is used.
+pub fn frames_with_reference(path: &[Vec3], reference: Option<(Vec3, Vec3)>) -> Result<Vec<Frame>, String> {
     let n = path.len();
     if n < 2 {
         return Err("frames: needs at least 2 points".into());
@@ -168,10 +175,16 @@ pub fn frames(path: &[Vec3]) -> Result<Vec<Frame>, String> {
         }
         last_t = t;
         let normal = match out.last() {
-            None => {
-                let r = if t.y.abs() < 0.9 { Vec3::Y } else { Vec3::X };
-                r.cross(t).normalize()
-            }
+            None => match reference {
+                Some((r, fallback)) => {
+                    let r = if r.normalize().dot(t).abs() > 0.9 { fallback } else { r };
+                    (r - t * r.dot(t)).normalize()
+                }
+                None => {
+                    let r = if t.y.abs() < 0.9 { Vec3::Y } else { Vec3::X };
+                    r.cross(t).normalize()
+                }
+            },
             Some(p) => (p.normal - t * p.normal.dot(t)).normalize(),
         };
         let binormal = t.cross(normal);
@@ -231,6 +244,17 @@ mod tests {
         assert!((length(&s) - 4.0).abs() < 1e-12);
         let d: Vec<f64> = s.windows(2).map(|w| (w[1] - w[0]).length()).collect();
         assert!(d.iter().all(|x| (x - 1.0).abs() < 1e-12));
+    }
+
+    #[test]
+    fn reference_frame_aligns_normal_with_world_axis() {
+        let down = [p(0., 1., 0.), p(0., 0.5, 0.), p(0., 0., 0.)];
+        let f = frames_with_reference(&down, Some((Vec3::X, Vec3::Y))).unwrap();
+        assert!(f.iter().all(|f| (f.normal - Vec3::X).length() < 1e-9));
+        // path along the reference axis uses the fallback
+        let side = [p(0., 0., 0.), p(1., 0., 0.)];
+        let f = frames_with_reference(&side, Some((Vec3::X, Vec3::Y))).unwrap();
+        assert!((f[0].normal - Vec3::Y).length() < 1e-9);
     }
 
     #[test]

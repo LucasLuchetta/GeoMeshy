@@ -9,6 +9,6 @@ pub mod curve;
 pub mod profile;
 pub mod sweep;
 
-pub use curve::{bezier, bspline, catmull_rom, frames, length, resample, Frame};
+pub use curve::{bezier, bspline, catmull_rom, frames, frames_with_reference, length, resample, Frame};
 pub use profile::Profile;
 pub use sweep::{loft, sweep, Lofted, Section, SweepSpec};

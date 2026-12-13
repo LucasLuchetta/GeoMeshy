@@ -3,7 +3,7 @@
 use geomeshy_core::{Rgb, Vec3};
 use geomeshy_mesh::Mesh;
 
-use crate::curve::frames;
+use crate::curve::frames_with_reference;
 use crate::profile::Profile;
 
 /// One cross-section: ring points `(x, y)` map to `origin + u*x + v*y`.
@@ -71,6 +71,9 @@ pub struct SweepSpec<'a> {
     /// Total roll around the path in degrees, spread by arc length.
     pub twist_deg: f64,
     pub caps: bool,
+    /// `(reference, fallback)`: align the profile x axis with a world direction instead of
+    /// the default frame (see `frames_with_reference`).
+    pub reference: Option<(Vec3, Vec3)>,
 }
 
 /// Sweep with parallel-transport frames. Per-axis scale gives elliptical, tapering or
@@ -83,7 +86,7 @@ pub fn sweep(path: &[Vec3], spec: &SweepSpec, color: Rgb) -> Result<Lofted, Stri
     if spec.scale.iter().any(|s| s[0] <= 1e-9 || s[1] <= 1e-9) {
         return Err("sweep: scale must be > 0".into());
     }
-    let fr = frames(path)?;
+    let fr = frames_with_reference(path, spec.reference)?;
     let mut arc = vec![0.0];
     for w in path.windows(2) {
         arc.push(arc.last().unwrap() + (w[1] - w[0]).length());
@@ -121,7 +124,7 @@ mod tests {
     const C: Rgb = [0.5, 0.5, 0.5];
 
     fn spec(p: &Profile) -> SweepSpec<'_> {
-        SweepSpec { profile: p, end_profile: None, scale: vec![[1.0, 1.0]], twist_deg: 0.0, caps: true }
+        SweepSpec { profile: p, end_profile: None, scale: vec![[1.0, 1.0]], twist_deg: 0.0, caps: true, reference: None }
     }
 
     #[test]
