@@ -66,14 +66,15 @@ fn inventory() -> BTreeMap<String, Vec<Entry>> {
     let mut groups = BTreeMap::<String, Vec<Entry>>::new();
     let mut group = "";
     let mut offset = 0;
-    for (index, line) in API.lines().enumerate() {
+    for (index, chunk) in API.split_inclusive('\n').enumerate() {
+        let line = chunk.trim_end_matches(['\r', '\n']);
         if let Some(name) = line.strip_prefix("fn register_").and_then(|x| x.split_once('(')) {
             group = name.0;
         } else if line.starts_with("fn ") || line.starts_with("pub fn ") {
             group = "";
         }
         let tail = &API[offset..];
-        offset += line.len() + 1; // embedded Rust source uses LF
+        offset += chunk.len(); // handles LF and CRLF checkouts
         if group.is_empty() || line.trim_start().starts_with("//") {
             continue;
         }
