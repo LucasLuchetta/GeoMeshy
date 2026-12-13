@@ -1983,6 +1983,35 @@ fn register_refinement(e:&mut Engine){
         serr(m.normal_polish(Some(&mask),num(&sigma)?,count(&passes,"normal passes")?,&options(o)?))
     });
     e.register_fn("mask_preview",|m:&mut Mesh,mask:RefineMask|->Res<Mesh>{serr(m.mask_preview(&mask))});
+    use geomeshy_mesh::refine::DetailBand;
+    fn detail_bands(levels:Array,gains:Array)->Res<Vec<DetailBand>>{
+        if levels.len()!=gains.len()||levels.len()>8{return err("multiscale: matching levels/gains, at most 8 bands");}
+        levels.iter().zip(&gains).map(|(n,g)|Ok(DetailBand{passes:count(n,"diffusion passes")?,gain:num(g)?})).collect()
+    }
+    e.register_fn("multiscale_polish",|m:&mut Mesh,levels:Array,gains:Array,normal:bool,o:Map|->Res<Mesh>{
+        serr(m.multiscale_polish(&detail_bands(levels,gains)?,None,normal,&options(o)?))
+    });
+    e.register_fn("multiscale_polish",|m:&mut Mesh,mask:RefineMask,levels:Array,gains:Array,normal:bool,o:Map|->Res<Mesh>{
+        serr(m.multiscale_polish(&detail_bands(levels,gains)?,Some(&mask),normal,&options(o)?))
+    });
+    e.register_fn("detail_energy",|m:&mut Mesh,levels:Array,o:Map|->Res<Array>{
+        let spec=levels.iter().map(|n|Ok(DetailBand{passes:count(n,"passes")?,gain:1.})).collect::<Res<Vec<_>>>()?;
+        Ok(serr(m.detail_energy(&spec,&options(o)?))?.into_iter().map(|b|{
+            let mut m=Map::new();m.insert("passes".into(),Dynamic::from(b.passes as INT));
+            m.insert("rms".into(),Dynamic::from_float(b.rms));m.insert("maximum".into(),Dynamic::from_float(b.maximum));Dynamic::from_map(m)
+        }).collect())
+    });
+    e.register_fn("repair_patch",|m:&mut Mesh,mask:RefineMask,n:Dynamic,screen:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.repair_patch(&mask,count(&n,"solve steps")?,num(&screen)?,&options(o)?))
+    });
+    e.register_fn("restore_patch",|m:&mut Mesh,reference:Mesh,mask:RefineMask,o:Map|->Res<Mesh>{
+        serr(m.restore_patch(&reference,&mask,&options(o)?))
+    });
+    e.register_fn("refine_mask",|m:&mut Mesh,w:Array|->Res<RefineMask>{
+        if w.len()>250_000{return err("refine_mask: at most 250k weights");}
+        let w=w.iter().map(num).collect::<Res<Vec<_>>>()?;
+        serr(RefineMask::new(m,w))
+    });
     e.register_fn("refine_surface",|m:&mut Mesh,mode:&str,o:Map|->Res<Mesh>{
         serr(m.refine_surface(serr(Filter::parse(mode))?,&options(o)?))
     });

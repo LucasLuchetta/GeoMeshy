@@ -2,6 +2,8 @@
 //! preserving indices and layers. No implicit weld or global collision test.
 mod masks;
 mod normal_filter;
+mod multiscale;
+pub use multiscale::{DetailBand,DetailEnergy};
 pub use masks::{RefineMask,MaskStats};
 use std::collections::{BTreeMap,BTreeSet};
 use crate::{Mesh,Vec3,deform::{check_input,checked_positions},weld::validate_vertex_links};

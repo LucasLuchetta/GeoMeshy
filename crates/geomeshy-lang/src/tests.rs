@@ -593,3 +593,17 @@ fn adaptive_refinement_study_executes(){
     assert!(m.grp().iter().any(|g|g.name=="roughness_mask"));
     assert!(m.grp().iter().any(|g|g.name=="normal_polish"));
 }
+
+#[test]
+fn multiscale_and_repair_are_registered(){
+    let m=mesh(r#"
+        let a=icosphere(1,2,0xaaaaaa);
+        let o=#{feature_angle:180,iterations:3,max_displacement:0.02};
+        let mask=a.geodesic_mask([0],0.3,o);
+        let b=a.multiscale_polish(mask,[1,4,12],[0.1,0.7,1.0],true,o);
+        let mask=mask.mask_rebind(b);
+        b.restore_patch(a,mask,o)
+    "#);
+    assert_eq!(m.f.len(),320);
+    assert!(m.boundary_loops().unwrap().is_empty());
+}

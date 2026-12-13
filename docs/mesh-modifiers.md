@@ -697,3 +697,27 @@ explicit local reconstruction, not a global least-squares solver.
 interpolated from mean vertex mask weight (blue = low, orange = high).
 It does not change original geometry. Do not use the diagnostic copy as
 the final textured asset. Example: `adaptive_refinement_study.rhai`.
+
+### Graph multiscale polish and repair
+
+`m.multiscale_polish(levels,gains,normal_only,options)` (or with a mask
+as first argument) decomposes positions into difference-of-diffusion
+bands and retains the coarsest base. Levels are cumulative graph
+diffusion passes, strictly increasing in 1..128 (max 8); gains 0 removes,
+1 preserves, 2 enhances. E.g. [1,4,12], [0.1,0.7,1.0] suppresses
+fine detail more than broad detail. These are graph scales, not meters,
+wavelets on uniform sampling, or a mesh LOD hierarchy. Normal-only
+projects the combined displacement onto input vertex normals.
+`m.detail_energy(levels,options)` reports RMS/max band displacement.
+
+`m.repair_patch(mask,solve_steps,screen,options)` solves a masked
+harmonic interpolation with healthy boundary anchors (1..256 Jacobi
+steps, screening 0..10). Soft mask weights add a positional anchor to
+the original surface. Entire unanchored unknown components are rejected.
+This repairs existing vertex positions, not missing faces or anatomy.
+`m.restore_patch(reference,mask,options)` restores selected vertices from
+an explicitly provided reference with identical connectivity.
+`m.refine_mask(weights)` creates explicit per-vertex mask weights.
+All operations retain face indices, colors and layer flags and use
+bounded target fitting. No global collision or guaranteed curvature
+continuity; harmonic repair can flatten intended curvature.
