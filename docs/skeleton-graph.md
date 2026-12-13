@@ -37,7 +37,38 @@ Example: [examples/skeleton/arm_and_hand.rhai](../examples/skeleton/arm_and_hand
 
 ## Known limits (next PRs)
 
-- Limbs overlap at branch points (hidden by joint blobs); there is no seam reconstruction or ring bridging yet. `loft` already returns per-ring vertex indices in Rust (`Lofted.rings`) for that stage.
+- The original `build()` limbs overlap at branch points (hidden by joint blobs); there is no seam reconstruction or ring bridging yet. `loft` already returns per-ring vertex indices in Rust (`Lofted.rings`) for that stage.
 - No quad topology, retopology, polygon-budget control, rigging or skin weights. Output is triangles.
 - Radius/width/depth are interpolated linearly between nodes; positions use the chosen curve.
 - Not a human generator: a graph that looks like a body is a modeling choice, not an anatomy library.
+
+## Organic graph skin (implicit surface)
+
+The new `g.skin_wrap(options)` extracts a single exterior isosurface directly
+from elliptical graph limbs, rather than concatenating capped meshes. Each limb
+uses a sampled centerline with interpolated cross-section radii. Distinct limbs
+blend at junctions; the result can still have multiple connected components
+when the underlying graph or geometry is disconnected.
+
+```rhai
+g.skin_wrap(#{resolution: 0.025, smoothness: 0.025, samples: 3,
+    interpolation: "catmull_rom", offset: 0.0, relax: 1,
+    max_triangles: 250000, color: 0xc89878})
+```
+
+- `resolution`: grid cell size in meters; smaller values cost more.
+- `smoothness`: junction blend radius; 0 uses a hard union.
+- `samples`: centerline samples per edge (1..64).
+- `offset`: approximate field expansion/contraction, not exact cloth thickness.
+- `relax`: surface relaxation iterations (0..8).
+- `max_triangles`: hard output ceiling, not an automatic decimation target.
+  Exceeding it raises an error. Sampling also has a bounded CPU/memory preflight.
+- `g.skin_field(options)`: returns the reusable SDF for subsequent SDF operations;
+  mesh-only options are ignored by this method.
+
+Example: [organic_humanoid.rhai](../examples/skeleton/organic_humanoid.rhai).
+This is an anatomy blockout, not a finished character. Features smaller than
+the grid spacing may disappear, nearby limbs can fuse, orientation uses a
+front-axis reference (not a fully transported cross-section), and the approximate
+field does not guarantee manifoldness for arbitrary inputs. No quad remeshing,
+explicit ring stitching, skin weights, UVs or rig export are provided yet.

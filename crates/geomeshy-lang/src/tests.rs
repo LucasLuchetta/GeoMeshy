@@ -239,3 +239,18 @@ fn mesh_len(src: &str) -> f64 {
     crate::api::register(&mut e);
     e.eval::<f64>(src).unwrap()
 }
+
+#[test]
+fn skeleton_skin_wrap_is_available_to_rhai() {
+    let m = mesh(r#"
+        let g = skeleton_graph();
+        g.node("base", [0,0,0], 0.1);
+        g.node("top", [0,0.4,0], 0.1);
+        g.edge("base","top");
+        g.skin_wrap(#{resolution:0.035, max_triangles:10000})
+    "#);
+    assert!(m.volume() > 0.0);
+    assert_eq!(m.name, "skin");
+    let e = eval_mesh("let g = skeleton_graph(); g.skin_wrap(#{nope: 1})").unwrap_err();
+    assert!(e.contains("unknown option"), "{e}");
+}

@@ -4,7 +4,10 @@
 //! The graph is anatomy-agnostic: a human arm, a dragon wing finger and a table leg are
 //! all chains of nodes. Branches (degree >= 3) split the graph into limbs and get a joint
 //! blob so limbs overlap instead of leaving gaps; real seam reconstruction belongs to the
-//! mesh-stitching stage.
+//! mesh-stitching stage. For a continuous implicit alternative, see `skin_wrap`.
+
+mod skin;
+pub use skin::SkinOptions;
 
 use geomeshy_core::{Rgb, Vec3};
 use geomeshy_curves::{catmull_rom, sweep, Profile, SweepSpec};

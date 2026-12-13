@@ -321,6 +321,7 @@ dependencies = [
  "geomeshy-core",
  "geomeshy-curves",
  "geomeshy-mesh",
+ "geomeshy-sdf",
 ]
 
 [[package]]

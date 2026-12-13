@@ -1311,4 +1311,42 @@ fn register_skeleton(e: &mut Engine) {
     };
     e.register_fn("build", move |g: &mut SkeletonGraph| build(g, Map::new()));
     e.register_fn("build", move |g: &mut SkeletonGraph, o: Map| build(g, o));
+
+    // Organic exterior surface from the graph, preserving the existing build API.
+    fn skin_options(o: Map) -> Res<geomeshy_skeleton::SkinOptions> {
+        let mut opt = geomeshy_skeleton::SkinOptions::default();
+        for (k, v) in &o {
+            match k.as_str() {
+                "resolution" => opt.resolution = num(v)?,
+                "smoothness" => opt.smoothness = num(v)?,
+                "offset" => opt.offset = num(v)?,
+                "samples" => opt.samples = count(v, "samples")?,
+                "relax" => opt.relax = count(v, "relax")?,
+                "max_triangles" => opt.max_triangles = count(v, "max_triangles")?,
+                "color" => opt.color = rgb(v)?,
+                "interpolation" => {
+                    opt.interpolation = match v.clone().into_string()?.as_str() {
+                        "linear" => Interp::Linear,
+                        "catmull_rom" => Interp::CatmullRom,
+                        other => return err(format!("skin: unknown interpolation '{other}'")),
+                    };
+                }
+                other => return err(format!("skin: unknown option '{other}'")),
+            }
+        }
+        Ok(opt)
+    }
+    e.register_fn("skin_wrap", |g: &mut SkeletonGraph| -> Res<Mesh> {
+        serr(g.skin_wrap(&geomeshy_skeleton::SkinOptions::default()))
+    });
+    e.register_fn("skin_wrap", |g: &mut SkeletonGraph, o: Map| -> Res<Mesh> {
+        serr(g.skin_wrap(&skin_options(o)?))
+    });
+    e.register_fn("skin_field", |g: &mut SkeletonGraph| -> Res<Sdf> {
+        serr(g.skin_field(&geomeshy_skeleton::SkinOptions::default()))
+    });
+    e.register_fn("skin_field", |g: &mut SkeletonGraph, o: Map| -> Res<Sdf> {
+        serr(g.skin_field(&skin_options(o)?))
+    });
+
 }
