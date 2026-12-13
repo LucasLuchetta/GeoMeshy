@@ -1454,4 +1454,33 @@ fn register_spatial(e: &mut Engine) {
     e.register_fn("raycast",|b:&mut Bvh,o:Dynamic,d:Dynamic,max:Dynamic,cull:bool|->Res<Dynamic>{
         Ok(hit_map(serr(b.raycast(pt(&o)?,pt(&d)?,num(&max)?,cull))?))
     });
+
+    use geomeshy_mesh::projection::{ProjectionMode,ProjectionOptions};
+    fn projection_options(o:Map)->Res<ProjectionOptions> {
+        let mut opt=ProjectionOptions{max_distance:1.0,offset:0.0,strength:1.0};
+        for (k,v) in &o {
+            match k.as_str() {
+                "max_distance"=>opt.max_distance=num(v)?,
+                "offset"=>opt.offset=num(v)?,
+                "strength"=>opt.strength=num(v)?,
+                other=>return err(format!("projection: unknown option '{other}'")),
+            }
+        }
+        Ok(opt)
+    }
+    e.register_fn("shrinkwrap",|m:&mut Mesh,b:Bvh,o:Map|->Res<Mesh>{
+        serr(m.project_surface(&b,projection_options(o)?,ProjectionMode::Nearest))
+    });
+    e.register_fn("project_along",|m:&mut Mesh,b:Bvh,d:Dynamic,both:bool,cull:bool,o:Map|->Res<Mesh>{
+        let mode=ProjectionMode::Directional{direction:pt(&d)?,both_directions:both,cull_backfaces:cull};
+        serr(m.project_surface(&b,projection_options(o)?,mode))
+    });
+    e.register_fn("surface_correspondence",|m:&mut Mesh,b:Bvh,max:Dynamic|->Res<Array>{
+        if m.v.len()>50_000 {return err("surface_correspondence: Rhai output limited to 50k vertices");}
+        Ok(serr(m.surface_correspondence(&b,num(&max)?,ProjectionMode::Nearest))?.into_iter().map(hit_map).collect())
+    });
+    e.register_fn("transfer_face_colors",|m:&mut Mesh,target:Mesh,max:Dynamic|->Res<Mesh>{
+        serr(m.transfer_face_colors(&target,num(&max)?))
+    });
+
 }

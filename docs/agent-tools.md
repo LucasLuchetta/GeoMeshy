@@ -86,7 +86,7 @@ Use [api.rs](../crates/geomeshy-lang/src/api.rs) to check overloaded signatures 
 | Deformation / placement | twist, taper, bend, align, place_on, mirror_at, pattern_linear, pattern_radial |
 | Topology | select_facing, subdivide, extrude_facing, solidify, outward, boundary_loops, bridge_boundaries, bridge_adaptive, fill_boundary, weld_vertices, validate_vertex_links, recover_quads, decimate_qem |
 | Curves / profiles / skeleton | bezier_curve, catmull_rom, bspline, resample_curve, curve_length, ellipse_profile, superellipse_profile, rect_profile, profile, sweep_profile, sweep_profile_open, loft, skeleton_graph (node, edge, chain, profile, mirror_x, build, skin_wrap, skin_field) — see [skeleton-graph.md](skeleton-graph.md) |
-| Spatial queries | bvh, nearest_surface, raycast — see [mesh modifiers](mesh-modifiers.md#spatial-queries-bvh) |
+| Spatial queries | bvh, nearest_surface, raycast, shrinkwrap, project_along, surface_correspondence, transfer_face_colors — see [mesh modifiers](mesh-modifiers.md#spatial-queries-bvh) |
 | Surface detail (no UVs) | displace, displace_noise, noise3, fbm3, grain, occlusion |
 | Sculpt / parametric surface | sculpt_inflate, sculpt_grab, sculpt_crease, sculpt_smooth, gaussian_deform, bezier_patch, sdf::muscle_volume, sdf::gaussian_offset — see [mesh modifiers](mesh-modifiers.md#procedural-sculpting-and-bézier-surfaces) |
 | Organic solids | sdf::sphere, ellipsoid, capsule, box, polygon_extrusion, cone_y, torus, union, smooth, cut, intersect, shell, slab_y, translate, twist_y, part, scene, mirror_scene, mesh (all in sdf:: module) |

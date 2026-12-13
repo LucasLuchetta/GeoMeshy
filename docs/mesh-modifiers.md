@@ -197,3 +197,30 @@ open surfaces, with up to 500k triangles / 1M vertices.
 The hierarchy prunes by AABB bounds and uses exact triangle-level queries
 up to floating-point tolerance. It does not compute signed distances,
 inside/outside classification or collision-free motion.
+
+### Surface correspondence and projection
+
+- `m.shrinkwrap(index, #{max_distance: 1, offset: 0, strength: 1})`:
+  project referenced vertices to the nearest target surface.
+- `m.project_along(index,direction,both_directions,cull_backfaces,options)`:
+  cast rays along a fixed world direction, optionally also in reverse,
+  selecting the closest hit.
+- `m.surface_correspondence(index,max_distance)`: per-vertex hit maps
+  (or unit on misses and unused vertices), aligned to the source vertex list.
+  Rhai output capped at 50k source vertices.
+- `m.transfer_face_colors(target,max_distance)`: nearest target triangle
+  color at each source face centroid.
+- Rust `projection::interpolate_scalar` interpolates a target vertex
+  attribute using a hit's barycentric coordinates. Caller must use the same
+  target topology as the BVH snapshot.
+
+Projection options use meters and strength 0..1; offset follows the flat
+target face normal (not a guaranteed clearance). All referenced vertices
+must hit for mesh projection; local face degeneration and flips reject the
+entire edit. Exact duplicate positions share correspondence. Source
+connectivity, groups and face colors are retained, except the explicit
+color-transfer operation. No global intersection test or inside/outside
+classification; sharp edges and concavities can cause discontinuities.
+Source operations are capped at 200k vertices / 400k triangles.
+
+See [surface_projection.rhai](../examples/mesh_modifiers/surface_projection.rhai).

@@ -21,6 +21,7 @@ pub mod weld;
 pub mod quad;
 pub mod fill;
 pub mod spatial;
+pub mod projection;
 
 pub const DEFAULT_COLOR: Rgb = [0.8, 0.8, 0.8];
 

@@ -334,3 +334,16 @@ fn spatial_queries_are_available_to_rhai() {
     assert!((e.eval::<f64>(src).unwrap()-1.5).abs()<1e-12);
     assert!(e.eval::<bool>("let b=box(1,1,1).bvh(); b.nearest_surface([0,0,2],0.1)==()").unwrap());
 }
+
+#[test]
+fn projection_and_color_transfer_are_available_to_rhai() {
+    let m=mesh(r#"
+        let target=box(2,0.1,2,0x445566).select_facing([0,1,0],1);
+        let source=box(1,0.1,1).select_facing([0,1,0],1).move(0,0.4,0);
+        source.project_along(target.bvh(),[0,-1,0],false,true,#{max_distance:1,offset:0.01})
+            .transfer_face_colors(target,0.1)
+    "#);
+    assert!(m.v.iter().all(|p|(p.y-0.06).abs()<1e-10));
+    assert_eq!(m.c[0],geomeshy_core::hx(0x445566));
+    assert!(eval_mesh("box(1,1,1).shrinkwrap(box(1,1,1).bvh(),#{bad:1})").is_err());
+}
