@@ -354,3 +354,14 @@ fn edge_remeshing_operators_are_available() {
     assert_eq!(m.f.len(),24);
     assert!((m.volume()-1.0).abs()<1e-10);
 }
+
+#[test]
+fn isotropic_remeshing_and_quality_are_registered(){
+    let m=mesh("box(1,1,1).isotropic_remesh(#{target_length:0.45,iterations:2})");
+    assert!(m.f.len()>12);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    let mut e=rhai::Engine::new();
+    crate::api::register(&mut e);
+    assert_eq!(e.eval::<rhai::INT>("box(1,1,1).mesh_quality().edges").unwrap(),18);
+    assert!(eval_mesh("box(1,1,1).isotropic_remesh(#{unknown:1})").is_err());
+}

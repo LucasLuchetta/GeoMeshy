@@ -242,3 +242,26 @@ It does not move vertices or cross protected features, and retains source face
 slots and attributes. All three passes require valid vertex links and are
 capped at 250k faces and vertices. Feature angle is in degrees, 0..180.
 These are local operations, not global self-intersection prevention.
+
+### Iterative triangular remeshing
+
+`m.isotropic_remesh(#{target_length:0.05, iterations:3, feature_angle:45,
+relax_strength:0.5, reproject:true})` composes split (> 4/3 target length),
+collapse (< 4/5), triangle-quality flips, tangential Jacobi relaxation and
+optional nearest-surface reprojection on the original BVH snapshot.
+Iterations 1..8; 250k element ceiling. Boundary, material/color and sharp
+feature vertices remain fixed during collapse/relax/projection; splitting
+can refine protected edges. Feature detection is recomputed per pass.
+
+`m.tangential_relax(strength,iterations,feature_angle)` (1..16 iterations)
+performs the relaxation independently, without projection. Backtracking
+rejects local face collapses/flips; if no safe step is found, returns an error.
+
+`m.mesh_quality()` returns unique indexed edge count, min/mean/max edge
+length, coefficient of variation (edge_cv), min/mean triangle quality
+(2 sqrt(3) times doubled area / sum of squared edge lengths).
+Use these metrics to compare distributions, not as a guarantee of shape accuracy.
+Reprojection is nearest-point, not a bijection or collision test. No global
+intersection guarantee, exact triangle budget or guaranteed convergence;
+feature vertices can remain off the original surface after edge edits.
+The output is triangular, not a curvature-aligned quad mesh.

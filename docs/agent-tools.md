@@ -84,7 +84,7 @@ Use [api.rs](../crates/geomeshy-lang/src/api.rs) to check overloaded signatures 
 | Assembly / metadata | join, named, layer, layer_names, copy, move, scale, rotate, mirror_x, bounds, center, vertices |
 | Material / surface | paint, paint_where, paint_by, drop_where, flip_where, map_vertices, metallic, glowing, shade_smooth |
 | Deformation / placement | twist, taper, bend, align, place_on, mirror_at, pattern_linear, pattern_radial |
-| Topology | select_facing, subdivide, extrude_facing, solidify, outward, boundary_loops, bridge_boundaries, bridge_adaptive, fill_boundary, weld_vertices, validate_vertex_links, recover_quads, decimate_qem, split_long_edges, collapse_short_edges, flip_edges |
+| Topology | select_facing, subdivide, extrude_facing, solidify, outward, boundary_loops, bridge_boundaries, bridge_adaptive, fill_boundary, weld_vertices, validate_vertex_links, recover_quads, decimate_qem, split_long_edges, collapse_short_edges, flip_edges, tangential_relax, isotropic_remesh, mesh_quality |
 | Curves / profiles / skeleton | bezier_curve, catmull_rom, bspline, resample_curve, curve_length, ellipse_profile, superellipse_profile, rect_profile, profile, sweep_profile, sweep_profile_open, loft, skeleton_graph (node, edge, chain, profile, mirror_x, build, skin_wrap, skin_field) — see [skeleton-graph.md](skeleton-graph.md) |
 | Spatial queries | bvh, nearest_surface, raycast, shrinkwrap, project_along, surface_correspondence, transfer_face_colors — see [mesh modifiers](mesh-modifiers.md#spatial-queries-bvh) |
 | Surface detail (no UVs) | displace, displace_noise, noise3, fbm3, grain, occlusion |

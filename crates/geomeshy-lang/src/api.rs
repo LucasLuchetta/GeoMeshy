@@ -701,6 +701,33 @@ fn register_mesh(e: &mut Engine) {
     e.register_fn("flip_edges",|m:&mut Mesh,angle:Dynamic|->Res<Mesh>{
         serr(m.flip_edges(num(&angle)?))
     });
+    e.register_fn("tangential_relax",|m:&mut Mesh,strength:Dynamic,n:Dynamic,angle:Dynamic|->Res<Mesh>{
+        serr(m.tangential_relax(num(&strength)?,count(&n,"iterations")?,num(&angle)?))
+    });
+    e.register_fn("isotropic_remesh",|m:&mut Mesh,o:Map|->Res<Mesh>{
+        let mut opt=geomeshy_mesh::isotropic::RemeshOptions::default();
+        for (k,v) in &o{
+            match k.as_str(){
+                "target_length"=>opt.target_length=num(v)?,
+                "iterations"=>opt.iterations=count(v,"iterations")?,
+                "feature_angle"=>opt.feature_angle=num(v)?,
+                "relax_strength"=>opt.relax_strength=num(v)?,
+                "reproject"=>opt.reproject=v.as_bool().map_err(|_|->Box<EvalAltResult>{"reproject must be boolean".into()})?,
+                other=>return err(format!("isotropic_remesh: unknown option '{other}'")),
+            }
+        }
+        serr(m.isotropic_remesh(opt))
+    });
+    e.register_fn("mesh_quality",|m:&mut Mesh|->Res<Map>{
+        let q=serr(m.mesh_quality())?;
+        let mut row=Map::new();
+        row.insert("edges".into(),Dynamic::from(q.edges as INT));
+        for (k,v) in [("min_edge",q.min_edge),("mean_edge",q.mean_edge),("max_edge",q.max_edge),
+            ("edge_cv",q.edge_cv),("min_triangle_quality",q.min_triangle_quality),("mean_triangle_quality",q.mean_triangle_quality)]{
+            row.insert(k.into(),Dynamic::from_float(v));
+        }
+        Ok(row)
+    });
     e.register_fn("outward", |m: &mut Mesh| m.clone().outward());
     e.register_fn("join", |parts: Array| -> Res<Mesh> {
         let ms: Vec<Mesh> = parts
