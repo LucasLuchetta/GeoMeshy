@@ -365,3 +365,13 @@ fn isotropic_remeshing_and_quality_are_registered(){
     assert_eq!(e.eval::<rhai::INT>("box(1,1,1).mesh_quality().edges").unwrap(),18);
     assert!(eval_mesh("box(1,1,1).isotropic_remesh(#{unknown:1})").is_err());
 }
+
+#[test]
+fn surface_analysis_is_registered(){
+    let mut e=rhai::Engine::new();
+    crate::api::register(&mut e);
+    let n=e.eval::<rhai::INT>("box(1,1,1).curvature_estimate().len()").unwrap();
+    assert_eq!(n,8);
+    let d=e.eval::<f64>("box(1,1,1).geodesic_distance([0],10)[0]").unwrap();
+    assert_eq!(d,0.0);
+}

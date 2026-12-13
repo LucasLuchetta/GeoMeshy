@@ -24,6 +24,7 @@ pub mod spatial;
 pub mod projection;
 pub mod edge_edit;
 pub mod isotropic;
+pub mod analysis;
 
 pub const DEFAULT_COLOR: Rgb = [0.8, 0.8, 0.8];
 

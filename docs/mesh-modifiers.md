@@ -265,3 +265,19 @@ Reprojection is nearest-point, not a bijection or collision test. No global
 intersection guarantee, exact triangle budget or guaranteed convergence;
 feature vertices can remain off the original surface after edge edits.
 The output is triangular, not a curvature-aligned quad mesh.
+
+### Indexed surface analysis
+
+`m.geodesic_distance([seed_vertex_indices],max_distance)` runs multi-source
+Dijkstra over unique indexed edges. Returns one value per input vertex, unit
+for unreachable, unused or out-of-range vertices. Distances are in meters.
+This is an edge-path approximation (not exact continuous surface geodesics);
+unwelded seams are disconnected.
+
+`m.curvature_estimate()` returns one record per vertex: angle_defect (radians),
+area (one third of incident triangle areas), gaussian (interior angle defect
+over area, inverse square meters), and boundary (boolean). Gaussian is unit
+at boundary and unused vertices; boundary defect uses pi instead of 2 pi.
+This is a discrete estimate, not principal curvature directions or a smooth
+curvature tensor. Both operations use the existing topology checks and
+250k native element cap; Rhai array output is limited to 50k vertices.

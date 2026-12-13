@@ -728,6 +728,23 @@ fn register_mesh(e: &mut Engine) {
         }
         Ok(row)
     });
+    e.register_fn("geodesic_distance",|m:&mut Mesh,seeds:Array,max:Dynamic|->Res<Array>{
+        if m.v.len()>50_000{return err("geodesic_distance: Rhai output limited to 50k vertices");}
+        let seeds=seeds.iter().map(|v|count(v,"seed vertex")).collect::<Res<Vec<_>>>()?;
+        Ok(serr(m.geodesic_distance(&seeds,num(&max)?))?.into_iter()
+            .map(|d|d.map(Dynamic::from_float).unwrap_or(Dynamic::UNIT)).collect())
+    });
+    e.register_fn("curvature_estimate",|m:&mut Mesh|->Res<Array>{
+        if m.v.len()>50_000{return err("curvature_estimate: Rhai output limited to 50k vertices");}
+        Ok(serr(m.curvature_estimate())?.into_iter().map(|c|{
+            let mut row=Map::new();
+            row.insert("angle_defect".into(),Dynamic::from_float(c.angle_defect));
+            row.insert("area".into(),Dynamic::from_float(c.area));
+            row.insert("gaussian".into(),c.gaussian.map(Dynamic::from_float).unwrap_or(Dynamic::UNIT));
+            row.insert("boundary".into(),Dynamic::from(c.boundary));
+            Dynamic::from_map(row)
+        }).collect())
+    });
     e.register_fn("outward", |m: &mut Mesh| m.clone().outward());
     e.register_fn("join", |parts: Array| -> Res<Mesh> {
         let ms: Vec<Mesh> = parts
