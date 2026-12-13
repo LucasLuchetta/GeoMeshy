@@ -278,3 +278,189 @@ mod tests{
         assert!(other.add("another",None,Vec3::ZERO,Vec3::Y).is_err());
     }
 }
+
+// Unit quaternions and dual quaternions used internally by pose blending
+// and rigid-transform skinning. No scaling/shearing is supported.
+#[derive(Clone,Copy,Debug)]
+struct Quat{v:Vec3,w:f64}
+impl Quat{
+    fn zero()->Self{Self{v:Vec3::ZERO,w:0.}}
+    fn dot(self,b:Self)->f64{self.v.dot(b.v)+self.w*b.w}
+    fn add(self,b:Self)->Self{Self{v:self.v+b.v,w:self.w+b.w}}
+    fn scale(self,s:f64)->Self{Self{v:self.v*s,w:self.w*s}}
+    fn conj(self)->Self{Self{v:-self.v,w:self.w}}
+    fn mul(self,b:Self)->Self{
+        Self{v:b.v*self.w+self.v*b.w+self.v.cross(b.v),w:self.w*b.w-self.v.dot(b.v)}
+    }
+    fn unit(self)->Self{self.scale(1./self.dot(self).sqrt())}
+    fn from_matrix(m:Mat3)->Self{
+        let a=m.0;
+        let tr=a[0][0]+a[1][1]+a[2][2];
+        let (x,y,z,w)=if tr>0.{
+            let s=(tr+1.).sqrt()*2.;
+            ((a[2][1]-a[1][2])/s,(a[0][2]-a[2][0])/s,(a[1][0]-a[0][1])/s,s*0.25)
+        }else if a[0][0]>a[1][1]&&a[0][0]>a[2][2]{
+            let s=(1.+a[0][0]-a[1][1]-a[2][2]).sqrt()*2.;
+            (s*0.25,(a[0][1]+a[1][0])/s,(a[0][2]+a[2][0])/s,(a[2][1]-a[1][2])/s)
+        }else if a[1][1]>a[2][2]{
+            let s=(1.+a[1][1]-a[0][0]-a[2][2]).sqrt()*2.;
+            ((a[0][1]+a[1][0])/s,s*0.25,(a[1][2]+a[2][1])/s,(a[0][2]-a[2][0])/s)
+        }else{
+            let s=(1.+a[2][2]-a[0][0]-a[1][1]).sqrt()*2.;
+            ((a[0][2]+a[2][0])/s,(a[1][2]+a[2][1])/s,s*0.25,(a[1][0]-a[0][1])/s)
+        };
+        Self{v:Vec3::new(x,y,z),w}.unit()
+    }
+    fn rotate(self,p:Vec3)->Vec3{
+        p+self.v.cross(self.v.cross(p)+p*self.w)*2.
+    }
+    fn matrix(self)->Mat3{
+        let a=self.rotate(Vec3::X);let b=self.rotate(Vec3::Y);let c=self.rotate(Vec3::Z);
+        Mat3([[a.x,b.x,c.x],[a.y,b.y,c.y],[a.z,b.z,c.z]])
+    }
+    fn slerp(self,mut b:Self,t:f64)->Self{
+        let mut dot=self.dot(b);
+        if dot<0.{b=b.scale(-1.);dot=-dot;}
+        dot=dot.clamp(0.,1.);
+        if dot>0.9995{return self.scale(1.-t).add(b.scale(t)).unit();}
+        let theta=dot.acos();
+        self.scale(((1.-t)*theta).sin()/theta.sin()).add(b.scale((t*theta).sin()/theta.sin())).unit()
+    }
+}
+#[derive(Clone,Copy)]
+struct DualQuat{real:Quat,dual:Quat}
+impl DualQuat{
+    fn from_transform(t:Transform)->Self{
+        let real=Quat::from_matrix(t.linear);
+        let dual=Quat{v:t.translation,w:0.}.mul(real).scale(0.5);
+        Self{real,dual}
+    }
+    fn blend(w:&Influence,transforms:&[Self],p:Vec3)->Result<Vec3,String>{
+        // Compare all quaternion signs to the strongest joint.
+        let reference=transforms[w.joints[0] as usize].real;
+        let (mut real,mut dual)=(Quat::zero(),Quat::zero());
+        for (j,x) in w.iter(){
+            let q=transforms[j];
+            let sign=if reference.dot(q.real)<0.{-1.}else{1.};
+            real=real.add(q.real.scale(x*sign));
+            dual=dual.add(q.dual.scale(x*sign));
+        }
+        let len=real.dot(real).sqrt();
+        if !len.is_finite()||len<=1e-12{return Err("dual quaternion: degenerate blend".into());}
+        real=real.scale(1./len);dual=dual.scale(1./len);
+        // Remove any component parallel to the real quaternion.
+        dual=dual.add(real.scale(-real.dot(dual)));
+        Ok(real.rotate(p)+dual.mul(real.conj()).v*2.)
+    }
+}
+
+impl Pose{
+    /// Interpolate local rigid transforms: shortest-arc rotation slerp and
+    /// linear translation. Hierarchies must match exactly.
+    pub fn blend(&self,other:&Self,t:f64)->Result<Self,String>{
+        if self.rig!=other.rig||!t.is_finite()||!(0.0..=1.0).contains(&t){
+            return Err("pose_blend: matching rigs and factor 0..1 required".into());
+        }
+        let local=self.local.iter().zip(&other.local).map(|(a,b)|Transform{
+            linear:Quat::from_matrix(a.linear).slerp(Quat::from_matrix(b.linear),t).matrix(),
+            translation:a.translation*(1.-t)+b.translation*t,
+        }).collect();
+        Ok(Self{rig:self.rig.clone(),local})
+    }
+}
+impl Skin{
+    /// Explicit seed sets per joint, in insertion order. Dijkstra follows
+    /// indexed mesh edges, so weights cannot cross disconnected surfaces.
+    /// Every vertex must be covered by some seed within max_distance;
+    /// no Euclidean fallback or implicit welding is performed.
+    pub fn bind_geodesic(mesh:&Mesh,rig:&Rig,seeds:&[Vec<usize>],radius:f64,power:f64,max_distance:f64)->Result<Self,String>{
+        validate_mesh(mesh)?;
+        let n=rig.bones.len();
+        if n==0||seeds.len()!=n||seeds.iter().any(Vec::is_empty)
+            ||!radius.is_finite()||!(1e-8..=1e10).contains(&radius)
+            ||!power.is_finite()||!(1.0..=8.0).contains(&power)
+            ||!max_distance.is_finite()||!(0.0..=1e13).contains(&max_distance)
+            ||mesh.f.len().saturating_mul(n)>2_000_000
+            ||mesh.v.len().saturating_mul(n)>2_000_000{
+            return Err("bind_geodesic: one nonempty seed set per bone, valid radius/power/range and bounded work required".into());
+        }
+        let mut pairs=vec![Vec::new();mesh.v.len()];
+        for (j,seed) in seeds.iter().enumerate(){
+            for (i,d) in mesh.geodesic_distance(seed,max_distance)?.into_iter().enumerate(){
+                if let Some(d)=d{
+                    pairs[i].push((j,(radius/d.hypot(radius)).powf(power)));
+                }
+            }
+        }
+        let weights=pairs.into_iter().enumerate().map(|(i,p)|{
+            if p.is_empty(){return Err(format!("bind_geodesic: vertex {i} not covered by any seed"));}
+            Influence::normalized(p,n)
+        }).collect::<Result<Vec<_>,String>>()?;
+        Self::new(mesh,rig,&weights)
+    }
+
+    /// Dual quaternion blending of rigid skin transforms. Reduces twist
+    /// shrinkage relative to linear blend skinning, but may bulge or collide.
+    pub fn deform_dual_quaternion(&self,pose:&Pose)->Result<Mesh,String>{
+        if *self.rig!=pose.rig{return Err("skin: pose hierarchy differs from binding".into());}
+        let transforms:Vec<_>=pose.skin_transforms().into_iter().map(DualQuat::from_transform).collect();
+        let mut out=self.mesh.as_ref().clone();
+        for (i,p) in out.v.iter_mut().enumerate(){
+            *p=DualQuat::blend(&self.weights[i],&transforms,*p)?;
+        }
+        if out.v.iter().any(|&p|!finite(p)){return Err("skin: non-finite or excessive posed position".into());}
+        for i in 0..out.f.len(){
+            if out.face_cross(i).length()<=1e-20{return Err(format!("skin: face {i} collapsed"));}
+        }
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod advanced_tests{
+    use super::*;
+    use crate::prims;
+    #[test]
+    fn dual_quaternion_avoids_linear_twist_shrinkage(){
+        let mut r=Rig::new();
+        r.add("root",None,Vec3::ZERO,Vec3::Y).unwrap();
+        r.add("child",Some("root"),Vec3::ZERO,Vec3::X).unwrap();
+        let m=prims::box_(1.,1.,1.,[0.5;3]);
+        let w=Influence::normalized([(0,0.5),(1,0.5)],2).unwrap();
+        let s=Skin::new(&m,&r,&vec![w;m.v.len()]).unwrap();
+        let mut p=r.pose().unwrap();p.rotate("child",Vec3::Z,90.).unwrap();
+        let linear=s.deform(&p).unwrap();
+        let dual=s.deform_dual_quaternion(&p).unwrap();
+        assert!((dual.volume()-m.volume()).abs()<1e-9);
+        assert!(linear.volume()<0.6*m.volume());
+        let expected=rotation(Vec3::Z,45.).unwrap();
+        for (&x,&y) in m.v.iter().zip(&dual.v){assert!((expected.mul_vec(x)-y).length()<1e-9);}
+    }
+    #[test]
+    fn pose_slerp_and_dual_translation(){
+        let mut r=Rig::new();r.add("root",None,Vec3::ZERO,Vec3::Y).unwrap();
+        let a=r.pose().unwrap();let mut b=r.pose().unwrap();
+        b.rotate("root",Vec3::Z,90.).unwrap();b.translate("root",Vec3::X*2.).unwrap();
+        let p=a.blend(&b,0.5).unwrap();
+        let m=prims::box_(1.,1.,1.,[0.5;3]);
+        let s=Skin::bind_distance(&m,&r,0.05,4.).unwrap();
+        let linear=s.deform(&p).unwrap();let dual=s.deform_dual_quaternion(&p).unwrap();
+        let expected=rotation(Vec3::Z,45.).unwrap();
+        for ((&x,&y),&z) in m.v.iter().zip(&linear.v).zip(&dual.v){
+            assert!((expected.mul_vec(x)+Vec3::X-y).length()<1e-9);
+            assert!((y-z).length()<1e-9);
+        }
+    }
+    #[test]
+    fn geodesic_binding_respects_disconnected_components(){
+        let a=Mesh::new(vec![Vec3::ZERO,Vec3::X,Vec3::Y],vec![[0,1,2]],[0.5;3]);
+        let m=a.add(&a);
+        let mut r=Rig::new();
+        r.add("root",None,Vec3::ZERO,Vec3::Y).unwrap();
+        r.add("child",Some("root"),Vec3::ZERO,Vec3::X).unwrap();
+        let s=Skin::bind_geodesic(&m,&r,&[vec![0],vec![3]],0.1,4.,2.).unwrap();
+        assert!(s.weights()[..3].iter().all(|w|w.joints[0]==0&&w.weights[0]==1.));
+        assert!(s.weights()[3..].iter().all(|w|w.joints[0]==1&&w.weights[0]==1.));
+        assert!(Skin::bind_geodesic(&m,&r,&[vec![0],vec![1]],0.1,4.,2.).is_err());
+    }
+}

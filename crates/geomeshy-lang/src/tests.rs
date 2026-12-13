@@ -415,3 +415,17 @@ fn rig_and_skin_are_registered(){
     assert!(m.bounds().0.x< -1.9);
     assert!((m.volume()-0.08).abs()<1e-9);
 }
+
+#[test]
+fn advanced_skinning_is_registered(){
+    let m=mesh(r#"
+        let r=rig();
+        r.bone("root","",[0,0,0],[0,1,0]);
+        let s=box(1,1,1).bind_geodesic(r,[[0]],0.1,4,10);
+        let a=r.bind_pose();
+        let b=r.bind_pose();
+        b.rotate_bone("root",[0,0,1],90);
+        s.skin_pose_dual(a.pose_blend(b,0.5))
+    "#);
+    assert!((m.volume()-1.0).abs()<1e-9);
+}

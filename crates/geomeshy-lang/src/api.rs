@@ -1620,4 +1620,16 @@ fn register_rig(e:&mut Engine){
     });
     e.register_fn("skin_pose",|s:&mut Skin,p:Pose|->Res<Mesh>{serr(s.deform(&p))});
     e.register_fn("rest_mesh",|s:&mut Skin|->Mesh{s.mesh().clone()});
+    e.register_fn("pose_blend",|p:&mut Pose,other:Pose,t:Dynamic|->Res<Pose>{
+        serr(p.blend(&other,num(&t)?))
+    });
+    e.register_fn("skin_pose_dual",|s:&mut Skin,p:Pose|->Res<Mesh>{serr(s.deform_dual_quaternion(&p))});
+    e.register_fn("bind_geodesic",|m:&mut Mesh,r:Rig,seeds:Array,radius:Dynamic,power:Dynamic,max:Dynamic|->Res<Skin>{
+        let seeds=seeds.iter().map(|s|{
+            let arr=s.read_lock::<Array>().ok_or("bind_geodesic: expected array of seed index arrays")?;
+            arr.iter().map(|v|count(v,"seed index")).collect::<Res<Vec<_>>>()
+        }).collect::<Res<Vec<_>>>()?;
+        serr(Skin::bind_geodesic(m,&r,&seeds,num(&radius)?,num(&power)?,num(&max)?))
+    });
+
 }

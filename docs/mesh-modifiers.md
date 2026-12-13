@@ -374,3 +374,18 @@ the Mesh returned by build() (baked if skin_pose was used).
 Example: [two_bone_skin.rhai](../examples/mesh_modifiers/two_bone_skin.rhai).
 Use normal build to compare rest and posed geometry, then skin to export
 the actual bind skeleton. No Blender/engine import validation is implied.
+
+### Advanced weight binding and pose blending
+
+- `m.bind_geodesic(rig,seed_sets,radius,power,max_distance)`: explicit
+  vertex-index seed array per bone, in insertion order. Edge-graph distance
+  replaces Euclidean segment distance. Every vertex must be covered; no
+  fallback across disconnected components. Bounded work (2M vertex-bone
+  and face-bone products). This is not automatic heat binding.
+- `pose.pose_blend(other,t)`: shortest-arc quaternion slerp of local
+  rotations and linear interpolation of local translations, t in 0..1.
+- `skin.skin_pose_dual(pose)`: dual quaternion skinning with hemisphere
+  alignment to the strongest influence. Supports rigid transforms only;
+  can reduce twist shrinkage but does not guarantee volume or collision
+  freedom. GLB export contains ordinary glTF linear-skinning weights,
+  not a dual-quaternion runtime extension.
