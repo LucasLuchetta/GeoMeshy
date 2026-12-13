@@ -559,3 +559,7 @@ No automatic scalp distribution, collision, inter-strand separation,
 strand physics, UVs, cards with alpha textures, or grooming library.
 Project individual roots explicitly. Example:
 [procedural_strands.rhai](../examples/mesh_modifiers/procedural_strands.rhai).
+
+## Facial surface foundation
+
+`coons_patch(bottom,top,left,right,u,v,color)` uses four arc-parameterized polyline boundaries and transfinite interpolation. Bottom/top run left-to-right, left/right bottom-to-top. Corners must match. `patch_network()` creates a bicubic network; `add_patch(name,controls,color)` returns index; `connect_patch(a,side_a,b,side_b,reverse,fit_c1)` declares a seam (sides u0/u1/v0/v1). Optional C1 fitting copies the master boundary and reflects its adjacent control row; `surface_continuity(...)` returns position and derivative error. `build_patches(subdivisions,tolerance,require_c1)` shares indexed seam vertices and audits all declared seams. No implicit proximity weld, global intersection test or general multi-patch C1 optimizer.

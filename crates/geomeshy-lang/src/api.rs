@@ -1234,6 +1234,7 @@ pub fn register(e: &mut Engine) {
     register_surface(e);
     register_spatial(e);
     register_sculpt(e);
+    register_face_surfaces(e);
     register_deform(e);
     register_rig(e);
     register_animation(e);
@@ -1810,4 +1811,28 @@ fn register_strands(e:&mut Engine){
         Ok(g.into_iter().map(|p|Dynamic::from_array(array(p))).collect())
     });
     e.register_fn("hair_bundle",|p:Dynamic,o:Map|->Res<Mesh>{serr(strand::hair_bundle(&points(&p)?,bundle_opt(o)?))});
+}
+
+fn register_face_surfaces(e:&mut Engine){
+    use geomeshy_mesh::surface_net::{self,PatchNetwork,Side};
+    e.register_fn("coons_patch",|b:Dynamic,t:Dynamic,l:Dynamic,r:Dynamic,u:Dynamic,v:Dynamic,c:Dynamic|->Res<Mesh>{
+        serr(surface_net::coons_patch(&points(&b)?,&points(&t)?,&points(&l)?,&points(&r)?,count(&u,"u")?,count(&v,"v")?,rgb(&c)?))
+    });
+    e.register_type_with_name::<PatchNetwork>("PatchNetwork");
+    e.register_fn("patch_network",PatchNetwork::new);
+    e.register_fn("add_patch",|n:&mut PatchNetwork,name:&str,p:Dynamic,c:Dynamic|->Res<INT>{
+        let p=points(&p)?.try_into().map_err(|_|->Box<EvalAltResult>{"add_patch: expected 16 controls".into()})?;
+        Ok(serr(n.add(name,p,rgb(&c)?))? as INT)
+    });
+    e.register_fn("connect_patch",|n:&mut PatchNetwork,a:Dynamic,sa:&str,b:Dynamic,sb:&str,reverse:bool,c1:bool|->Res<()>{
+        serr(n.connect(count(&a,"patch")?,serr(Side::parse(sa))?,count(&b,"patch")?,serr(Side::parse(sb))?,reverse,c1))
+    });
+    e.register_fn("surface_continuity",|n:&mut PatchNetwork,a:Dynamic,sa:&str,b:Dynamic,sb:&str,reverse:bool|->Res<Map>{
+        let q=serr(n.continuity(count(&a,"patch")?,serr(Side::parse(sa))?,count(&b,"patch")?,serr(Side::parse(sb))?,reverse))?;
+        let mut m=Map::new();m.insert("position_error".into(),Dynamic::from_float(q.position_error));
+        m.insert("derivative_error".into(),Dynamic::from_float(q.derivative_error));Ok(m)
+    });
+    e.register_fn("build_patches",|n:&mut PatchNetwork,s:Dynamic,tol:Dynamic,c1:bool|->Res<Mesh>{
+        serr(n.build(count(&s,"subdivisions")?,num(&tol)?,c1))
+    });
 }

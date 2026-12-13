@@ -28,6 +28,7 @@ pub mod analysis;
 pub mod deform;
 pub mod rig;
 pub mod cloth;
+pub mod surface_net;
 
 pub const DEFAULT_COLOR: Rgb = [0.8, 0.8, 0.8];
 

@@ -134,3 +134,6 @@ Read the PR and check that its files exist in the chosen ref. Do not switch bran
 Rust code: `cargo test --locked --workspace`; follow [Rust CI](../.github/workflows/checks.yml) for smoke builds and comparison. For geometry changes, rebuild/inspect representative character and scenery examples. No need to run all expensive showcases for a docs-only edit.
 
 For an asset delivery, report the exact source/ref, recipe or command, seed, actual output GLB (or other requested format), previews, audit JSON, measured triangle count and budget, tests/checks actually run, remaining visual or topology limitations. Inspect target-engine import before claiming compatibility. If execution is not available, provide the recipe and state that no model was built.
+
+
+Facial surface foundation: `coons_patch`, `patch_network`, `add_patch`, `connect_patch`, `surface_continuity`, `build_patches`.

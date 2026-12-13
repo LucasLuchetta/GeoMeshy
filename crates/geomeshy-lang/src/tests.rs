@@ -515,3 +515,9 @@ fn strand_geometry_is_registered(){
     assert_eq!(m.f.len(),480);
     assert!(m.boundary_loops().unwrap().is_empty());
 }
+
+#[test]
+fn coons_surface_is_registered(){
+    let m=mesh("coons_patch([[0,0,0],[1,0,0]],[[0,1,0],[1,1,0]],[[0,0,0],[0,1,0]],[[1,0,0],[1,1,0]],8,4,0xaaaaaa)");
+    assert_eq!(m.f.len(),64);
+}
