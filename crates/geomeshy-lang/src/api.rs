@@ -808,6 +808,44 @@ fn mesh_options(o: &Map) -> Res<MeshOptions> {
 
 fn register_sdf(e: &mut Engine) {
     use sdf::VolumeGrid;
+    fn volume_options(o:Map)->Res<sdf::VolumeOptions>{
+        let mut v=sdf::VolumeOptions::default();
+        for (k,x) in &o{
+            match k.as_str(){
+                "res"=>v.res=num(x)?,
+                "color"=>v.color=rgb(x)?,
+                "max_triangles"=>v.max_triangles=count(x,"max triangles")?,
+                other=>return err(format!("mesh volume: unknown option '{other}'")),
+            }
+        }
+        Ok(v)
+    }
+    e.register_fn("mesh_to_sdf",|m:&mut Mesh|->Res<Sdf>{serr(sdf::mesh_to_sdf(m))});
+    e.register_fn("mesh_to_udf",|m:&mut Mesh|->Res<Sdf>{serr(sdf::mesh_to_udf(m))});
+    e.register_fn("mesh_union",|m:&mut Mesh,b:Mesh,o:Map|->Res<Mesh>{
+        serr(sdf::mesh_boolean(m,&b,sdf::BooleanOp::Union,volume_options(o)?))
+    });
+    e.register_fn("mesh_difference",|m:&mut Mesh,b:Mesh,o:Map|->Res<Mesh>{
+        serr(sdf::mesh_boolean(m,&b,sdf::BooleanOp::Difference,volume_options(o)?))
+    });
+    e.register_fn("mesh_intersection",|m:&mut Mesh,b:Mesh,o:Map|->Res<Mesh>{
+        serr(sdf::mesh_boolean(m,&b,sdf::BooleanOp::Intersection,volume_options(o)?))
+    });
+    e.register_fn("mesh_smooth_union",|m:&mut Mesh,b:Mesh,k:Dynamic,o:Map|->Res<Mesh>{
+        serr(sdf::mesh_boolean(m,&b,sdf::BooleanOp::SmoothUnion(num(&k)?),volume_options(o)?))
+    });
+    e.register_fn("mesh_union_many",|ms:Array,k:Dynamic,o:Map|->Res<Mesh>{
+        if ms.len()>16{return err("mesh_union_many: at most 16 meshes");}
+        let ms=ms.into_iter().map(|d|d.try_cast::<Mesh>().ok_or_else(||"mesh_union_many: expected Mesh".into())).collect::<Res<Vec<_>>>()?;
+        serr(sdf::mesh_union_many(&ms,num(&k)?,volume_options(o)?))
+    });
+    e.register_fn("voxel_remesh",|m:&mut Mesh,o:Map|->Res<Mesh>{serr(sdf::voxel_remesh(m,volume_options(o)?))});
+    e.register_fn("mesh_offset",|m:&mut Mesh,d:Dynamic,o:Map|->Res<Mesh>{serr(sdf::mesh_offset(m,num(&d)?,volume_options(o)?))});
+    e.register_fn("mesh_shell",|m:&mut Mesh,inner:Dynamic,outer:Dynamic,o:Map|->Res<Mesh>{
+        serr(sdf::mesh_shell(m,num(&inner)?,num(&outer)?,volume_options(o)?))
+    });
+    e.register_fn("mesh_thicken",|m:&mut Mesh,d:Dynamic,o:Map|->Res<Mesh>{serr(sdf::mesh_thicken(m,num(&d)?,volume_options(o)?))});
+
     e.register_type_with_name::<VolumeGrid>("VolumeGrid")
         .register_get("sample_count",|g:&mut VolumeGrid|g.sample_count() as INT)
         .register_get("dims",|g:&mut VolumeGrid|->Array{g.dims().into_iter().map(|n|Dynamic::from(n as INT)).collect()});

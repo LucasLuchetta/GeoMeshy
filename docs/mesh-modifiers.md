@@ -476,3 +476,38 @@ open surfaces. It does not smooth, solve ambiguous cells or check global
 self-intersections; empty results are allowed. Exact iso/grid coincidences
 can fail; adjust origin or resolution. 500k triangle cap. The older
 `sdf::mesh` remains unchanged.
+
+### Approximate mesh CSG and volumetric reconstruction
+
+All volume operations take an options map `#{res:0.025,color:0xaaaaaa,
+max_triangles:250000}` (defaults; sample cap 2M, triangle cap 500k).
+Closed inputs must have valid indexed vertex links and no open boundaries.
+They are assumed simple, without global self-intersections. A concatenated
+mesh with overlapping components uses parity, not a union; pass them as
+separate inputs to the boolean functions.
+
+| Rhai | Purpose |
+| --- | --- |
+| `m.mesh_to_sdf()` | reusable signed distance field |
+| `m.mesh_to_udf()` | unsigned field, including open surfaces |
+| `a.mesh_union(b,options)` | sampled union |
+| `a.mesh_difference(b,options)` | sampled subtraction |
+| `a.mesh_intersection(b,options)` | sampled intersection |
+| `a.mesh_smooth_union(b,blend,options)` | polynomial smooth union |
+| `mesh_union_many([a,b,...],blend,options)` | up to 16 independent solids, blend 0 for hard union |
+| `m.voxel_remesh(options)` | rebuild triangle surface |
+| `m.mesh_offset(amount,options)` | dilate or erode |
+| `m.mesh_shell(inner,outer,options)` | asymmetric hollow envelope |
+| `m.mesh_thicken(thickness,options)` | rounded envelope of open or closed surface |
+
+Use `sdf::volume_grid` with mesh-derived fields to detect non-finite
+classification failures. Direct operators choose padded bounds and audit
+the extracted topology. Shell/rounded thickness must be at least 2 grid
+steps; this does not guarantee preservation of thin features.
+Empty results are valid. Reconstruction discards source vertex indices,
+layers, colors and skin weights; a new constant color is supplied.
+Transfer attributes separately if required. These are sampled operations,
+not exact triangle CSG, not globally intersection-checked, and not
+guaranteed to reproduce sharp creases. Increasing resolution increases
+cost; ambiguous cells may require changing resolution. Example:
+[volumetric_operators.rhai](../examples/mesh_modifiers/volumetric_operators.rhai).

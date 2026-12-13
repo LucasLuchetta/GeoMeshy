@@ -6,6 +6,8 @@
 
 mod anatomy;
 mod grid;
+mod volume;
+pub use volume::*;
 pub use grid::VolumeGrid;
 pub use anatomy::{muscle_volume, gaussian_offset};
 

@@ -481,3 +481,15 @@ fn volume_grid_is_registered(){
     assert!(!m.f.is_empty());
     assert!(m.boundary_loops().unwrap().is_empty());
 }
+
+#[test]
+fn sampled_mesh_booleans_are_registered(){
+    let m=mesh(r#"
+        let a=box(1,1,1);
+        let b=box(1,1,1).move(0.5,0,0);
+        a.mesh_difference(b,#{res:0.08,color:0x8899aa})
+    "#);
+    assert!((m.volume()-0.5).abs()<0.13);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert!(eval_mesh("box(1,1,1).mesh_offset(0.1,#{unknown:1})").is_err());
+}
