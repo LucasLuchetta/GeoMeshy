@@ -305,3 +305,141 @@ mod tests {
         assert!(Bvh::new(&Mesh::default()).is_err());
     }
 }
+
+impl Bvh {
+    /// Bounds of referenced triangles only.
+    pub fn bounds(&self)->(Vec3,Vec3){
+        let b=self.0.nodes[self.0.root].bounds();
+        (b.lo,b.hi)
+    }
+    /// All triangle hits, sorted by distance and original face index.
+    /// Coincident hits on shared edges are deliberately NOT deduplicated.
+    pub fn raycast_all(&self,o:Vec3,direction:Vec3,max:f64,cull:bool)->Result<Vec<SurfaceHit>,String>{
+        validate_query(o,max)?;
+        let len=direction.length();
+        if !finite(direction)||!len.is_finite()||len<=1e-12{
+            return Err("BVH: invalid ray direction".into());
+        }
+        let d=direction/len;
+        let data=&self.0;
+        let mut hits=Vec::new();
+        let mut stack=vec![data.root];
+        while let Some(i)=stack.pop(){
+            let n=&data.nodes[i];
+            if n.bounds().ray_entry(o,d,max).is_none(){continue;}
+            match *n{
+                Node::Leaf{start,end,..}=>{
+                    hits.extend(data.triangles[start..end].iter().filter_map(|t|ray_triangle(t,o,d,max,cull)));
+                }
+                Node::Branch{left,right,..}=>{stack.push(right);stack.push(left);}
+            }
+        }
+        hits.sort_by(|a,b|a.distance.total_cmp(&b.distance).then(a.face.cmp(&b.face)));
+        Ok(hits)
+    }
+    // Allocation-free crossing count except for traversal stack. Reject
+    // edge/vertex hits rather than counting shared triangles twice.
+    fn parity(&self,o:Vec3,d:Vec3)->Option<bool>{
+        let data=&self.0;
+        let mut odd=false;
+        let mut stack=vec![data.root];
+        while let Some(i)=stack.pop(){
+            let n=&data.nodes[i];
+            if n.bounds().ray_entry(o,d,1e13).is_none(){continue;}
+            match *n{
+                Node::Leaf{start,end,..}=>{
+                    for t in &data.triangles[start..end]{
+                        if let Some(h)=ray_triangle(t,o,d,1e13,false){
+                            if h.distance==0.||h.barycentric.iter().any(|&x|x<=1e-9){return None;}
+                            odd=!odd;
+                        }
+                    }
+                }
+                Node::Branch{left,right,..}=>{stack.push(right);stack.push(left);}
+            }
+        }
+        Some(odd)
+    }
+    pub fn unsigned_distance(&self,p:Vec3)->Result<f64,String>{
+        self.nearest(p,1e13)?.map(|h|h.distance).ok_or("BVH: no nearest triangle".into())
+    }
+}
+
+/// Validated closed indexed surface, with orientation-independent even/odd
+/// classification. Requires consistent winding locally, but global
+/// self-intersections, overlapping components and coincident surfaces are
+/// NOT detected. Nested shells follow parity (alternating solid and void).
+#[derive(Clone,Debug)]
+pub struct SolidIndex{bvh:Bvh,epsilon:f64}
+impl SolidIndex{
+    pub fn new(mesh:&Mesh)->Result<Self,String>{
+        crate::weld::validate_vertex_links(mesh)?;
+        if !mesh.boundary_loops()?.is_empty(){return Err("solid: closed indexed surface required; weld seams first".into());}
+        let bvh=Bvh::new(mesh)?;
+        let (lo,hi)=bvh.bounds();
+        let scale=(hi-lo).length();
+        // Scale-aware tolerance, including coordinate roundoff.
+        let epsilon=(scale*1e-12).max(lo.length().max(hi.length())*f64::EPSILON*8.).max(1e-14);
+        Ok(Self{bvh,epsilon})
+    }
+    pub fn bounds(&self)->(Vec3,Vec3){self.bvh.bounds()}
+    pub fn bvh(&self)->&Bvh{&self.bvh}
+    pub fn signed_distance(&self,p:Vec3)->Result<f64,String>{
+        let distance=self.bvh.unsigned_distance(p)?;
+        if distance<=self.epsilon{return Ok(0.);}
+        let (lo,hi)=self.bounds();
+        if p.x<lo.x||p.x>hi.x||p.y<lo.y||p.y>hi.y||p.z<lo.z||p.z>hi.z{return Ok(distance);}
+        // Generic non-axis-aligned deterministic directions. Retry if a
+        // ray passes through a triangle edge or vertex. A clean ray suffices
+        // for a simple closed surface; parity is independent of orientation.
+        for d in [
+            Vec3::new(1.,0.371390676,0.694746591),
+            Vec3::new(-0.417391,1.,0.231197),
+            Vec3::new(0.719827,-0.293113,1.),
+            Vec3::new(-1.,-0.618034,0.414214),
+            Vec3::new(0.173205,0.707107,-1.),
+            Vec3::new(0.246813,-1.,-0.382683),
+        ]{
+            if let Some(inside)=self.bvh.parity(p,d.normalize()){
+                return Ok(if inside{-distance}else{distance});
+            }
+        }
+        Err("solid: ambiguous ray parity; query lies on problematic geometry".into())
+    }
+    /// Boundary is represented by zero and is not strictly inside.
+    pub fn contains(&self,p:Vec3)->Result<bool,String>{Ok(self.signed_distance(p)?<0.)}
+}
+#[cfg(test)]
+mod solid_tests{
+    use super::*;
+    use crate::prims;
+    #[test]
+    fn closed_cube_has_signed_distance_and_boundary(){
+        let m=prims::box_(2.,2.,2.,[0.5;3]);
+        let s=SolidIndex::new(&m).unwrap();
+        assert_eq!(s.signed_distance(Vec3::ZERO).unwrap(),-1.);
+        assert_eq!(s.signed_distance(Vec3::X*2.).unwrap(),1.);
+        assert_eq!(s.signed_distance(Vec3::X).unwrap(),0.);
+        assert!(s.contains(Vec3::new(0.2,0.3,0.4)).unwrap());
+        let mut reversed=m.clone();for t in &mut reversed.f{t.reverse();}
+        assert_eq!(SolidIndex::new(&reversed).unwrap().signed_distance(Vec3::ZERO).unwrap(),-1.);
+    }
+    #[test]
+    fn nested_shell_parity_and_open_rejection(){
+        let a=prims::box_(4.,4.,4.,[0.5;3]);let b=prims::box_(2.,2.,2.,[0.5;3]);
+        let s=SolidIndex::new(&a.add(&b)).unwrap();
+        assert_eq!(s.signed_distance(Vec3::ZERO).unwrap(),1.);
+        assert!((s.signed_distance(Vec3::X*1.5).unwrap()+0.5).abs()<1e-12);
+        let open=a.select_facing(Vec3::Y,1.).unwrap();
+        assert!(SolidIndex::new(&open).is_err());
+        assert!(Bvh::new(&open).unwrap().unsigned_distance(Vec3::ZERO).unwrap()>1.);
+    }
+    #[test]
+    fn raycast_all_returns_sorted_crossings(){
+        let b=Bvh::new(&prims::box_(2.,2.,2.,[0.5;3])).unwrap();
+        let h=b.raycast_all(Vec3::new(0.2,0.3,3.),-Vec3::Z,10.,false).unwrap();
+        assert_eq!(h.len(),2);
+        assert!((h[0].distance-2.).abs()<1e-12);
+        assert!((h[1].distance-4.).abs()<1e-12);
+    }
+}

@@ -1504,6 +1504,18 @@ fn register_spatial(e: &mut Engine) {
         .register_get("triangle_count",|b:&mut Bvh|b.triangle_count() as INT)
         .register_get("node_count",|b:&mut Bvh|b.node_count() as INT);
     e.register_fn("bvh",|m:&mut Mesh|->Res<Bvh>{serr(Bvh::new(m))});
+    use geomeshy_mesh::spatial::SolidIndex;
+    e.register_type_with_name::<SolidIndex>("SolidIndex");
+    e.register_fn("solid_index",|m:&mut Mesh|->Res<SolidIndex>{serr(SolidIndex::new(m))});
+    e.register_fn("signed_distance",|s:&mut SolidIndex,p:Dynamic|->Res<f64>{serr(s.signed_distance(pt(&p)?))});
+    e.register_fn("contains_point",|s:&mut SolidIndex,p:Dynamic|->Res<bool>{serr(s.contains(pt(&p)?))});
+    e.register_fn("unsigned_distance",|b:&mut Bvh,p:Dynamic|->Res<f64>{serr(b.unsigned_distance(pt(&p)?))});
+    e.register_fn("raycast_all",|b:&mut Bvh,o:Dynamic,d:Dynamic,max:Dynamic,cull:bool|->Res<Array>{
+        let hits=serr(b.raycast_all(pt(&o)?,pt(&d)?,num(&max)?,cull))?;
+        if hits.len()>50_000{return err("raycast_all: Rhai output limited to 50k hits");}
+        Ok(hits.into_iter().map(|h|hit_map(Some(h))).collect())
+    });
+
     e.register_fn("nearest_surface",|b:&mut Bvh,p:Dynamic,max:Dynamic|->Res<Dynamic>{
         Ok(hit_map(serr(b.nearest(pt(&p)?,num(&max)?))?))
     });

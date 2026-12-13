@@ -463,3 +463,11 @@ fn fabrik_and_hinge_are_registered(){
         q.converged && limited.tip_position("b").length()>0
     "#).unwrap());
 }
+
+#[test]
+fn solid_distance_queries_are_registered(){
+    let mut e=rhai::Engine::new();crate::api::register(&mut e);
+    assert_eq!(e.eval::<f64>("let m=box(2,2,2); let s=m.solid_index(); s.signed_distance([0,0,0])").unwrap(),-1.);
+    assert!(e.eval::<bool>("let s=box(2,2,2).solid_index(); s.contains_point([0,0,0])").unwrap());
+    assert_eq!(e.eval::<rhai::INT>("let b=box(2,2,2).bvh(); b.raycast_all([0.2,0.3,3],[0,0,-1],10,false).len()").unwrap(),2);
+}

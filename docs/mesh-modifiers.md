@@ -449,3 +449,16 @@ signed twist to the specified interval within -180..180 degrees. Axis is
 in parent-local coordinates. Returns a new pose; this is an explicit
 post-process and may change the IK endpoint. No anatomical limits are
 hardcoded.
+
+### Closed-volume spatial queries
+
+`m.solid_index()` validates closed indexed topology and builds a reusable
+BVH. `index.signed_distance(p)` is negative inside, positive outside, zero
+within a scale-dependent surface tolerance. `index.contains_point(p)`
+tests strict interior. Uses orientation-independent ray parity with
+deterministic retries on ambiguous edge hits. Nested shells alternate
+solid/void. Requires a simple non-self-intersecting closed surface;
+the topology checks do not prove geometric validity. Weld disconnected
+seams explicitly before construction. `bvh.unsigned_distance(p)` works
+on open surfaces; `bvh.raycast_all(o,d,max,cull)` returns all triangle hits
+in sorted order, including coincident hits on shared edges.
