@@ -807,6 +807,16 @@ fn mesh_options(o: &Map) -> Res<MeshOptions> {
 }
 
 fn register_sdf(e: &mut Engine) {
+    use sdf::VolumeGrid;
+    e.register_type_with_name::<VolumeGrid>("VolumeGrid")
+        .register_get("sample_count",|g:&mut VolumeGrid|g.sample_count() as INT)
+        .register_get("dims",|g:&mut VolumeGrid|->Array{g.dims().into_iter().map(|n|Dynamic::from(n as INT)).collect()});
+    e.register_fn("grid_eval",|g:&mut VolumeGrid,p:Dynamic|->Res<f64>{serr(g.evaluate(pt(&p)?))});
+    e.register_fn("grid_volume",|g:&mut VolumeGrid,iso:Dynamic|->Res<f64>{serr(g.estimate_volume(num(&iso)?))});
+    e.register_fn("grid_extract",|g:&mut VolumeGrid,iso:Dynamic,c:Dynamic,max:Dynamic|->Res<Mesh>{
+        serr(g.extract(num(&iso)?,rgb(&c)?,count(&max,"max triangles")?))
+    });
+
     e.register_type_with_name::<Sdf>("Sdf");
     e.register_type_with_name::<Part>("Part");
     e.register_type_with_name::<Scene>("Scene");
@@ -814,6 +824,9 @@ fn register_sdf(e: &mut Engine) {
         Ok(f.eval(pt(&p)?))
     });
     let mut m = Module::new();
+    m.set_native_fn("volume_grid",|f:Dynamic,lo:Dynamic,hi:Dynamic,step:Dynamic|->Res<VolumeGrid>{
+        serr(VolumeGrid::sample(&sdf_of(&f)?,pt(&lo)?,pt(&hi)?,num(&step)?))
+    });
     m.set_native_fn("muscle_volume", |a: Dynamic, b: Dynamic, tendon: Dynamic, belly: Dynamic, peak: Dynamic, width: Dynamic| -> Res<Sdf> {
         let pair = |d: &Dynamic| -> Res<[f64;2]> {
             let p = nums(d)?;

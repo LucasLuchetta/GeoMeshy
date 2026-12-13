@@ -471,3 +471,13 @@ fn solid_distance_queries_are_registered(){
     assert!(e.eval::<bool>("let s=box(2,2,2).solid_index(); s.contains_point([0,0,0])").unwrap());
     assert_eq!(e.eval::<rhai::INT>("let b=box(2,2,2).bvh(); b.raycast_all([0.2,0.3,3],[0,0,-1],10,false).len()").unwrap(),2);
 }
+
+#[test]
+fn volume_grid_is_registered(){
+    let m=mesh(r#"
+        let g=sdf::volume_grid(sdf::sphere([0,0,0],0.73),[-1.17,-1.17,-1.17],[1.17,1.17,1.17],0.08);
+        g.grid_extract(0,0xaaaaaa,100000)
+    "#);
+    assert!(!m.f.is_empty());
+    assert!(m.boundary_loops().unwrap().is_empty());
+}

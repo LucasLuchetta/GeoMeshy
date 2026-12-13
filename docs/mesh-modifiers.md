@@ -462,3 +462,17 @@ the topology checks do not prove geometric validity. Weld disconnected
 seams explicitly before construction. `bvh.unsigned_distance(p)` works
 on open surfaces; `bvh.raycast_all(o,d,max,cull)` returns all triangle hits
 in sorted order, including coincident hits on shared edges.
+
+### Reusable scalar grids
+
+`sdf::volume_grid(field,lo,hi,step)` samples a bounded regular grid (max 2M
+samples). Upper bounds round up to the next lattice point. Grid clones
+share the sample array. `grid.dims`, `grid.sample_count`, `grid.grid_eval(p)`
+(trilinear, errors outside), `grid.grid_volume(iso)` (approximate midpoint
+occupancy), `grid.grid_extract(iso,color,max_triangles)` (direct Surface Nets).
+Extraction requires all boundary samples strictly above the iso level,
+uses sign-consistent orientation, and rejects invalid vertex links or
+open surfaces. It does not smooth, solve ambiguous cells or check global
+self-intersections; empty results are allowed. Exact iso/grid coincidences
+can fail; adjust origin or resolution. 500k triangle cap. The older
+`sdf::mesh` remains unchanged.

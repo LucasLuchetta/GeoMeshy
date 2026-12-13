@@ -5,6 +5,8 @@
 //! [`Scene`], then polygonize with [`mesh`] (surface nets).
 
 mod anatomy;
+mod grid;
+pub use grid::VolumeGrid;
 pub use anatomy::{muscle_volume, gaussian_offset};
 
 use std::collections::HashMap;
