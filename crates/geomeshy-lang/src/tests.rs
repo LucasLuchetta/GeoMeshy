@@ -320,3 +320,17 @@ fn open_sweep_can_be_capped_in_rhai() {
     assert!(m.boundary_loops().unwrap().is_empty());
     assert!(m.volume()>0.0);
 }
+
+#[test]
+fn spatial_queries_are_available_to_rhai() {
+    let mut e=rhai::Engine::new();
+    crate::api::register(&mut e);
+    let src=r#"
+        let target=box(1,1,1);
+        let b=target.bvh();
+        let h=b.raycast([0,0,2],[0,0,-2],3,true);
+        h.distance
+    "#;
+    assert!((e.eval::<f64>(src).unwrap()-1.5).abs()<1e-12);
+    assert!(e.eval::<bool>("let b=box(1,1,1).bvh(); b.nearest_surface([0,0,2],0.1)==()").unwrap());
+}

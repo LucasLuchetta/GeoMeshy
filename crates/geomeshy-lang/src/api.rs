@@ -1128,6 +1128,7 @@ pub fn register(e: &mut Engine) {
     register_procedural(e);
     register_checks(e);
     register_surface(e);
+    register_spatial(e);
     register_sculpt(e);
     register_skeleton(e);
 }
@@ -1428,5 +1429,29 @@ fn register_sculpt(e: &mut Engine) {
         let p: [Vec3;16] = points(&ctrl)?.try_into()
             .map_err(|_| -> Box<EvalAltResult> { "bezier_patch: expected 16 control points".into() })?;
         serr(geomeshy_mesh::patch::bezier_patch(&p,count(&u,"u subdivisions")?,count(&v,"v subdivisions")?,rgb(&color)?))
+    });
+}
+
+fn register_spatial(e: &mut Engine) {
+    use geomeshy_mesh::spatial::{Bvh, SurfaceHit};
+    fn hit_map(h: Option<SurfaceHit>) -> Dynamic {
+        let Some(h)=h else { return Dynamic::UNIT; };
+        let mut m=Map::new();
+        m.insert("face".into(),Dynamic::from(h.face as INT));
+        m.insert("point".into(),Dynamic::from(h.point));
+        m.insert("normal".into(),Dynamic::from(h.normal));
+        m.insert("barycentric".into(),Dynamic::from_array(h.barycentric.into_iter().map(Dynamic::from_float).collect()));
+        m.insert("distance".into(),Dynamic::from_float(h.distance));
+        Dynamic::from_map(m)
+    }
+    e.register_type_with_name::<Bvh>("Bvh")
+        .register_get("triangle_count",|b:&mut Bvh|b.triangle_count() as INT)
+        .register_get("node_count",|b:&mut Bvh|b.node_count() as INT);
+    e.register_fn("bvh",|m:&mut Mesh|->Res<Bvh>{serr(Bvh::new(m))});
+    e.register_fn("nearest_surface",|b:&mut Bvh,p:Dynamic,max:Dynamic|->Res<Dynamic>{
+        Ok(hit_map(serr(b.nearest(pt(&p)?,num(&max)?))?))
+    });
+    e.register_fn("raycast",|b:&mut Bvh,o:Dynamic,d:Dynamic,max:Dynamic,cull:bool|->Res<Dynamic>{
+        Ok(hit_map(serr(b.raycast(pt(&o)?,pt(&d)?,num(&max)?,cull))?))
     });
 }

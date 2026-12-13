@@ -175,3 +175,25 @@ operation. Does not detect intersections with the rest of the mesh.
 Example: [adaptive_transition.rhai](../examples/mesh_modifiers/adaptive_transition.rhai)
 combines open sweeps with 8 and 15 vertices per ring, adaptive bridging,
 and hole filling. No anatomy-specific library is required.
+
+## Spatial queries (BVH)
+
+`let index = mesh.bvh();` creates an immutable snapshot of the original
+triangles and a median-split bounding-volume hierarchy (leaf size 8).
+Cloning the index shares its allocation. Rebuild it after changing the
+source geometry. It accepts valid nondegenerate triangle soups, including
+open surfaces, with up to 500k triangles / 1M vertices.
+
+- `index.nearest_surface(point,max_distance)` finds the closest point on
+  a triangle, not merely a vertex.
+- `index.raycast(origin,direction,max_distance,cull_backfaces)` finds the
+  first nonnegative hit, with optional backface culling. Directions are
+  normalized; distances are world meters.
+- Both return unit `()` on a miss, or a map containing `face` (original
+  zero-based triangle index), `point`, `normal` (flat source normal),
+  `barycentric` (three weights in original index order), and `distance`.
+- `index.triangle_count` and `index.node_count` expose index size.
+
+The hierarchy prunes by AABB bounds and uses exact triangle-level queries
+up to floating-point tolerance. It does not compute signed distances,
+inside/outside classification or collision-free motion.
