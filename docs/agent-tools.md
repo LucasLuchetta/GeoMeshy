@@ -2,6 +2,10 @@
 
 This is a routing index, not a second API implementation. Start at [AGENTS.md](../AGENTS.md). Read the matching source/example for exact signatures; the checkout and its tests override this index if they disagree.
 
+## Optional local image reconstruction
+
+For an explicit request to reconstruct a reference mesh from an RGBA image on CPU, see the [isolated SF3D experiment](../experiments/sf3d-cpu/README.md). It has its own Python environment and does not change the procedural Rust workflow.
+
 ## Repository map
 
 | Location | Responsibility / source of truth |
