@@ -118,3 +118,19 @@ automatic facial topology or patch C1 continuity enforcement.
 See [face_volume_study.rhai](../examples/skeleton/face_volume_study.rhai)
 for a procedural cheek, orbit, nose and chin blockout. It is a geometry
 experiment, not a validated finished face, rig or expression system.
+
+## Implicit anatomical volumes
+
+- `sdf::muscle_volume(a,b,[tendon_a,tendon_b],[belly_width,belly_depth],peak,width_reference)`
+  produces an approximate elliptical spindle with a smoothly varying cross-section.
+  Endpoints are attachment centers; the ends have rounded caps. Peak position is
+  0.05..0.95 along the axis; the reference must not be parallel to the axis.
+- `sdf::gaussian_offset(field,center,sigma,amount)` changes the scalar field
+  before meshing (positive adds volume, negative carves it). Sigma is an XYZ
+  vector. This approximate offset drops scene color metadata; set a mesh color
+  or apply it before building a colored scene.
+
+Both compose with `sdf::smooth`, `sdf::cut`, and the graph's `skin_field`.
+See [arm_anatomy_study.rhai](../examples/skeleton/arm_anatomy_study.rhai).
+This is a static geometry experiment, not anatomically validated muscle
+simulation, contraction, or skinning.

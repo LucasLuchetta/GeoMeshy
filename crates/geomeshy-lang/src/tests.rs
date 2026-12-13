@@ -286,3 +286,14 @@ fn native_sculpt_and_patch_are_available() {
     assert!(eval_mesh("box(1,1,1).sculpt_inflate([0,0,0],0,1)").is_err());
     assert!(eval_mesh("bezier_patch([],8,8,0xffffff)").is_err());
 }
+
+#[test]
+fn implicit_anatomy_is_available_to_rhai() {
+    let m=mesh(r#"
+        let f = sdf::muscle_volume([0,0,0],[0,1,0],[0.04,0.05],[0.2,0.1],0.4,[1,0,0]);
+        let f = sdf::gaussian_offset(f,[0,0.4,0.1],[0.1,0.2,0.1],0.01);
+        sdf::mesh(f,#{lo:[-0.3,-0.15,-0.2],hi:[0.3,1.15,0.2],res:0.025})
+    "#);
+    assert!(m.volume()>0.0);
+    assert!(eval_mesh("sdf::mesh(sdf::muscle_volume([0,0,0],[0,1,0],[0.04,0.05],[0.2,0.1],0.4,[0,1,0]))").is_err());
+}

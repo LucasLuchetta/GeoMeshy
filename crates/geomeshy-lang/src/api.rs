@@ -740,6 +740,17 @@ fn register_sdf(e: &mut Engine) {
         Ok(f.eval(pt(&p)?))
     });
     let mut m = Module::new();
+    m.set_native_fn("muscle_volume", |a: Dynamic, b: Dynamic, tendon: Dynamic, belly: Dynamic, peak: Dynamic, width: Dynamic| -> Res<Sdf> {
+        let pair = |d: &Dynamic| -> Res<[f64;2]> {
+            let p = nums(d)?;
+            if p.len()!=2 { return err("muscle_volume: expected two radii"); }
+            Ok([p[0],p[1]])
+        };
+        serr(sdf::muscle_volume(pt(&a)?,pt(&b)?,pair(&tendon)?,pair(&belly)?,num(&peak)?,pt(&width)?))
+    });
+    m.set_native_fn("gaussian_offset", |f: Dynamic, p: Dynamic, sigma: Dynamic, amount: Dynamic| -> Res<Sdf> {
+        serr(sdf::gaussian_offset(&sdf_of(&f)?,pt(&p)?,pt(&sigma)?,num(&amount)?))
+    });
     m.set_native_fn("sphere", |c: Dynamic, r: Dynamic| {
         Ok(sdf::sphere(pt(&c)?, num(&r)?))
     });
