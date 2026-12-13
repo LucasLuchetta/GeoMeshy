@@ -563,3 +563,29 @@ Project individual roots explicitly. Example:
 ## Facial surface foundation
 
 `coons_patch(bottom,top,left,right,u,v,color)` uses four arc-parameterized polyline boundaries and transfinite interpolation. Bottom/top run left-to-right, left/right bottom-to-top. Corners must match. `patch_network()` creates a bicubic network; `add_patch(name,controls,color)` returns index; `connect_patch(a,side_a,b,side_b,reverse,fit_c1)` declares a seam (sides u0/u1/v0/v1). Optional C1 fitting copies the master boundary and reflects its adjacent control row; `surface_continuity(...)` returns position and derivative error. `build_patches(subdivisions,tolerance,require_c1)` shares indexed seam vertices and audits all declared seams. No implicit proximity weld, global intersection test or general multi-patch C1 optimizer.
+
+### Parametric craniofacial geometry
+
+`cranial_surface(options)` builds a closed continuous envelope using
+latitude rings and analytic coupled cheek, brow, orbit, bridge, nasal tip,
+alar, nostril-dimple, muzzle and chin volumes. `facial_skin(options)`
+replaces three rectangular parameter regions with explicitly shared
+eyelid and lip loops and recessed closed cavities. The skin remains one
+indexed connected surface. `facial_surface(options)` adds separate
+eyeball and ear geometry (toggle eyes/ears). No imported base meshes.
+
+Options: width/height/depth (reference diameters in meters), jaw/cheek/
+brow/nose (0..1.5), eye_open/mouth_open (0.05..1), segments (32..128,
+multiple of 32), rows (16..64, multiple of 16), skin/lips/cavity/sclera/iris
+colors, eyes/ears bool. Y up and +Z forward; base chin at y=0.
+`facial_landmarks(options)` returns authored geometry anchors.
+`eyelid_surface(outer,center,radius,width,height,color)` creates an
+open ring around a globe (width/height are aperture half axes);
+`orbital_surface` is its alias, not a separate orbit solver.
+`lip_surface(options,samples)`, `nasal_surface(options,u,v)`,
+`ear_surface(options,side,samples)` generate isolated regions for studies.
+Nostrils are analytic indentations, not through-holes; ears are simplified
+helix/concha shapes; iris/pupil use per-face color. Topology is structured
+triangular feature loops, not a general quad retopology algorithm.
+No intersection guarantees, eye closure, teeth/tongue, facial rig or
+automatic fit to a foreign head. Example: [facial_surface_study.rhai](../examples/mesh_modifiers/facial_surface_study.rhai).

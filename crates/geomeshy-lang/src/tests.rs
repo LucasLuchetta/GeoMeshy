@@ -521,3 +521,12 @@ fn coons_surface_is_registered(){
     let m=mesh("coons_patch([[0,0,0],[1,0,0]],[[0,1,0],[1,1,0]],[[0,0,0],[0,1,0]],[[1,0,0],[1,1,0]],8,4,0xaaaaaa)");
     assert_eq!(m.f.len(),64);
 }
+
+#[test]
+fn facial_surface_engine_is_registered(){
+    let m=mesh("facial_skin(#{segments:32,rows:16,jaw:1.1,nose:1.2})");
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert!(m.grp().iter().any(|g|g.name=="lips"));
+    assert!(m.f.len()<2000);
+    assert!(eval_mesh("facial_surface(#{rows:1})").is_err());
+}

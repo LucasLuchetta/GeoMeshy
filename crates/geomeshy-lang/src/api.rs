@@ -1235,6 +1235,7 @@ pub fn register(e: &mut Engine) {
     register_spatial(e);
     register_sculpt(e);
     register_face_surfaces(e);
+    register_facial(e);
     register_deform(e);
     register_rig(e);
     register_animation(e);
@@ -1835,4 +1836,38 @@ fn register_face_surfaces(e:&mut Engine){
     e.register_fn("build_patches",|n:&mut PatchNetwork,s:Dynamic,tol:Dynamic,c1:bool|->Res<Mesh>{
         serr(n.build(count(&s,"subdivisions")?,num(&tol)?,c1))
     });
+}
+
+fn register_facial(e:&mut Engine){
+    use geomeshy_mesh::facial::{self,FaceOptions};
+    fn opts(m:Map)->Res<FaceOptions>{
+        let mut o=FaceOptions::default();
+        for (k,v) in &m{match k.as_str(){
+            "width"=>o.width=num(v)?,"height"=>o.height=num(v)?,"depth"=>o.depth=num(v)?,
+            "jaw"=>o.jaw=num(v)?,"cheek"=>o.cheek=num(v)?,"brow"=>o.brow=num(v)?,"nose"=>o.nose=num(v)?,
+            "eye_open"=>o.eye_open=num(v)?,"mouth_open"=>o.mouth_open=num(v)?,
+            "segments"=>o.segments=count(v,"segments")?,"rows"=>o.rows=count(v,"rows")?,
+            "skin"=>o.skin=rgb(v)?,"lips"=>o.lips=rgb(v)?,"cavity"=>o.cavity=rgb(v)?,
+            "sclera"=>o.sclera=rgb(v)?,"iris"=>o.iris=rgb(v)?,
+            "ears"=>o.ears=v.as_bool().map_err(|_|->Box<EvalAltResult>{"ears must be boolean".into()})?,
+            "eyes"=>o.eyes=v.as_bool().map_err(|_|->Box<EvalAltResult>{"eyes must be boolean".into()})?,
+            other=>return err(format!("facial surface: unknown option '{other}'")),
+        }}
+        Ok(o)
+    }
+    e.register_fn("cranial_surface",|o:Map|->Res<Mesh>{serr(facial::cranial_surface(opts(o)?))});
+    e.register_fn("facial_skin",|o:Map|->Res<Mesh>{serr(facial::facial_skin(opts(o)?))});
+    e.register_fn("facial_surface",|o:Map|->Res<Mesh>{serr(facial::facial_surface(opts(o)?))});
+    e.register_fn("facial_landmarks",|o:Map|->Res<Map>{
+        Ok(serr(facial::facial_landmarks(opts(o)?))?.into_iter().map(|(k,p)|(k.into(),Dynamic::from(p))).collect())
+    });
+    e.register_fn("eyelid_surface",|p:Dynamic,c:Dynamic,r:Dynamic,w:Dynamic,h:Dynamic,color:Dynamic|->Res<Mesh>{
+        serr(facial::eyelid_surface(&points(&p)?,pt(&c)?,num(&r)?,num(&w)?,num(&h)?,rgb(&color)?))
+    });
+    e.register_fn("orbital_surface",|p:Dynamic,c:Dynamic,r:Dynamic,w:Dynamic,h:Dynamic,color:Dynamic|->Res<Mesh>{
+        serr(facial::eyelid_surface(&points(&p)?,pt(&c)?,num(&r)?,num(&w)?,num(&h)?,rgb(&color)?))
+    });
+    e.register_fn("lip_surface",|o:Map,n:Dynamic|->Res<Mesh>{serr(facial::lip_surface(opts(o)?,count(&n,"samples")?))});
+    e.register_fn("nasal_surface",|o:Map,u:Dynamic,v:Dynamic|->Res<Mesh>{serr(facial::nasal_surface(opts(o)?,count(&u,"u")?,count(&v,"v")?))});
+    e.register_fn("ear_surface",|o:Map,s:Dynamic,n:Dynamic|->Res<Mesh>{serr(facial::ear_surface(opts(o)?,num(&s)?,count(&n,"samples")?))});
 }
