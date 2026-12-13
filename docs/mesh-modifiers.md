@@ -281,3 +281,28 @@ at boundary and unused vertices; boundary defect uses pi instead of 2 pi.
 This is a discrete estimate, not principal curvature directions or a smooth
 curvature tensor. Both operations use the existing topology checks and
 250k native element cap; Rhai array output is limited to 50k vertices.
+
+## Generic deformation fields
+
+All operations preserve indexed connectivity, colors and layers. Position
+edits reject non-finite vertices and local face collapse/excessive rotation.
+They do not check global self-intersections or guarantee rigid rotations.
+
+- `lattice(lo,hi,nx,ny,nz)`: trilinear displacement grid (2..32 per axis).
+  `l.set_offset(i,j,k,delta)` uses zero-based indices; all controls start at
+  zero. Coordinates outside the box clamp to its boundary. Apply with
+  `m.lattice_deform(l)`. This is piecewise trilinear, not a spline lattice.
+- `rbf_field(centers,offsets,sigma,regularization)`: fit Gaussian radial
+  basis interpolation by pivoted elimination (1..64 controls).
+  Apply with `m.rbf_deform(field)`. Zero regularization interpolates controls
+  up to numerical tolerance; positive regularization trades accuracy for
+  conditioning. Near-singular systems are rejected.
+- `m.geodesic_grab(seed_indices,radius,delta)`: compact displacement falloff
+  along the indexed edge graph; disconnected surfaces are unaffected.
+- `m.laplacian_deform(anchor_indices,offsets,iterations)`: approximate
+  harmonic displacement by uniform Jacobi diffusion with fixed anchors,
+  1..128 iterations within work budget. Not rotation-invariant ARAP and
+  not a guaranteed converged sparse solve. Pin unaffected regions with zero
+  offsets. Unanchored components remain unchanged.
+
+All offsets and sigma/radius are world meters. No implicit weld.

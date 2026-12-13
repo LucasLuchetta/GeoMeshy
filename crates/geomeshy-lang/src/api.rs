@@ -1183,6 +1183,7 @@ pub fn register(e: &mut Engine) {
     register_surface(e);
     register_spatial(e);
     register_sculpt(e);
+    register_deform(e);
     register_skeleton(e);
 }
 
@@ -1536,4 +1537,33 @@ fn register_spatial(e: &mut Engine) {
         serr(m.transfer_face_colors(&target,num(&max)?))
     });
 
+}
+
+fn register_deform(e:&mut Engine){
+    use geomeshy_mesh::deform::{Lattice,RbfField};
+    e.register_type_with_name::<Lattice>("Lattice")
+        .register_get("control_count",|l:&mut Lattice|l.control_count() as INT);
+    e.register_fn("lattice",|lo:Dynamic,hi:Dynamic,nx:Dynamic,ny:Dynamic,nz:Dynamic|->Res<Lattice>{
+        serr(Lattice::new(pt(&lo)?,pt(&hi)?,[count(&nx,"nx")?,count(&ny,"ny")?,count(&nz,"nz")?]))
+    });
+    e.register_fn("set_offset",|l:&mut Lattice,i:Dynamic,j:Dynamic,k:Dynamic,p:Dynamic|->Res<()>{
+        serr(l.set(count(&i,"i")?,count(&j,"j")?,count(&k,"k")?,pt(&p)?))
+    });
+    e.register_fn("lattice_deform",|m:&mut Mesh,l:Lattice|->Res<Mesh>{serr(m.lattice_deform(&l))});
+    e.register_type_with_name::<RbfField>("RbfField");
+    e.register_fn("rbf_field",|c:Dynamic,d:Dynamic,s:Dynamic,r:Dynamic|->Res<RbfField>{
+        serr(RbfField::fit(&points(&c)?,&points(&d)?,num(&s)?,num(&r)?))
+    });
+    e.register_fn("rbf_deform",|m:&mut Mesh,f:RbfField|->Res<Mesh>{serr(m.rbf_deform(&f))});
+    e.register_fn("geodesic_grab",|m:&mut Mesh,seeds:Array,r:Dynamic,d:Dynamic|->Res<Mesh>{
+        let seeds=seeds.iter().map(|v|count(v,"seed vertex")).collect::<Res<Vec<_>>>()?;
+        serr(m.geodesic_grab(&seeds,num(&r)?,pt(&d)?))
+    });
+    e.register_fn("laplacian_deform",|m:&mut Mesh,ids:Array,offsets:Dynamic,n:Dynamic|->Res<Mesh>{
+        let ids=ids.iter().map(|v|count(v,"anchor vertex")).collect::<Res<Vec<_>>>()?;
+        let offsets=points(&offsets)?;
+        if ids.len()!=offsets.len(){return err("laplacian_deform: one offset per anchor");}
+        let anchors:Vec<_>=ids.into_iter().zip(offsets).collect();
+        serr(m.laplacian_deform(&anchors,count(&n,"iterations")?))
+    });
 }

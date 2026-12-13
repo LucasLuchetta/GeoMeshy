@@ -375,3 +375,16 @@ fn surface_analysis_is_registered(){
     let d=e.eval::<f64>("box(1,1,1).geodesic_distance([0],10)[0]").unwrap();
     assert_eq!(d,0.0);
 }
+
+#[test]
+fn deformation_fields_are_registered(){
+    let m=mesh(r#"
+        let l=lattice([-0.5,-0.5,-0.5],[0.5,0.5,0.5],2,2,2);
+        l.set_offset(1,1,1,[0.05,0,0]);
+        let f=rbf_field([[0,0,0]],[[0,0.01,0]],0.5,0);
+        box(1,1,1).lattice_deform(l).rbf_deform(f)
+    "#);
+    assert_eq!(m.f.len(),12);
+    assert!(m.bounds().1.x>0.5);
+    assert!(eval_mesh("box(1,1,1).laplacian_deform([0,1],[[0,0,0]],4)").is_err());
+}
