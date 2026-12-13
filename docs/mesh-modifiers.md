@@ -389,3 +389,29 @@ the actual bind skeleton. No Blender/engine import validation is implied.
   can reduce twist shrinkage but does not guarantee volume or collision
   freedom. GLB export contains ordinary glTF linear-skinning weights,
   not a dual-quaternion runtime extension.
+
+## Procedural animation and inverse kinematics
+
+`animation_clip(rig,name,duration,mode)` creates a clip of full-pose keys
+(time in seconds, duration 0.0001..3600, 1024 keys). Modes: "linear" uses
+local quaternion SLERP and linear translation; "step" holds previous key.
+`clip.keyframe(time,pose)` inserts/replaces sorted keys. `clip.sample_animation(time,looping)`
+clamps or wraps time; holds first/last keyed pose outside keyed interval.
+For seamless cycles explicitly repeat the first pose at duration.
+
+`pose.pose_additive(reference,layer,weight)` applies weighted local
+rotation/translation deltas on top of the base pose. `pose_blend` remains
+available for ordinary crossfades.
+
+`pose.tip_position(bone)` returns the posed rest segment endpoint.
+`pose.look_at_constraint(bone,target)` returns a new pose aiming that
+segment at a world point by minimum rotation.
+
+`pose.ik_two_bone(root,child,target,pole,tolerance)` analytically solves
+two segments (direct parent and child; endpoint is child tip).
+Pole is a world-space point. Unreachable targets are clamped and reported.
+`pose.ik_ccd(root,effector,target,tolerance,iterations,max_step_deg)`
+iterates ancestor joints toward the effector tip (1..128 iterations,
+up to 64 joints). Both return a map containing pose, error (meters),
+iterations and converged. Neither mutates the input pose. Step limit is
+not a joint-angle constraint; no anatomical limits or collision handling.

@@ -1,5 +1,7 @@
 //! Anatomy-independent rigid bone hierarchy and four-influence skinning.
 //! Rest axes are world-aligned; pose rotations are local relative to the parent.
+mod animation;
+pub use animation::{AnimationClip,Interpolation,IkResult};
 use std::collections::{BTreeMap,BTreeSet};
 use std::sync::Arc;
 use geomeshy_core::{Mat3,Transform};

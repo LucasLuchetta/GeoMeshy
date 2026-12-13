@@ -1185,6 +1185,7 @@ pub fn register(e: &mut Engine) {
     register_sculpt(e);
     register_deform(e);
     register_rig(e);
+    register_animation(e);
     register_skeleton(e);
 }
 
@@ -1632,4 +1633,37 @@ fn register_rig(e:&mut Engine){
         serr(Skin::bind_geodesic(m,&r,&seeds,num(&radius)?,num(&power)?,num(&max)?))
     });
 
+}
+
+fn register_animation(e:&mut Engine){
+    use geomeshy_mesh::rig::{Rig,Pose,AnimationClip,Interpolation,IkResult};
+    fn ik_map(r:IkResult)->Map{
+        let mut m=Map::new();
+        m.insert("pose".into(),Dynamic::from(r.pose));
+        m.insert("error".into(),Dynamic::from_float(r.error));
+        m.insert("iterations".into(),Dynamic::from(r.iterations as INT));
+        m.insert("converged".into(),Dynamic::from(r.converged));m
+    }
+    e.register_type_with_name::<AnimationClip>("AnimationClip")
+        .register_get("duration",|c:&mut AnimationClip|c.duration())
+        .register_get("key_count",|c:&mut AnimationClip|c.keys().len() as INT);
+    e.register_fn("animation_clip",|r:Rig,name:&str,duration:Dynamic,mode:&str|->Res<AnimationClip>{
+        let mode=match mode{"linear"=>Interpolation::Linear,"step"=>Interpolation::Step,_=>return err("animation: interpolation must be linear or step")};
+        serr(AnimationClip::new(name,&r,num(&duration)?,mode))
+    });
+    e.register_fn("keyframe",|c:&mut AnimationClip,time:Dynamic,p:Pose|->Res<()>{serr(c.keyframe(num(&time)?,&p))});
+    e.register_fn("sample_animation",|c:&mut AnimationClip,time:Dynamic,looping:bool|->Res<Pose>{
+        serr(c.sample(num(&time)?,looping))
+    });
+    e.register_fn("pose_additive",|p:&mut Pose,reference:Pose,layer:Pose,w:Dynamic|->Res<Pose>{
+        serr(p.additive(&reference,&layer,num(&w)?))
+    });
+    e.register_fn("tip_position",|p:&mut Pose,name:&str|->Res<Vec3>{serr(p.tip_position(name))});
+    e.register_fn("look_at_constraint",|p:&mut Pose,name:&str,target:Dynamic|->Res<Pose>{serr(p.look_at(name,pt(&target)?))});
+    e.register_fn("ik_two_bone",|p:&mut Pose,root:&str,child:&str,target:Dynamic,pole:Dynamic,tol:Dynamic|->Res<Map>{
+        Ok(ik_map(serr(p.ik_two_bone(root,child,pt(&target)?,pt(&pole)?,num(&tol)?))?))
+    });
+    e.register_fn("ik_ccd",|p:&mut Pose,root:&str,effector:&str,target:Dynamic,tol:Dynamic,n:Dynamic,step:Dynamic|->Res<Map>{
+        Ok(ik_map(serr(p.ik_ccd(root,effector,pt(&target)?,num(&tol)?,count(&n,"iterations")?,num(&step)?))?))
+    });
 }

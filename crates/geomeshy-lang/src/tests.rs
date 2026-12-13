@@ -429,3 +429,22 @@ fn advanced_skinning_is_registered(){
     "#);
     assert!((m.volume()-1.0).abs()<1e-9);
 }
+
+#[test]
+fn animation_and_ik_are_registered(){
+    let mut e=rhai::Engine::new();
+    crate::api::register(&mut e);
+    let ok=e.eval::<bool>(r#"
+        let r=rig();
+        r.bone("a","",[0,0,0],[0,1,0]);
+        r.bone("b","a",[0,1,0],[0,2,0]);
+        let p=r.bind_pose();
+        let q=p.ik_two_bone("a","b",[1,1,0],[0,0,1],0.00001);
+        let c=animation_clip(r,"bend",1,"linear");
+        c.keyframe(0,p);
+        c.keyframe(1,q.pose);
+        let end=c.sample_animation(1,false).tip_position("b");
+        q.converged && (end-vec3(1,1,0)).length()<0.00001
+    "#).unwrap();
+    assert!(ok);
+}
