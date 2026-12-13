@@ -325,3 +325,114 @@ mod tests{
         assert!(m.refine_surface(Filter::Hc,&RefineOptions{strength:2.,..opts()}).is_err());
     }
 }
+
+/// Compensate signed volume loss relative to a matching rest mesh.
+/// Each closed indexed connected component is corrected separately via
+/// the gradient of signed volume. Open components stay unchanged. This
+/// is an iterative approximate correction, not a guaranteed volume solve.
+impl Mesh{
+    pub fn preserve_volume(&self,reference:&Mesh,amount:f64,o:&RefineOptions)->Result<Mesh,String>{
+        o.check(self)?;o.check(reference)?;
+        if self.f!=reference.f||self.v.len()!=reference.v.len()
+            ||!amount.is_finite()||!(0.0..=1.0).contains(&amount){
+            return Err("preserve_volume: matching indexed topology and amount 0..1 required".into());
+        }
+        if amount==0.{return Ok(self.clone());}
+        let top=Topology::new(self,o)?;
+        let mut ids=vec![usize::MAX;self.v.len()];
+        let mut components=Vec::<Vec<usize>>::new();
+        for i in 0..self.v.len(){
+            if ids[i]!=usize::MAX||top.adj[i].is_empty(){continue;}
+            let k=components.len();let mut stack=vec![i];ids[i]=k;
+            let mut vertices=Vec::new();
+            while let Some(v)=stack.pop(){
+                vertices.push(v);
+                for &j in &top.adj[v]{if ids[j]==usize::MAX{ids[j]=k;stack.push(j);}}
+            }
+            components.push(vertices);
+        }
+        let mut faces=vec![Vec::new();components.len()];
+        for (i,f) in self.f.iter().enumerate(){faces[ids[f[0] as usize]].push(i);}
+        let mut closed=vec![true;components.len()];
+        for (&(a,_),fs) in &top.edges{if fs.len()!=2{closed[ids[a]]=false;}}
+        let volume=|m:&Mesh,fs:&[usize],origin:Vec3|{
+            fs.iter().map(|&i|{
+                let [a,b,c]=m.f[i].map(|j|m.v[j as usize]-origin);
+                a.dot(b.cross(c))/6.
+            }).sum::<f64>()
+        };
+        let mut targets=vec![0.;components.len()];
+        for (k,vs) in components.iter().enumerate(){
+            if !closed[k]{continue;}
+            let a=volume(self,&faces[k],self.v[vs[0]]);
+            let b=volume(reference,&faces[k],reference.v[vs[0]]);
+            if !a.is_finite()||!b.is_finite()||a*b<=0.{return Err("preserve_volume: invalid or reversed component volume".into());}
+            targets[k]=a+(b-a)*amount;
+        }
+        let mut out=self.clone();
+        for _ in 0..o.iterations{
+            let mut gradient=vec![Vec3::ZERO;out.v.len()];
+            let mut delta=vec![Vec3::ZERO;out.v.len()];
+            let mut active=false;
+            for (k,vs) in components.iter().enumerate(){
+                if !closed[k]{continue;}
+                let origin=out.v[vs[0]];
+                let error=targets[k]-volume(&out,&faces[k],origin);
+                if error.abs()<=targets[k].abs()*1e-7{continue;}
+                for &fi in &faces[k]{
+                    let [i,j,k]=out.f[fi].map(|i|i as usize);
+                    let (a,b,c)=(out.v[i]-origin,out.v[j]-origin,out.v[k]-origin);
+                    gradient[i]+=b.cross(c)/6.;gradient[j]+=c.cross(a)/6.;gradient[k]+=a.cross(b)/6.;
+                }
+                let norm=vs.iter().filter(|&&i|!top.locked[i]).map(|&i|gradient[i].dot(gradient[i])).sum::<f64>();
+                if norm<=1e-30{continue;}
+                for &i in vs{if !top.locked[i]{delta[i]=gradient[i]*(error/norm*o.strength);}}
+                active=true;
+            }
+            if !active{break;}
+            // Reject steps that increase the volume error of any component.
+            let mut accepted=false;
+            for retry in 0..=8{
+                let step=0.5f64.powi(retry);
+                let ds:Vec<_>=delta.iter().map(|&d|d*step).collect();
+                let candidate=advance(&out,self,&top,&ds,o)?;
+                let improves=components.iter().enumerate().all(|(k,vs)|{
+                    if !closed[k]{return true;}
+                    let a=(volume(&out,&faces[k],out.v[vs[0]])-targets[k]).abs();
+                    let b=(volume(&candidate,&faces[k],candidate.v[vs[0]])-targets[k]).abs();
+                    b<=a+targets[k].abs()*1e-10
+                });
+                if improves{out=candidate;accepted=true;break;}
+            }
+            if !accepted{break;}
+        }
+        validate_vertex_links(&out)?;Ok(out)
+    }
+}
+#[cfg(test)]
+mod volume_tests{
+    use super::*;
+    use crate::prims;
+    #[test]
+    fn volume_correction_reduces_shrinkage_per_closed_component(){
+        let a=prims::icosphere(1.,2,[0.5;3]).named("a");
+        let b=prims::icosphere(0.5,2,[0.5;3]).move_by(3.,0.,0.).named("b");
+        let rest=a.add(&b);
+        let o=RefineOptions{feature_angle:180.,iterations:8,..Default::default()};
+        let shrunk=rest.refine_surface(Filter::Laplacian,&o).unwrap();
+        let fixed=shrunk.preserve_volume(&rest,1.,&o).unwrap();
+        assert!((fixed.volume()-rest.volume()).abs()<(shrunk.volume()-rest.volume()).abs()*0.15);
+        assert_eq!(fixed.f,rest.f);
+        assert_eq!(fixed.c,rest.c);
+    }
+    #[test]
+    fn volume_leaves_open_and_locked_components_alone(){
+        let open=Mesh::new(vec![Vec3::ZERO,Vec3::X,Vec3::Y],vec![[0,1,2]],[0.5;3]);
+        let a=prims::box_(1.,1.,1.,[0.5;3]);
+        let rest=a.add(&open.move_by(3.,0.,0.));
+        let m=a.scale(0.9,0.9,0.9).add(&open.move_by(3.,0.,0.));
+        let o=RefineOptions::default();
+        assert_eq!(m.preserve_volume(&rest,1.,&o).unwrap().v,m.v);
+        assert!(m.preserve_volume(&a,1.,&o).is_err());
+    }
+}

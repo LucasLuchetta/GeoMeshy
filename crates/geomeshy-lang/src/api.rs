@@ -1946,6 +1946,9 @@ fn register_refinement(e:&mut Engine){
         if s<=0.||mu>0.{return err("taubin_smooth: positive lambda and nonpositive mu required");}
         serr(m.refine_surface(Filter::Taubin,&RefineOptions{strength:s,compensation:-mu/s,iterations:count(&n,"iterations")?,..Default::default()}))
     });
+    e.register_fn("preserve_volume",|m:&mut Mesh,reference:Mesh,amount:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.preserve_volume(&reference,num(&amount)?,&options(o)?))
+    });
     e.register_fn("remove_spikes",|m:&mut Mesh,t:Dynamic|->Res<Mesh>{
         serr(m.refine_surface(Filter::Despeckle,&RefineOptions{spike_threshold:num(&t)?,..Default::default()}))
     });

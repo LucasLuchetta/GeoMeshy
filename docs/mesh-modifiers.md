@@ -641,3 +641,18 @@ Convenience: `bilateral_smooth(strength,iterations)`,
 `smooth_colors(options,color_sigma)` blends neighboring face colors without
 moving vertices; protected layer/feature/color boundaries remain separated.
 `shade_smooth()` is separate visual normal/color interpolation.
+
+### Volume compensation and comparison study
+
+`m.preserve_volume(reference,amount,options)` requires identical indexed
+topology and winding. It computes each closed component's signed volume
+relative to a local origin and applies a bounded volume-gradient correction
+towards the reference (amount 0..1). Open components are unchanged; fixed
+vertices stay fixed; a correction can stop early if locked or unable to
+reduce the residual. This is not exact volume restoration or a collision
+solver. Reference volume and topology must be meaningful; do not use
+across remeshing or for overlapping components as a union-volume estimate.
+
+Example: `examples/mesh_modifiers/surface_refinement_study.rhai` compares
+the same seeded irregular sphere with bilateral, HC and volume-compensated
+geometry. All four retain identical source connectivity.

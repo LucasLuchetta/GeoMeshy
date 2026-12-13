@@ -142,4 +142,4 @@ Parametric facial tools: `cranial_surface`, `facial_skin`, `facial_surface`, `fa
 
 Facial editing: `landmark_fit`, `facial_edge_loops`, `adaptive_subdivision`, `surface_fairing`, `facial_symmetry`, `morph_target`, `apply_morph`, `blend_morphs`, `facial_quality`.
 
-Surface refinement: `refine_surface`, `brush_stroke`, `bilateral_smooth`, `taubin_smooth`, `remove_spikes`, `smooth_colors`. See mesh modifiers.
+Surface refinement: `refine_surface`, `brush_stroke`, `bilateral_smooth`, `taubin_smooth`, `remove_spikes`, `smooth_colors`, `preserve_volume`. See mesh modifiers.
