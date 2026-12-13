@@ -241,3 +241,127 @@ mod tests{
         assert!(p.ik_ccd("b","a",t,1e-6,8,45.).is_err());
     }
 }
+
+impl Pose{
+    /// FABRIK position solve followed by parent-to-child rotation recovery.
+    /// Root joint is fixed; endpoint is effector tip. Segment lengths are
+    /// taken from the input pose. No pole or joint constraints are applied.
+    pub fn ik_fabrik(&self,root:&str,effector:&str,target:Vec3,tolerance:f64,iterations:usize)->Result<IkResult,String>{
+        if !finite(target)||!tolerance.is_finite()||tolerance<=0.||!(1..=128).contains(&iterations){
+            return Err("ik_fabrik: finite target, positive tolerance and 1..128 iterations required".into());
+        }
+        let root=self.rig.index(root)?;
+        let mut j=self.rig.index(effector)?;
+        let mut chain=vec![j];
+        while j!=root{
+            j=self.rig.bones()[j].parent.ok_or("ik_fabrik: root is not an ancestor")?;
+            chain.push(j);
+        }
+        if chain.len()>64{return Err("ik_fabrik: chain exceeds 64 joints".into());}
+        chain.reverse();
+        let world=self.world();
+        let mut points:Vec<_>=chain.iter().map(|&i|world[i].translation).collect();
+        points.push(self.tip_position(effector)?);
+        let start=points[0];let n=chain.len();
+        let mut lengths=Vec::with_capacity(n);
+        let mut directions=Vec::with_capacity(n);
+        for w in points.windows(2){
+            let v=w[1]-w[0];let l=v.length();
+            if !l.is_finite()||l<=1e-8{return Err("ik_fabrik: zero or invalid segment length".into());}
+            lengths.push(l);directions.push(v/l);
+        }
+        let total=lengths.iter().sum::<f64>();
+        let normalize_or=|v:Vec3,fallback:Vec3|{
+            let len=v.length();if len>1e-10&&len.is_finite(){v/len}else{fallback}
+        };
+        let mut used=0;
+        if (target-start).length()>=total{
+            let dir=(target-start).normalize();
+            for i in 0..n{points[i+1]=points[i]+dir*lengths[i];}
+            used=1;
+        }else{
+            // Break the straight-chain singularity for an interior target
+            // on the current axis. The perturbation selects a deterministic
+            // plane; it is not an anatomy-aware pole constraint.
+            let axis=normalize_or(target-start,directions[0]);
+            if n>1&&directions.iter().all(|v|v.cross(axis).length()<1e-8){
+                let ref_axis=if axis.x.abs()<0.8{Vec3::X}else{Vec3::Y};
+                let side=(ref_axis-axis*ref_axis.dot(axis)).normalize();
+                for (i,p) in points.iter_mut().enumerate().take(n).skip(1){
+                    *p+=side*(total*0.01*(std::f64::consts::PI*i as f64/n as f64).sin());
+                }
+            }
+            for i in 0..iterations{
+                if (points[n]-target).length()<=tolerance{break;}
+                points[n]=target;
+                for j in (0..n).rev(){
+                    let dir=normalize_or(points[j]-points[j+1],-directions[j]);
+                    points[j]=points[j+1]+dir*lengths[j];
+                }
+                points[0]=start;
+                for j in 0..n{
+                    let dir=normalize_or(points[j+1]-points[j],directions[j]);
+                    points[j+1]=points[j]+dir*lengths[j];
+                }
+                used=i+1;
+            }
+        }
+        let mut pose=self.clone();
+        for i in 0..n{
+            let world=pose.world();
+            let origin=world[chain[i]].translation;
+            let end=if i+1<n{world[chain[i+1]].translation}else{pose.tip_position(effector)?};
+            aim(&mut pose,chain[i],end-origin,points[i+1]-points[i],180.)?;
+        }
+        report(pose,effector,target,tolerance,used)
+    }
+
+    /// Remove swing and clamp signed twist about an axis in local parent
+    /// coordinates. This is an explicit post-process, not an IK constraint.
+    pub fn limit_hinge(&self,bone:&str,axis:Vec3,min_deg:f64,max_deg:f64)->Result<Self,String>{
+        if !finite(axis)||axis.length()<=1e-10||!min_deg.is_finite()||!max_deg.is_finite()
+            ||min_deg< -180.||max_deg>180.||min_deg>max_deg{
+            return Err("limit_hinge: nonzero axis and ordered limits within -180..180 required".into());
+        }
+        let i=self.rig.index(bone)?;
+        let axis=axis.normalize();
+        let q=Quat::from_matrix(self.local[i].linear);
+        let projection=q.v.dot(axis);
+        let angle=if projection.abs()+q.w.abs()<1e-12{0.}else{
+            (2.*projection.atan2(q.w).to_degrees()+180.).rem_euclid(360.)-180.
+        };
+        let mut out=self.clone();
+        out.local[i].linear=rotation(axis,angle.clamp(min_deg,max_deg))?;
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod fabrik_tests{
+    use super::*;
+    #[test]
+    fn fabrik_solves_three_segments_and_preserves_lengths(){
+        let mut r=Rig::new();
+        r.add("a",None,Vec3::ZERO,Vec3::Y).unwrap();
+        r.add("b",Some("a"),Vec3::Y,Vec3::Y*2.).unwrap();
+        r.add("c",Some("b"),Vec3::Y*2.,Vec3::Y*3.).unwrap();
+        let p=r.pose().unwrap();
+        let target=Vec3::new(1.,1.5,0.5);
+        let q=p.ik_fabrik("a","c",target,1e-7,128).unwrap();
+        assert!(q.converged,"error {}",q.error);
+        let w=q.pose.world();
+        for i in 0..2{assert!(((w[i+1].translation-w[i].translation).length()-1.).abs()<1e-9);}
+        let q=p.ik_fabrik("a","c",Vec3::Y*4.,1e-7,128).unwrap();
+        assert!(!q.converged);assert!((q.error-1.).abs()<1e-9);
+    }
+    #[test]
+    fn hinge_clamps_signed_twist_and_removes_swing(){
+        let mut r=Rig::new();r.add("a",None,Vec3::ZERO,Vec3::Y).unwrap();
+        let mut p=r.pose().unwrap();p.rotate("a",Vec3::Z,-90.).unwrap();
+        let q=p.limit_hinge("a",Vec3::Z,-30.,45.).unwrap();
+        let expected=Vec3::new(0.5,3.0f64.sqrt()/2.,0.);
+        assert!((q.tip_position("a").unwrap()-expected).length()<1e-9);
+        let q=p.limit_hinge("a",Vec3::X,-30.,45.).unwrap();
+        assert!((q.tip_position("a").unwrap()-Vec3::Y).length()<1e-9);
+    }
+}

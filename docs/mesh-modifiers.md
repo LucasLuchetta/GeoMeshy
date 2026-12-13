@@ -434,3 +434,18 @@ Example: [procedural_animation.rhai](../examples/mesh_modifiers/procedural_anima
 geomeshy build examples/mesh_modifiers/procedural_animation.rhai --out out/animation
 geomeshy skin examples/mesh_modifiers/procedural_animation.rhai -o out/animation/animated.glb
 ```
+
+### FABRIK and explicit hinge constraints
+
+`pose.ik_fabrik(root,effector,target,tolerance,iterations)` solves a fixed-root
+chain using forward/backward reaching, then reconstructs local rotations.
+Same result map as CCD, preserving segment lengths. Unreachable targets
+extend the chain and report residual. A deterministic perturbation handles
+straight-chain singularities; there is no pole vector, twist optimization
+or in-solver joint constraint. Convergence is not guaranteed.
+
+`pose.limit_hinge(bone,axis,min_deg,max_deg)` removes local swing and clamps
+signed twist to the specified interval within -180..180 degrees. Axis is
+in parent-local coordinates. Returns a new pose; this is an explicit
+post-process and may change the IK endpoint. No anatomical limits are
+hardcoded.

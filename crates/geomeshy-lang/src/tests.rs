@@ -448,3 +448,18 @@ fn animation_and_ik_are_registered(){
     "#).unwrap();
     assert!(ok);
 }
+
+#[test]
+fn fabrik_and_hinge_are_registered(){
+    let mut e=rhai::Engine::new();
+    crate::api::register(&mut e);
+    assert!(e.eval::<bool>(r#"
+        let r=rig();
+        r.bone("a","",[0,0,0],[0,1,0]);
+        r.bone("b","a",[0,1,0],[0,2,0]);
+        let p=r.bind_pose();
+        let q=p.ik_fabrik("a","b",[1,1,0],0.00001,128);
+        let limited=q.pose.limit_hinge("b",[0,0,1],-45,45);
+        q.converged && limited.tip_position("b").length()>0
+    "#).unwrap());
+}

@@ -1663,6 +1663,12 @@ fn register_animation(e:&mut Engine){
     e.register_fn("ik_two_bone",|p:&mut Pose,root:&str,child:&str,target:Dynamic,pole:Dynamic,tol:Dynamic|->Res<Map>{
         Ok(ik_map(serr(p.ik_two_bone(root,child,pt(&target)?,pt(&pole)?,num(&tol)?))?))
     });
+    e.register_fn("ik_fabrik",|p:&mut Pose,root:&str,effector:&str,target:Dynamic,tol:Dynamic,n:Dynamic|->Res<Map>{
+        Ok(ik_map(serr(p.ik_fabrik(root,effector,pt(&target)?,num(&tol)?,count(&n,"iterations")?))?))
+    });
+    e.register_fn("limit_hinge",|p:&mut Pose,bone:&str,axis:Dynamic,lo:Dynamic,hi:Dynamic|->Res<Pose>{
+        serr(p.limit_hinge(bone,pt(&axis)?,num(&lo)?,num(&hi)?))
+    });
     e.register_fn("ik_ccd",|p:&mut Pose,root:&str,effector:&str,target:Dynamic,tol:Dynamic,n:Dynamic,step:Dynamic|->Res<Map>{
         Ok(ik_map(serr(p.ik_ccd(root,effector,pt(&target)?,num(&tol)?,count(&n,"iterations")?,num(&step)?))?))
     });
