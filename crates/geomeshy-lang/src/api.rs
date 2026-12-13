@@ -2012,6 +2012,35 @@ fn register_refinement(e:&mut Engine){
         let w=w.iter().map(num).collect::<Res<Vec<_>>>()?;
         serr(RefineMask::new(m,w))
     });
+    e.register_fn("refinement_report",|m:&mut Mesh,reference:Mesh,o:Map|->Res<Map>{
+        let q=serr(m.refinement_report(&reference,&options(o)?))?;let mut out=Map::new();
+        for (k,v) in [("vertices",q.vertices),("triangles",q.triangles),("moved_vertices",q.moved_vertices)]{
+            out.insert(k.into(),Dynamic::from(v as INT));
+        }
+        for (k,v) in [("rms_displacement",q.rms_displacement),("p95_displacement",q.p95_displacement),
+            ("max_displacement",q.max_displacement),("max_face_rotation_deg",q.max_face_rotation_deg),
+            ("area_before",q.area_before),("area_after",q.area_after),
+            ("min_quality_before",q.min_quality_before),("min_quality_after",q.min_quality_after),
+            ("mean_quality_before",q.mean_quality_before),("mean_quality_after",q.mean_quality_after),
+            ("roughness_before",q.roughness_before),("roughness_after",q.roughness_after)]{
+            out.insert(k.into(),Dynamic::from_float(v));
+        }
+        for (k,v) in [("volume_before",q.volume_before),("volume_after",q.volume_after),
+            ("max_component_volume_relative_change",q.max_component_volume_relative_change)]{
+            out.insert(k.into(),v.map(Dynamic::from_float).unwrap_or(Dynamic::UNIT));
+        }
+        Ok(out)
+    });
+    e.register_fn("surface_deviation",|m:&mut Mesh,reference:Mesh,n:Dynamic|->Res<Map>{
+        let q=serr(m.surface_deviation(&reference,count(&n,"max samples")?))?;
+        let mut out=Map::new();
+        for (k,v) in [("forward",q.forward),("reverse",q.reverse)]{
+            let mut row=Map::new();row.insert("samples".into(),Dynamic::from(v.samples as INT));
+            row.insert("rms".into(),Dynamic::from_float(v.rms));row.insert("maximum".into(),Dynamic::from_float(v.maximum));
+            out.insert(k.into(),Dynamic::from_map(row));
+        }
+        Ok(out)
+    });
     e.register_fn("refine_surface",|m:&mut Mesh,mode:&str,o:Map|->Res<Mesh>{
         serr(m.refine_surface(serr(Filter::parse(mode))?,&options(o)?))
     });

@@ -3,6 +3,8 @@
 mod masks;
 mod normal_filter;
 mod multiscale;
+mod report;
+pub use report::{RefinementReport,SurfaceDeviation,Deviation};
 pub use multiscale::{DetailBand,DetailEnergy};
 pub use masks::{RefineMask,MaskStats};
 use std::collections::{BTreeMap,BTreeSet};

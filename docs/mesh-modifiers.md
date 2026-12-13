@@ -721,3 +721,21 @@ an explicitly provided reference with identical connectivity.
 All operations retain face indices, colors and layer flags and use
 bounded target fitting. No global collision or guaranteed curvature
 continuity; harmonic repair can flatten intended curvature.
+
+### Quantitative before/after diagnostics
+
+`m.refinement_report(reference,options)` requires exact matching
+connectivity. Reports moved vertices, RMS/p95/max displacement in meters,
+maximum face-normal rotation, surface areas, min/mean triangle quality,
+normalized roughness RMS (same original protection set for both meshes),
+closed-component absolute volume sums and max relative signed-volume
+change across components. Volume fields are unit/null for open meshes;
+relative volume is also unavailable for near-zero reference volume.
+Volumes of overlapping closed components are not union volumes.
+
+`m.surface_deviation(reference,max_samples)` supports different topology
+through bidirectional nearest-triangle queries. Deterministic vertex and
+centroid subsampling, 1..50k samples per direction; reports RMS and sampled
+maximum, not a certified Hausdorff distance. Neither report checks global
+intersection, anatomy or aesthetics. Example:
+`examples/mesh_modifiers/multiscale_refinement_study.rhai`.

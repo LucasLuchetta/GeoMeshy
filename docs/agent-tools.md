@@ -147,3 +147,4 @@ Surface refinement: `refine_surface`, `brush_stroke`, `bilateral_smooth`, `taubi
 Adaptive refinement: `spatial_mask`, `geodesic_mask`, `roughness_mask`, `mask_feather`, `mask_combine`, `mask_rebind`, `refine_masked`, `geodesic_polish`, `adaptive_polish`, `inflate_masked`.
 Filtered normal reconstruction: `normal_polish`, `mask_preview`.
 Multiscale refinement and repair: `multiscale_polish`, `detail_energy`, `repair_patch`, `restore_patch`, `refine_mask`.
+Refinement diagnostics: `refinement_report`, `surface_deviation`.

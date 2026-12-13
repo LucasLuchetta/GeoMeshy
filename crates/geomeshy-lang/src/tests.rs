@@ -607,3 +607,18 @@ fn multiscale_and_repair_are_registered(){
     assert_eq!(m.f.len(),320);
     assert!(m.boundary_loops().unwrap().is_empty());
 }
+
+#[test]
+fn multiscale_study_and_report_execute(){
+    let m=run_model(include_str!("../../../examples/mesh_modifiers/multiscale_refinement_study.rhai"),None).unwrap().mesh;
+    assert!(m.grp().iter().any(|g|g.name=="harmonic_repair"));
+    let mut e=rhai::Engine::new();crate::api::register(&mut e);
+    assert!(e.eval::<bool>(r#"
+        let a=icosphere(1,2,0xaaaaaa);
+        let o=#{feature_angle:180,iterations:3};
+        let b=a.multiscale_polish([1,4],[0.0,1.0],true,o);
+        let q=b.refinement_report(a,o);
+        let d=b.surface_deviation(a,100);
+        q.triangles == 320 && q.max_displacement > 0.0 && d.forward.samples == 100
+    "#).unwrap());
+}
