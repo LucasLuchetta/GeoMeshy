@@ -92,7 +92,7 @@ impl ClothState{
         if len<=1e-12{return;}
         let correction=delta*((len-c.rest)/len*stiffness/(a+b));
         self.positions[c.a]+=correction*a;
-        self.positions[c.b]-=correction*b;
+        self.positions[c.b]=self.positions[c.b]-correction*b;
     }
     /// Return an advanced state; errors leave the caller's state unchanged.
     /// Equal inverse masses for unpinned vertices. Semi-implicit gravity,
