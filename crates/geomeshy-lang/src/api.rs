@@ -1085,6 +1085,7 @@ pub fn register(e: &mut Engine) {
     register_procedural(e);
     register_checks(e);
     register_surface(e);
+    register_skeleton(e);
 }
 
 /// Surface detail without UVs: displacement, 3D noise, baked occlusion, grain.
@@ -1143,4 +1144,171 @@ fn register_surface(e: &mut Engine) {
             Ok(surface::grain(m, num(&scale)?, num(&amount)?, seed))
         },
     );
+}
+
+fn serr<T>(r: Result<T, String>) -> Res<T> {
+    r.map_err(|m| m.into())
+}
+
+fn points_out(v: Vec<Vec3>) -> Array {
+    v.into_iter().map(Dynamic::from).collect()
+}
+
+/// `n`, `[sx, sy]`, or a list of either (one per path point) -> `[sx, sy]` list.
+fn scales(d: &Dynamic) -> Res<Vec<[f64; 2]>> {
+    if let Ok(x) = num(d) {
+        return Ok(vec![[x, x]]);
+    }
+    let a = d.read_lock::<Array>().ok_or("scale: a number, [sx, sy] or a list of them")?;
+    if a.len() == 2 && a.iter().all(|x| num(x).is_ok()) {
+        return Ok(vec![[num(&a[0])?, num(&a[1])?]]);
+    }
+    a.iter()
+        .map(|x| {
+            if let Ok(v) = num(x) {
+                return Ok([v, v]);
+            }
+            let q = x.read_lock::<Array>().ok_or("scale: a number or [sx, sy]")?;
+            if q.len() != 2 {
+                return err("scale: a number or [sx, sy]");
+            }
+            Ok([num(&q[0])?, num(&q[1])?])
+        })
+        .collect()
+}
+
+/// Curves, profile sweeps, lofts and the node-and-edge skeleton graph.
+fn register_skeleton(e: &mut Engine) {
+    use geomeshy_curves::{self as curves, Profile, SweepSpec};
+    use geomeshy_skeleton::{BuildOptions, Interp, SkeletonGraph};
+
+    // Curves -> point lists usable by tube(), sweep_profile() and loft().
+    reg!(e, "bezier_curve", |c, n| Ok(points_out(serr(curves::bezier(
+        &points(&c)?,
+        count(&n, "samples")?
+    ))?)));
+    reg!(e, "catmull_rom", |c, n| Ok(points_out(serr(curves::catmull_rom(
+        &points(&c)?,
+        count(&n, "samples per segment")?
+    ))?)));
+    reg!(e, "bspline", |c, d, n| Ok(points_out(serr(curves::bspline(
+        &points(&c)?,
+        count(&d, "degree")?,
+        count(&n, "samples")?
+    ))?)));
+    reg!(e, "resample_curve", |c, n| Ok(points_out(serr(curves::resample(
+        &points(&c)?,
+        count(&n, "samples")?
+    ))?)));
+    reg!(e, "curve_length", |c| Ok(curves::length(&points(&c)?)));
+
+    // Profiles: closed 2D cross-sections in meters.
+    e.register_type_with_name::<Profile>("Profile")
+        .register_get("count", |p: &mut Profile| p.len() as INT);
+    reg!(e, "ellipse_profile", |rx, ry, n| Ok(serr(Profile::ellipse(
+        num(&rx)?,
+        num(&ry)?,
+        count(&n, "points")?
+    ))?));
+    reg!(e, "superellipse_profile", |rx, ry, x, n| Ok(serr(Profile::superellipse(
+        num(&rx)?,
+        num(&ry)?,
+        num(&x)?,
+        count(&n, "points")?
+    ))?));
+    reg!(e, "rect_profile", |w, h| Ok(serr(Profile::rect(num(&w)?, num(&h)?))?));
+    reg!(e, "profile", |pts| Ok(serr(Profile::new(
+        pair_list(&pts)?.into_iter().map(|(x, y)| [x, y]).collect()
+    ))?));
+    e.register_fn("resample", |p: &mut Profile, n: INT| -> Res<Profile> {
+        serr(p.resample(n.max(0) as usize))
+    });
+    e.register_fn("lerp", |a: &mut Profile, b: Profile, t: Dynamic| -> Res<Profile> {
+        serr(a.lerp(&b, num(&t)?))
+    });
+
+    let sweep = |path: Dynamic, p: Profile, sc: Dynamic, twist: f64, c: Rgb| -> Res<Mesh> {
+        let spec = SweepSpec { profile: &p, end_profile: None, scale: scales(&sc)?, twist_deg: twist, caps: true };
+        Ok(serr(curves::sweep(&points(&path)?, &spec, c))?.mesh)
+    };
+    e.register_fn("sweep_profile", move |path: Dynamic, p: Profile, sc: Dynamic| {
+        sweep(path, p, sc, 0.0, DEFAULT_COLOR)
+    });
+    e.register_fn("sweep_profile", move |path: Dynamic, p: Profile, sc: Dynamic, twist: Dynamic| {
+        sweep(path, p, sc, num(&twist)?, DEFAULT_COLOR)
+    });
+    e.register_fn(
+        "sweep_profile",
+        move |path: Dynamic, p: Profile, sc: Dynamic, twist: Dynamic, c: Dynamic| {
+            sweep(path, p, sc, num(&twist)?, rgb(&c)?)
+        },
+    );
+    // One profile per path point, e.g. a limb that turns from a box into a cylinder.
+    e.register_fn("loft", |path: Dynamic, profiles: Array| -> Res<Mesh> {
+        let path = points(&path)?;
+        let profs: Vec<Profile> = profiles
+            .into_iter()
+            .map(|d| d.try_cast::<Profile>().ok_or_else(|| "loft: expected a list of profiles".into()))
+            .collect::<Result<_, Box<EvalAltResult>>>()?;
+        if profs.len() != path.len() {
+            return err("loft: one profile per path point");
+        }
+        let n = profs.iter().map(Profile::len).max().unwrap_or(3);
+        let fr = serr(curves::frames(&path))?;
+        let sections = fr
+            .iter()
+            .zip(&profs)
+            .map(|(f, p)| {
+                Ok(curves::Section { origin: f.pos, u: f.normal, v: f.binormal, ring: p.resample(n)? })
+            })
+            .collect::<Result<Vec<_>, String>>();
+        Ok(serr(curves::loft(&serr(sections)?, true, DEFAULT_COLOR))?.mesh)
+    });
+
+    // Skeleton graph: named nodes with radius, connected by edges, built into limbs.
+    e.register_type_with_name::<SkeletonGraph>("SkeletonGraph")
+        .register_get("node_count", |g: &mut SkeletonGraph| g.nodes.len() as INT)
+        .register_get("edge_count", |g: &mut SkeletonGraph| g.edges.len() as INT);
+    e.register_fn("skeleton_graph", SkeletonGraph::new);
+    e.register_fn("node", |g: &mut SkeletonGraph, name: &str, p: Dynamic, r: Dynamic| -> Res<()> {
+        serr(g.add_node(name, pt(&p)?, num(&r)?))
+    });
+    e.register_fn(
+        "node",
+        |g: &mut SkeletonGraph, name: &str, p: Dynamic, r: Dynamic, w: Dynamic, d: Dynamic| -> Res<()> {
+            serr(g.add_node(name, pt(&p)?, num(&r)?))?;
+            serr(g.set_profile(name, num(&w)?, num(&d)?))
+        },
+    );
+    e.register_fn("profile", |g: &mut SkeletonGraph, name: &str, w: Dynamic, d: Dynamic| -> Res<()> {
+        serr(g.set_profile(name, num(&w)?, num(&d)?))
+    });
+    e.register_fn("edge", |g: &mut SkeletonGraph, a: &str, b: &str| -> Res<()> { serr(g.add_edge(a, b)) });
+    e.register_fn("chain", |g: &mut SkeletonGraph, names: Array| -> Res<()> {
+        let names: Vec<String> = names.into_iter().map(|d| d.to_string()).collect();
+        serr(g.chain(&names))
+    });
+    e.register_fn("mirror_x", |g: &mut SkeletonGraph| -> Res<()> { serr(g.mirror_x()) });
+    let build = |g: &SkeletonGraph, o: Map| -> Res<Mesh> {
+        let mut opt = BuildOptions::default();
+        for (k, v) in &o {
+            match k.as_str() {
+                "sides" => opt.sides = count(v, "sides")?,
+                "samples" => opt.samples = count(v, "samples")?,
+                "color" => opt.color = rgb(v)?,
+                "joints" => opt.joints = v.as_bool().map_err(|_| "joints: true or false")?,
+                "interpolation" => {
+                    opt.interpolation = match v.clone().into_string()?.as_str() {
+                        "linear" => Interp::Linear,
+                        "catmull_rom" => Interp::CatmullRom,
+                        other => return err(format!("interpolation: 'linear' or 'catmull_rom', got '{other}'")),
+                    }
+                }
+                other => return err(format!("build: unknown option '{other}'")),
+            }
+        }
+        serr(g.build(&opt))
+    };
+    e.register_fn("build", move |g: &mut SkeletonGraph| build(g, Map::new()));
+    e.register_fn("build", move |g: &mut SkeletonGraph, o: Map| build(g, o));
 }

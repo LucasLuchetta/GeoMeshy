@@ -186,3 +186,56 @@ fn topology_modifiers_and_deformations_are_available_to_rhai() {
     assert!(eval_mesh("box(1,1,1).solidify(0.1)").is_err());
     assert!(eval_mesh("box(1,1,1).bend(\"x\", \"x\", 30)").is_err());
 }
+
+#[test]
+fn skeleton_graph_builds_a_mirrored_arm() {
+    let m = mesh(
+        r#"
+        let g = skeleton_graph();
+        g.node("chest", [0, 1.3, 0], 0.15);
+        g.node("shoulder", [0.2, 1.35, 0], 0.06);
+        g.node("elbow", [0.4, 1.1, 0], 0.045, 1.3, 0.8);
+        g.node("wrist", [0.6, 0.9, 0], 0.03);
+        g.chain(["chest", "shoulder", "elbow", "wrist"]);
+        g.mirror_x();
+        g.build(#{ sides: 10, samples: 4 })
+        "#,
+    );
+    assert!(m.volume() > 0.0);
+    let (lo, hi) = m.bounds();
+    assert!((lo.x + hi.x).abs() < 1e-6, "mirrored arms are symmetric");
+    assert!(m.grp().iter().any(|g| g.name.starts_with("limb:") && g.name.contains("_mirror")), "{:?}", m.grp());
+}
+
+#[test]
+fn skeleton_errors_are_readable() {
+    let e = eval_mesh("let g = skeleton_graph(); g.node(\"a\", [0,0,0], 0.1); g.edge(\"a\", \"b\"); g.build()")
+        .unwrap_err();
+    assert!(e.contains("unknown node 'b'"), "{e}");
+    let e = eval_mesh("let g = skeleton_graph(); g.build(#{ nope: 1 })").unwrap_err();
+    assert!(e.contains("unknown option"), "{e}");
+}
+
+#[test]
+fn curves_and_profile_sweeps() {
+    let m = mesh(
+        r#"
+        let path = catmull_rom([[0,0,0],[0.3,0.5,0],[0.3,1,0.2]], 8);
+        sweep_profile(path, superellipse_profile(0.1, 0.05, 3.0, 24), [1.0, 1.5], 45)
+        "#,
+    );
+    assert!(m.volume() > 0.0);
+    let len = mesh_len("curve_length(bezier_curve([[0,0,0],[1,0,0],[2,0,0]], 9))");
+    assert!((len - 2.0).abs() < 1e-9);
+    let l = mesh(
+        "loft([[0,0,0],[0,1,0],[0,2,0]], [rect_profile(1,1), ellipse_profile(0.6,0.6,8), ellipse_profile(0.3,0.3,8)])",
+    );
+    assert!(l.volume() > 0.0);
+    assert!(eval_mesh("loft([[0,0,0],[0,1,0]], [rect_profile(1,1)])").unwrap_err().contains("one profile per path point"));
+}
+
+fn mesh_len(src: &str) -> f64 {
+    let mut e = rhai::Engine::new();
+    crate::api::register(&mut e);
+    e.eval::<f64>(src).unwrap()
+}
