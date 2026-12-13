@@ -30,6 +30,7 @@ pub mod rig;
 pub mod cloth;
 pub mod surface_net;
 pub mod facial;
+pub mod facial_edit;
 
 pub const DEFAULT_COLOR: Rgb = [0.8, 0.8, 0.8];
 

@@ -589,3 +589,24 @@ helix/concha shapes; iris/pupil use per-face color. Topology is structured
 triangular feature loops, not a general quad retopology algorithm.
 No intersection guarantees, eye closure, teeth/tongue, facial rig or
 automatic fit to a foreign head. Example: [facial_surface_study.rhai](../examples/mesh_modifiers/facial_surface_study.rhai).
+
+### Facial editing
+
+- `m.landmark_fit(source,target,sigma,regularization)`: 1..64 authored paired
+  RBF control positions. No automatic detection.
+- `m.facial_edge_loops(layer)`: indexed interface rings of named layers.
+- `m.adaptive_subdivision(center,radii,target_length,iterations,max_triangles)`:
+  conforming local edge splits, 1..8 passes, does not synthesize detail.
+- `m.surface_fairing(center,radii,strength,iterations,preserve_features)`:
+  masked Taubin-like two-pass smoothing, strength 0..0.8, fixed boundary,
+  optional fixed sharp/material seams.
+- `m.facial_symmetry(x_plane,tolerance,strength)`: mutual mirrored vertex
+  pairs, rejects missing/ambiguous partners; no reconstruction of missing half.
+- `base.morph_target(target)`, `target.apply_morph(weight)`,
+  `blend_morphs([targets],[weights])`: exact matching indexed topology,
+  immutable rest positions, additive deltas, weights -1..1. Baked meshes,
+  not glTF morph channels.
+- `m.facial_quality(x_plane)`: counts, boundaries, triangle quality and
+  reflected nearest-surface error. Not a test of anatomy or aesthetics.
+
+All methods use local geometry checks; no global intersection guarantees.

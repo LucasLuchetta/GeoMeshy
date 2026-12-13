@@ -71,12 +71,16 @@ impl Mesh {
     /// or 3 marked edges yields 2, 3 or 4 children, respectively.
     pub fn split_long_edges(&self,max_length:f64)->Result<Mesh,String> {
         length_check(max_length)?;
+        self.split_edges_where(|a,b|(a-b).length()>max_length)
+    }
+
+    pub(crate) fn split_edges_where(&self,mark:impl Fn(Vec3,Vec3)->bool)->Result<Mesh,String>{
         check(self,180.)?;
         let edges=uses(self);
         let mut mid=BTreeMap::new();
         let mut v=self.v.clone();
         for &(a,b) in edges.keys() {
-            if distance(self,a,b)>max_length {
+            if mark(self.v[a as usize],self.v[b as usize]) {
                 if v.len()>=LIMIT{return Err("split_long_edges: vertex limit exceeded".into());}
                 mid.insert((a,b),v.len() as u32);
                 v.push((self.v[a as usize]+self.v[b as usize])*0.5);

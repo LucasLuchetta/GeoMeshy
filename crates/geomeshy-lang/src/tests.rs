@@ -530,3 +530,14 @@ fn facial_surface_engine_is_registered(){
     assert!(m.f.len()<2000);
     assert!(eval_mesh("facial_surface(#{rows:1})").is_err());
 }
+
+#[test]
+fn facial_editing_is_registered(){
+    let m=mesh(r#"
+        let base=facial_skin(#{segments:32,rows:16});
+        let edited=base.landmark_fit([[0,0.1,0.1]],[[0,0.1,0.101]],0.04,0.001);
+        let target=base.morph_target(edited);
+        target.apply_morph(0.5)
+    "#);
+    assert!(m.boundary_loops().unwrap().is_empty());
+}

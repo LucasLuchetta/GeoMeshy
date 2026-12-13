@@ -1236,6 +1236,7 @@ pub fn register(e: &mut Engine) {
     register_sculpt(e);
     register_face_surfaces(e);
     register_facial(e);
+    register_facial_edit(e);
     register_deform(e);
     register_rig(e);
     register_animation(e);
@@ -1870,4 +1871,40 @@ fn register_facial(e:&mut Engine){
     e.register_fn("lip_surface",|o:Map,n:Dynamic|->Res<Mesh>{serr(facial::lip_surface(opts(o)?,count(&n,"samples")?))});
     e.register_fn("nasal_surface",|o:Map,u:Dynamic,v:Dynamic|->Res<Mesh>{serr(facial::nasal_surface(opts(o)?,count(&u,"u")?,count(&v,"v")?))});
     e.register_fn("ear_surface",|o:Map,s:Dynamic,n:Dynamic|->Res<Mesh>{serr(facial::ear_surface(opts(o)?,num(&s)?,count(&n,"samples")?))});
+}
+
+fn register_facial_edit(e:&mut Engine){
+    use geomeshy_mesh::facial_edit::{self,MorphTarget};
+    e.register_fn("landmark_fit",|m:&mut Mesh,a:Dynamic,b:Dynamic,s:Dynamic,r:Dynamic|->Res<Mesh>{
+        serr(m.landmark_fit(&points(&a)?,&points(&b)?,num(&s)?,num(&r)?))
+    });
+    e.register_fn("facial_edge_loops",|m:&mut Mesh,name:&str|->Res<Array>{
+        let loops=serr(m.facial_edge_loops(name))?;
+        if loops.iter().map(Vec::len).sum::<usize>()>50_000{return err("facial_edge_loops: output budget");}
+        Ok(loops.into_iter().map(|r|Dynamic::from_array(r.into_iter().map(|i|Dynamic::from(i as INT)).collect())).collect())
+    });
+    e.register_fn("adaptive_subdivision",|m:&mut Mesh,p:Dynamic,r:Dynamic,len:Dynamic,n:Dynamic,max:Dynamic|->Res<Mesh>{
+        serr(m.adaptive_subdivision(pt(&p)?,pt(&r)?,num(&len)?,count(&n,"iterations")?,count(&max,"max triangles")?))
+    });
+    e.register_fn("surface_fairing",|m:&mut Mesh,p:Dynamic,r:Dynamic,s:Dynamic,n:Dynamic,protect:bool|->Res<Mesh>{
+        serr(m.surface_fairing(pt(&p)?,pt(&r)?,num(&s)?,count(&n,"iterations")?,protect))
+    });
+    e.register_fn("facial_symmetry",|m:&mut Mesh,p:Dynamic,t:Dynamic,s:Dynamic|->Res<Mesh>{
+        serr(m.facial_symmetry(num(&p)?,num(&t)?,num(&s)?))
+    });
+    e.register_type_with_name::<MorphTarget>("MorphTarget").register_get("vertex_count",|t:&mut MorphTarget|t.vertex_count() as INT);
+    e.register_fn("morph_target",|m:&mut Mesh,b:Mesh|->Res<MorphTarget>{serr(MorphTarget::new(m,&b))});
+    e.register_fn("apply_morph",|t:&mut MorphTarget,w:Dynamic|->Res<Mesh>{serr(t.apply(num(&w)?))});
+    e.register_fn("blend_morphs",|ts:Array,ws:Dynamic|->Res<Mesh>{
+        if ts.len()>32{return err("blend_morphs: at most 32 targets");}
+        let ts=ts.into_iter().map(|x|x.try_cast::<MorphTarget>().ok_or_else(||"blend_morphs: expected MorphTarget".into())).collect::<Res<Vec<_>>>()?;
+        serr(MorphTarget::blend(&ts,&nums(&ws)?))
+    });
+    e.register_fn("facial_quality",|m:&mut Mesh,plane:Dynamic|->Res<Map>{
+        let q=serr(facial_edit::facial_quality(m,num(&plane)?))?;let mut o=Map::new();
+        for (k,v) in [("vertices",q.vertices),("triangles",q.triangles),("boundary_loops",q.boundary_loops)]{o.insert(k.into(),Dynamic::from(v as INT));}
+        for (k,v) in [("min_triangle_quality",q.min_triangle_quality),("mean_triangle_quality",q.mean_triangle_quality),
+            ("max_symmetry_error",q.max_symmetry_error),("rms_symmetry_error",q.rms_symmetry_error)]{o.insert(k.into(),Dynamic::from_float(v));}
+        Ok(o)
+    });
 }
