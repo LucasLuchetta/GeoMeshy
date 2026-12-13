@@ -1932,6 +1932,50 @@ fn register_refinement(e:&mut Engine){
         o.plane=match (point,normal){(Some(a),Some(b))=>Some((a,b)),(None,None)=>None,_=>return err("flatten requires both plane_point and plane_normal")};
         Ok(o)
     }
+    use geomeshy_mesh::refine::RefineMask;
+    e.register_type_with_name::<RefineMask>("RefineMask");
+    e.register_fn("spatial_mask",|m:&mut Mesh,p:Dynamic,r:Dynamic|->Res<RefineMask>{
+        serr(m.spatial_mask(&points(&p)?,num(&r)?))
+    });
+    e.register_fn("geodesic_mask",|m:&mut Mesh,seeds:Array,r:Dynamic,o:Map|->Res<RefineMask>{
+        let ids=seeds.iter().map(|d|count(d,"seed")).collect::<Res<Vec<_>>>()?;
+        serr(m.geodesic_mask(&ids,num(&r)?,&options(o)?))
+    });
+    e.register_fn("roughness_mask",|m:&mut Mesh,lo:Dynamic,hi:Dynamic,o:Map|->Res<RefineMask>{
+        serr(m.roughness_mask(num(&lo)?,num(&hi)?,&options(o)?))
+    });
+    e.register_fn("mask_invert",|m:&mut RefineMask|m.invert());
+    e.register_fn("mask_combine",|m:&mut RefineMask,b:RefineMask,mode:&str|->Res<RefineMask>{
+        serr(m.combine(&b,mode))
+    });
+    e.register_fn("mask_rebind",|m:&mut RefineMask,b:Mesh|->Res<RefineMask>{serr(m.rebind(&b))});
+    e.register_fn("mask_feather",|m:&mut RefineMask,r:Dynamic,o:Map|->Res<RefineMask>{
+        serr(m.feather(num(&r)?,&options(o)?))
+    });
+    e.register_fn("mask_stats",|m:&mut RefineMask|->Map{
+        let q=m.stats();let mut out=Map::new();
+        out.insert("vertices".into(),Dynamic::from(q.vertices as INT));
+        out.insert("affected".into(),Dynamic::from(q.affected as INT));
+        out.insert("maximum".into(),Dynamic::from_float(q.maximum));
+        out.insert("mean".into(),Dynamic::from_float(q.mean));out
+    });
+    e.register_fn("mask_weights",|m:&mut RefineMask|->Res<Array>{
+        if m.weights().len()>50_000{return err("mask weights: output limited to 50k vertices");}
+        Ok(m.weights().iter().map(|&w|Dynamic::from_float(w)).collect())
+    });
+    e.register_fn("refine_masked",|m:&mut Mesh,mode:&str,mask:RefineMask,o:Map|->Res<Mesh>{
+        serr(m.refine_masked(serr(Filter::parse(mode))?,&mask,&options(o)?))
+    });
+    e.register_fn("geodesic_polish",|m:&mut Mesh,seeds:Array,r:Dynamic,o:Map|->Res<Mesh>{
+        let ids=seeds.iter().map(|d|count(d,"seed")).collect::<Res<Vec<_>>>()?;
+        serr(m.geodesic_polish(&ids,num(&r)?,&options(o)?))
+    });
+    e.register_fn("adaptive_polish",|m:&mut Mesh,lo:Dynamic,hi:Dynamic,r:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.adaptive_polish(num(&lo)?,num(&hi)?,num(&r)?,&options(o)?))
+    });
+    e.register_fn("inflate_masked",|m:&mut Mesh,mask:RefineMask,amount:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.inflate_masked(&mask,num(&amount)?,&options(o)?))
+    });
     e.register_fn("refine_surface",|m:&mut Mesh,mode:&str,o:Map|->Res<Mesh>{
         serr(m.refine_surface(serr(Filter::parse(mode))?,&options(o)?))
     });

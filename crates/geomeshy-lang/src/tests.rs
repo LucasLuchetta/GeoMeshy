@@ -572,3 +572,16 @@ fn refinement_demo_executes(){
     assert!(!m.f.is_empty());
     assert!(m.grp().iter().any(|g|g.name=="volume_compensated"));
 }
+
+#[test]
+fn adaptive_refinement_masks_are_registered(){
+    let m=mesh(r#"
+        let a=icosphere(1,2,0xaaaaaa);
+        let o=#{feature_angle:180,iterations:2};
+        let mask=a.geodesic_mask([0],0.4,o);
+        let mask=mask.mask_feather(0.5,o);
+        a.refine_masked("polish",mask,o)
+    "#);
+    assert_eq!(m.f.len(),320);
+    assert!(m.boundary_loops().unwrap().is_empty());
+}

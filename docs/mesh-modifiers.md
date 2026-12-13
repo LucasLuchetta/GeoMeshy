@@ -656,3 +656,27 @@ across remeshing or for overlapping components as a union-volume estimate.
 Example: `examples/mesh_modifiers/surface_refinement_study.rhai` compares
 the same seeded irregular sphere with bilateral, HC and volume-compensated
 geometry. All four retain identical source connectivity.
+
+### Reusable refinement masks and adaptive polish
+
+Masks retain exact source positions and topology; `mask_rebind(mesh)`
+explicitly transfers indices to matching connectivity after a position edit.
+`m.spatial_mask(path,radius)`, `m.geodesic_mask(seed_indices,radius,options)`,
+`m.roughness_mask(low,high,options)` create compact masks. Geodesic propagation
+uses edge distances and treats locked vertices as barriers. Seed indices
+must be free, not protected; disconnected components do not influence one
+another. `mask_feather(radius,options)` expands/feathers along the same graph;
+`mask_combine(other,mode)` supports union, intersection, multiply, subtract;
+`mask_invert()`, `mask_stats()`, `mask_weights()` (50k output cap).
+
+`m.refine_masked(mode,mask,options)` applies any filter.
+`m.geodesic_polish(seeds,radius,options)` is a bilateral shortcut.
+`m.adaptive_polish(low,high,feather_radius,options)` detects local
+high-frequency roughness once on the input, feathers the mask (0 disables),
+then applies bilateral smoothing. Low/high are dimensionless normalized
+normal residual thresholds, not meters. Smooth curvature tends to cancel
+but irregular tessellation and small intentional details can also be
+detected. `m.inflate_masked(mask,amount,options)` is signed normal
+displacement (amount in meters before strength/weight); respects locks and caps.
+All masks refer to indexed vertices, not UVs. No automatic seam weld or
+global collision guarantee.
