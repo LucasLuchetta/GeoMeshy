@@ -757,3 +757,28 @@ component is oriented outward independently, not nested cavity-aware.
 islands below both thresholds (area=0 disables area criterion); keeps
 the largest if all would be removed. Use carefully on accessories.
 No implicit weld, nonmanifold surgery or self-intersection resolution.
+
+### Contact detection and guarded hole filling
+
+`m.self_intersections(tolerance,max_hits)` uses a bounded sweep along
+the largest coordinate extent, AABB rejection and separating-axis
+triangle contact tests. Includes coplanar overlaps and boundary contacts;
+tolerance is in meters. Returns original face-index pairs, coplanar
+flag, candidate count and truncated flag. **All pairs sharing any
+vertex index are skipped**; adjacent overlaps can be missed.
+Floating-point tolerances, not exact predicates. Does not detect
+containment without surface contact. Max 200k faces, 10M broad-phase
+comparisons, 50k returned pairs; budget exhaustion errors. A zero-hit
+report is not a proof of watertightness or globally valid geometry.
+`m.intersection_preview(tolerance,max_hits)` recolors detected faces.
+
+`m.boundary_info()` returns each loop index, vertex count, perimeter,
+bounding-box diagonal and maximum distance to the Newell plane.
+`m.fill_small_holes(options)` returns a map with mesh, filled, skipped
+and rejected (original loop index and reason). Defaults:
+max_perimeter=0.1 m, max_vertices=64, planarity=0.001 m, max_holes=8
+(attempts), contact_tolerance=1e-9 m, color=0xcccccc. Uses existing
+concave ear-clipping cap, rejects invalid links, duplicate triangles
+and detected new nonadjacent contacts. Does not fill large/nonplanar
+holes, distinguish intentional openings, or guarantee adjacent-face
+nonintersection. Inspect every cap; no automatic filling by default.

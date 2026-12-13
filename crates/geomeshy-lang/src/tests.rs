@@ -629,3 +629,14 @@ fn mesh_repair_is_registered(){
     assert!(m.boundary_loops().unwrap().is_empty());
     assert_eq!(m.f.len(),12);
 }
+
+#[test]
+fn intersection_and_hole_tools_are_registered(){
+    let mut e=rhai::Engine::new();crate::api::register(&mut e);
+    assert!(e.eval::<bool>(r#"
+        let a=box(1,1,1);
+        let b=a.add(a.move(0.3,0.3,0.3));
+        let q=b.self_intersections(0.000000001,100);
+        q.pairs.len()>0 && a.boundary_info().len()==0
+    "#).unwrap());
+}

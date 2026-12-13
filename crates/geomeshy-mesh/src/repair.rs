@@ -1,5 +1,7 @@
 //! Bounded diagnostics and conservative repairs for indexed triangle soups.
 //! Do not implicitly weld, split non-manifold edges or invent missing anatomy.
+mod contact;
+pub use contact::{FaceContact,ContactReport,BoundaryInfo,FillOptions,FillReport};
 use crate::{Mesh,Vec3,Group};
 use std::collections::{BTreeMap,BTreeSet,VecDeque};
 

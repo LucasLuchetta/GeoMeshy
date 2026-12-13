@@ -149,3 +149,4 @@ Filtered normal reconstruction: `normal_polish`, `mask_preview`.
 Multiscale refinement and repair: `multiscale_polish`, `detail_energy`, `repair_patch`, `restore_patch`, `refine_mask`.
 Refinement diagnostics: `refinement_report`, `surface_deviation`.
 Mesh repair: `repair_audit`, `sanitize_mesh`, `repair_winding`, `remove_small_components`.
+Contact and guarded caps: `self_intersections`, `intersection_preview`, `boundary_info`, `fill_small_holes`.

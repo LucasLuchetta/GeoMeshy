@@ -2071,6 +2071,47 @@ fn register_refinement(e:&mut Engine){
 }
 
 fn register_repair(e:&mut Engine){
+    use geomeshy_mesh::repair::FillOptions;
+    e.register_fn("self_intersections",|m:&mut Mesh,tol:Dynamic,max:Dynamic|->Res<Map>{
+        let q=serr(m.self_intersections(num(&tol)?,count(&max,"max hits")?))?;
+        let mut out=Map::new();
+        let pairs:Array=q.pairs.into_iter().map(|p|{
+            let mut row=Map::new();row.insert("first".into(),Dynamic::from(p.first as INT));
+            row.insert("second".into(),Dynamic::from(p.second as INT));row.insert("coplanar".into(),Dynamic::from(p.coplanar));
+            Dynamic::from_map(row)
+        }).collect();
+        out.insert("pairs".into(),Dynamic::from_array(pairs));out.insert("truncated".into(),Dynamic::from(q.truncated));
+        out.insert("candidate_tests".into(),Dynamic::from(q.candidate_tests as INT));Ok(out)
+    });
+    e.register_fn("intersection_preview",|m:&mut Mesh,tol:Dynamic,max:Dynamic|->Res<Mesh>{
+        serr(m.intersection_preview(num(&tol)?,count(&max,"max hits")?))
+    });
+    e.register_fn("boundary_info",|m:&mut Mesh|->Res<Array>{
+        let q=serr(m.boundary_info())?;
+        if q.len()>4096{return err("boundary_info: output budget exceeded");}
+        Ok(q.into_iter().map(|b|{
+            let mut row=Map::new();row.insert("index".into(),Dynamic::from(b.index as INT));
+            row.insert("vertices".into(),Dynamic::from(b.vertices as INT));
+            row.insert("perimeter".into(),Dynamic::from_float(b.perimeter));row.insert("diameter".into(),Dynamic::from_float(b.diameter));
+            row.insert("max_planarity_error".into(),b.max_planarity_error.map(Dynamic::from_float).unwrap_or(Dynamic::UNIT));Dynamic::from_map(row)
+        }).collect())
+    });
+    e.register_fn("fill_small_holes",|m:&mut Mesh,opts:Map|->Res<Map>{
+        let mut o=FillOptions::default();
+        for (k,v) in &opts{match k.as_str(){
+            "max_perimeter"=>o.max_perimeter=num(v)?,"max_vertices"=>o.max_vertices=count(v,"max vertices")?,
+            "planarity"=>o.planarity=num(v)?,"max_holes"=>o.max_holes=count(v,"max holes")?,
+            "contact_tolerance"=>o.contact_tolerance=num(v)?,"color"=>o.color=rgb(v)?,
+            other=>return err(format!("fill_small_holes: unknown option '{other}'")),
+        }}
+        let q=serr(m.fill_small_holes(o))?;let mut row=Map::new();
+        row.insert("mesh".into(),Dynamic::from(q.mesh));row.insert("filled".into(),Dynamic::from(q.filled as INT));
+        row.insert("skipped".into(),Dynamic::from(q.skipped as INT));
+        row.insert("rejected".into(),Dynamic::from_array(q.rejected.into_iter().map(|(i,e)|{
+            let mut m=Map::new();m.insert("index".into(),Dynamic::from(i as INT));m.insert("reason".into(),Dynamic::from(e));Dynamic::from_map(m)
+        }).collect()));Ok(row)
+    });
+
     e.register_fn("repair_audit",|m:&mut Mesh,area:Dynamic|->Res<Map>{
         let q=serr(m.repair_audit(num(&area)?))?;let mut out=Map::new();
         for (k,v) in [("vertices",q.vertices),("faces",q.faces),("invalid_vertices",q.invalid_vertices),
