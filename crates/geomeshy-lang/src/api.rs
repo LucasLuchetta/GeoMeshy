@@ -1237,6 +1237,7 @@ pub fn register(e: &mut Engine) {
     register_deform(e);
     register_rig(e);
     register_animation(e);
+    register_cloth(e);
     register_skeleton(e);
 }
 
@@ -1734,5 +1735,36 @@ fn register_animation(e:&mut Engine){
     });
     e.register_fn("ik_ccd",|p:&mut Pose,root:&str,effector:&str,target:Dynamic,tol:Dynamic,n:Dynamic,step:Dynamic|->Res<Map>{
         Ok(ik_map(serr(p.ik_ccd(root,effector,pt(&target)?,num(&tol)?,count(&n,"iterations")?,num(&step)?))?))
+    });
+}
+
+fn register_cloth(e:&mut Engine){
+    use geomeshy_mesh::{cloth::{ClothState,ClothOptions},spatial::SolidIndex};
+    fn options(o:Map)->Res<ClothOptions>{
+        let mut v=ClothOptions::default();
+        for (k,x) in &o{match k.as_str(){
+            "dt"=>v.dt=num(x)?,"steps"=>v.steps=count(x,"steps")?,"iterations"=>v.iterations=count(x,"iterations")?,
+            "gravity"=>v.gravity=pt(x)?,"damping"=>v.damping=num(x)?,"stretch"=>v.stretch=num(x)?,
+            "bend"=>v.bend=num(x)?,"clearance"=>v.clearance=num(x)?,
+            other=>return err(format!("cloth: unknown option '{other}'")),
+        }}
+        Ok(v)
+    }
+    e.register_type_with_name::<ClothState>("ClothState")
+        .register_get("vertex_count",|s:&mut ClothState|s.vertex_count() as INT);
+    e.register_fn("cloth_state",|m:&mut Mesh|->Res<ClothState>{serr(ClothState::new(m))});
+    e.register_fn("pin_rest",|s:&mut ClothState,i:Dynamic|->Res<()>{serr(s.pin_rest(count(&i,"vertex")?))});
+    e.register_fn("pin_vertex",|s:&mut ClothState,i:Dynamic,p:Dynamic|->Res<()>{serr(s.pin(count(&i,"vertex")?,pt(&p)?))});
+    e.register_fn("unpin_vertex",|s:&mut ClothState,i:Dynamic|->Res<()>{serr(s.unpin(count(&i,"vertex")?))});
+    e.register_fn("cloth_position",|s:&mut ClothState,i:Dynamic|->Res<Vec3>{serr(s.position(count(&i,"vertex")?))});
+    e.register_fn("cloth_simulate",|s:&mut ClothState,o:Map|->Res<ClothState>{serr(s.simulate(None,options(o)?))});
+    e.register_fn("cloth_simulate",|s:&mut ClothState,solid:SolidIndex,o:Map|->Res<ClothState>{serr(s.simulate(Some(&solid),options(o)?))});
+    e.register_fn("cloth_mesh",|s:&mut ClothState|->Res<Mesh>{serr(s.mesh())});
+    e.register_fn("cloth_metrics",|s:&mut ClothState|->Map{
+        let q=s.metrics();let mut m=Map::new();
+        for (k,v) in [("max_relative_stretch",q.max_relative_stretch),("mean_relative_stretch",q.mean_relative_stretch),("max_speed",q.max_speed)]{
+            m.insert(k.into(),Dynamic::from_float(v));
+        }
+        m.insert("pinned_vertices".into(),Dynamic::from(q.pinned_vertices as INT));m
     });
 }

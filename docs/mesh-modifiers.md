@@ -511,3 +511,27 @@ not exact triangle CSG, not globally intersection-checked, and not
 guaranteed to reproduce sharp creases. Increasing resolution increases
 cost; ambiguous cells may require changing resolution. Example:
 [volumetric_operators.rhai](../examples/mesh_modifiers/volumetric_operators.rhai).
+
+## Position-based cloth draping
+
+`m.cloth_state()` creates a reusable CPU simulation state on indexed
+triangles. Structural distance constraints use all unique edges; distances
+between opposite vertices of adjacent triangles approximate bending.
+Equal inverse masses for free vertices; no implicit weld.
+
+- `s.pin_rest(i)`, `s.pin_vertex(i,p)`, `s.unpin_vertex(i)` edit fixed anchors.
+- `s.cloth_position(i)` returns a simulated vertex.
+- `s.cloth_simulate(options)` or `s.cloth_simulate(solid_index,options)`
+  returns a new state with positions/velocities advanced. Defaults:
+  dt=1/60 seconds, steps=30, iterations=6, gravity=[0,-9.81,0],
+  damping=0.04, stretch=0.95, bend=0.15, clearance=0.005 meters.
+- `s.cloth_mesh()` bakes positions, preserving indexed topology and colors.
+- `s.cloth_metrics()`: max/mean relative stretch, max speed, pinned count.
+
+Max 50k vertices, 100k triangles, 240 steps and 32 constraint iterations,
+plus work budgets. Collision is discrete vertex-to-solid projection,
+not continuous collision detection, self-collision, friction, or edge/face
+collision. Pinned vertices are not collision-tested. Thin obstacles can
+be tunneled through; high stretch, clipping or inverted cloth remains
+possible. No material-specific cloth constitutive model or guaranteed
+physical accuracy. Example: [cloth_drape.rhai](../examples/mesh_modifiers/cloth_drape.rhai).

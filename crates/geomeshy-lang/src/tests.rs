@@ -493,3 +493,14 @@ fn sampled_mesh_booleans_are_registered(){
     assert!(m.boundary_loops().unwrap().is_empty());
     assert!(eval_mesh("box(1,1,1).mesh_offset(0.1,#{unknown:1})").is_err());
 }
+
+#[test]
+fn cloth_simulation_is_registered(){
+    let m=mesh(r#"
+        let panel=box(0.4,0.02,0.4).select_facing([0,1,0],1).move(0,0.8,0);
+        let s=panel.cloth_state();
+        let solid=box(1,1,1).solid_index();
+        s.cloth_simulate(solid,#{steps:40,clearance:0.02}).cloth_mesh()
+    "#);
+    assert!(m.v.iter().all(|p|p.y>=0.51999));
+}

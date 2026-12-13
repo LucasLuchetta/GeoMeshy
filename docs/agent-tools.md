@@ -89,6 +89,7 @@ Use [api.rs](../crates/geomeshy-lang/src/api.rs) to check overloaded signatures 
 | Volumetric mesh operations | mesh_to_sdf, mesh_to_udf, mesh_union, mesh_difference, mesh_intersection, mesh_smooth_union, mesh_union_many, voxel_remesh, mesh_offset, mesh_shell, mesh_thicken, sdf::volume_grid, grid_extract |
 | Spatial queries | bvh, nearest_surface, raycast, shrinkwrap, project_along, surface_correspondence, transfer_face_colors — see [mesh modifiers](mesh-modifiers.md#spatial-queries-bvh) |
 | Surface detail (no UVs) | displace, displace_noise, noise3, fbm3, grain, occlusion |
+| Cloth simulation | cloth_state, pin_rest, pin_vertex, unpin_vertex, cloth_simulate, cloth_mesh, cloth_position, cloth_metrics |
 | Animation / IK | animation_clip, keyframe, sample_animation, pose_additive, tip_position, look_at_constraint, ik_two_bone, ik_ccd, ik_fabrik, limit_hinge; CLI `skin` exports optional `build_animations()` clips |
 | Rigging / skinning | rig, bone, bind_pose, rotate_bone, translate_bone, joint_position, bind_distance, skin_weights, set_weights, smooth_weights, transfer_weights, skin_pose, rest_mesh, bind_geodesic, pose_blend, skin_pose_dual; CLI `skin` for GLB joint/weight export |
 | Deformation fields | lattice, set_offset, lattice_deform, rbf_field, rbf_deform, geodesic_grab, laplacian_deform, spine_field, spine_deform |
