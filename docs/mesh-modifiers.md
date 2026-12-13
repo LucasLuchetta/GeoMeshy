@@ -535,3 +535,27 @@ collision. Pinned vertices are not collision-tested. Thin obstacles can
 be tunneled through; high stretch, clipping or inverted cloth remains
 possible. No material-specific cloth constitutive model or guaranteed
 physical accuracy. Example: [cloth_drape.rhai](../examples/mesh_modifiers/cloth_drape.rhai).
+
+## Guide-based strand geometry
+
+Generic curves for hair, fibers, foliage and decoration. Guide functions:
+
+- `blend_guides(a,b,weight,samples)`: arc-resampled interpolation.
+- `curl_guide(path,radius,turns,samples)`: transported curl with fixed root.
+- `project_guide_root(path,bvh,max_distance,offset,fade)`: nearest-root
+  projection with arc-length displacement fade (fraction of guide length).
+- `strand_guides(path,options)`: deterministic golden-angle root disk
+  with transported clumping, returns arrays of guides.
+
+Geometry: `hair_lock(path,options)` is a closed elliptical taper;
+`hair_ribbon(path,options)` is a single-sided open strip;
+`hair_bundle(path,options)` generates separately named capped strands.
+Shared options: width=0.04, depth=0.015 (full dimensions in meters),
+tip_scale=0.08, samples=12, sides=6, twist_deg=0, color. Bundle adds
+count=12, spread=0.05 (root disk radius), tip_spread=0.15, seed=0,
+max_triangles=100000. Caps count exactly 2*sides*samples per strand;
+ribbons 2*(samples-1). Bundle limits: 512 strands, 250k triangles.
+No automatic scalp distribution, collision, inter-strand separation,
+strand physics, UVs, cards with alpha textures, or grooming library.
+Project individual roots explicitly. Example:
+[procedural_strands.rhai](../examples/mesh_modifiers/procedural_strands.rhai).

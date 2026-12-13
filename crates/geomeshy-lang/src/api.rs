@@ -1238,6 +1238,7 @@ pub fn register(e: &mut Engine) {
     register_rig(e);
     register_animation(e);
     register_cloth(e);
+    register_strands(e);
     register_skeleton(e);
 }
 
@@ -1767,4 +1768,46 @@ fn register_cloth(e:&mut Engine){
         }
         m.insert("pinned_vertices".into(),Dynamic::from(q.pinned_vertices as INT));m
     });
+}
+
+fn register_strands(e:&mut Engine){
+    use geomeshy_curves::strand::{self,StrandOptions,BundleOptions};
+    use geomeshy_mesh::spatial::Bvh;
+    fn strand_opt(o:&Map,bundle:bool)->Res<StrandOptions>{
+        let mut v=StrandOptions::default();
+        for (k,x) in o{match k.as_str(){
+            "width"=>v.width=num(x)?,"depth"=>v.depth=num(x)?,"tip_scale"=>v.tip_scale=num(x)?,
+            "samples"=>v.samples=count(x,"samples")?,"sides"=>v.sides=count(x,"sides")?,
+            "twist_deg"=>v.twist_deg=num(x)?,"color"=>v.color=rgb(x)?,
+            "count"|"spread"|"tip_spread"|"seed"|"max_triangles" if bundle=>{},
+            other=>return err(format!("strand: unknown option '{other}'")),
+        }}
+        Ok(v)
+    }
+    fn bundle_opt(o:Map)->Res<BundleOptions>{
+        let mut v=BundleOptions{strand:strand_opt(&o,true)?,..Default::default()};
+        for (k,x) in &o{match k.as_str(){
+            "count"=>v.count=count(x,"count")?,"spread"=>v.spread=num(x)?,
+            "tip_spread"=>v.tip_spread=num(x)?,"seed"=>v.seed=count(x,"seed")? as u64,
+            "max_triangles"=>v.max_triangles=count(x,"max triangles")?,_=>{},
+        }}
+        Ok(v)
+    }
+    fn array(p:Vec<Vec3>)->Array{p.into_iter().map(Dynamic::from).collect()}
+    e.register_fn("blend_guides",|a:Dynamic,b:Dynamic,w:Dynamic,n:Dynamic|->Res<Array>{
+        Ok(array(serr(strand::blend_guides(&points(&a)?,&points(&b)?,num(&w)?,count(&n,"samples")?))?))
+    });
+    e.register_fn("curl_guide",|p:Dynamic,r:Dynamic,t:Dynamic,n:Dynamic|->Res<Array>{
+        Ok(array(serr(strand::curl_guide(&points(&p)?,num(&r)?,num(&t)?,count(&n,"samples")?))?))
+    });
+    e.register_fn("project_guide_root",|p:Dynamic,b:Bvh,max:Dynamic,offset:Dynamic,fade:Dynamic|->Res<Array>{
+        Ok(array(serr(strand::project_guide_root(&points(&p)?,&b,num(&max)?,num(&offset)?,num(&fade)?))?))
+    });
+    e.register_fn("hair_lock",|p:Dynamic,o:Map|->Res<Mesh>{serr(strand::hair_lock(&points(&p)?,strand_opt(&o,false)?))});
+    e.register_fn("hair_ribbon",|p:Dynamic,o:Map|->Res<Mesh>{serr(strand::hair_ribbon(&points(&p)?,strand_opt(&o,false)?))});
+    e.register_fn("strand_guides",|p:Dynamic,o:Map|->Res<Array>{
+        let g=serr(strand::strand_guides(&points(&p)?,bundle_opt(o)?))?;
+        Ok(g.into_iter().map(|p|Dynamic::from_array(array(p))).collect())
+    });
+    e.register_fn("hair_bundle",|p:Dynamic,o:Map|->Res<Mesh>{serr(strand::hair_bundle(&points(&p)?,bundle_opt(o)?))});
 }

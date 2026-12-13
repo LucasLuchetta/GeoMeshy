@@ -9,6 +9,7 @@ pub mod curve;
 pub mod profile;
 pub mod sweep;
 pub mod spine;
+pub mod strand;
 pub use spine::SpineField;
 
 pub use curve::{bezier, bspline, catmull_rom, frames, frames_with_reference, length, resample, Frame};

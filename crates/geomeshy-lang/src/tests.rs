@@ -504,3 +504,14 @@ fn cloth_simulation_is_registered(){
     "#);
     assert!(m.v.iter().all(|p|p.y>=0.51999));
 }
+
+#[test]
+fn strand_geometry_is_registered(){
+    let m=mesh(r#"
+        let g=curl_guide([[0,0,0],[0,1,0]],0.03,1,16);
+        hair_bundle(g,#{count:4,samples:12,sides:5,width:0.02,depth:0.01,
+            spread:0.03,seed:3,max_triangles:500})
+    "#);
+    assert_eq!(m.f.len(),480);
+    assert!(m.boundary_loops().unwrap().is_empty());
+}
