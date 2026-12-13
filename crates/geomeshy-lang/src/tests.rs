@@ -268,3 +268,21 @@ fn native_decimation_and_stitching_are_available() {
     assert!((m.volume()-1.0).abs()<1e-9);
     assert!(eval_mesh("box(1,1,1).decimate_qem(0)").is_err());
 }
+
+#[test]
+fn native_sculpt_and_patch_are_available() {
+    let m=mesh("icosphere(1.0, 2, 0xaaaaaa).sculpt_inflate([0,0,1], [0.6,0.6,0.6], 0.03).sculpt_grab([0,0,1], 0.6, [0,0,0.02])");
+    assert!(m.bounds().1.z>1.0);
+    let p=mesh(r#"
+        let ctrl = [];
+        for j in 0..4 {
+            for i in 0..4 {
+                ctrl.push([i*1.0/3.0,j*1.0/3.0,0]);
+            }
+        }
+        bezier_patch(ctrl,8,6,0xaaaaaa)
+    "#);
+    assert_eq!(p.f.len(),96);
+    assert!(eval_mesh("box(1,1,1).sculpt_inflate([0,0,0],0,1)").is_err());
+    assert!(eval_mesh("bezier_patch([],8,8,0xffffff)").is_err());
+}

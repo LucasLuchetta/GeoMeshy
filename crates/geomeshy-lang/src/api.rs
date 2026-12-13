@@ -1096,6 +1096,7 @@ pub fn register(e: &mut Engine) {
     register_procedural(e);
     register_checks(e);
     register_surface(e);
+    register_sculpt(e);
     register_skeleton(e);
 }
 
@@ -1360,4 +1361,35 @@ fn register_skeleton(e: &mut Engine) {
         serr(g.skin_field(&skin_options(o)?))
     });
 
+}
+
+fn register_sculpt(e: &mut Engine) {
+    use geomeshy_mesh::sculpt::Brush;
+    let brush = |p: Dynamic, r: Dynamic| -> Res<Brush> {
+        let radii = match num(&r) {
+            Ok(x) => Vec3::new(x,x,x),
+            Err(_) => pt(&r)?,
+        };
+        serr(Brush::new(pt(&p)?,radii))
+    };
+    e.register_fn("sculpt_inflate", move |m: &mut Mesh, p: Dynamic, r: Dynamic, amount: Dynamic| -> Res<Mesh> {
+        serr(m.sculpt_inflate(brush(p,r)?,num(&amount)?))
+    });
+    e.register_fn("sculpt_grab", move |m: &mut Mesh, p: Dynamic, r: Dynamic, delta: Dynamic| -> Res<Mesh> {
+        serr(m.sculpt_grab(brush(p,r)?,pt(&delta)?))
+    });
+    e.register_fn("sculpt_crease", |m: &mut Mesh, a: Dynamic, b: Dynamic, r: Dynamic, depth: Dynamic| -> Res<Mesh> {
+        serr(m.sculpt_crease(pt(&a)?,pt(&b)?,num(&r)?,num(&depth)?))
+    });
+    e.register_fn("sculpt_smooth", move |m: &mut Mesh, p: Dynamic, r: Dynamic, s: Dynamic, n: Dynamic| -> Res<Mesh> {
+        serr(m.sculpt_smooth(brush(p,r)?,num(&s)?,count(&n,"iterations")?))
+    });
+    e.register_fn("gaussian_deform", |m: &mut Mesh, p: Dynamic, sigma: Dynamic, delta: Dynamic| -> Res<Mesh> {
+        serr(m.gaussian_deform(pt(&p)?,pt(&sigma)?,pt(&delta)?))
+    });
+    e.register_fn("bezier_patch", |ctrl: Dynamic, u: Dynamic, v: Dynamic, color: Dynamic| -> Res<Mesh> {
+        let p: [Vec3;16] = points(&ctrl)?.try_into()
+            .map_err(|_| -> Box<EvalAltResult> { "bezier_patch: expected 16 control points".into() })?;
+        serr(geomeshy_mesh::patch::bezier_patch(&p,count(&u,"u subdivisions")?,count(&v,"v subdivisions")?,rgb(&color)?))
+    });
 }

@@ -15,6 +15,8 @@ pub mod surface;
 pub mod topology;
 pub mod remesh;
 pub mod stitch;
+pub mod sculpt;
+pub mod patch;
 
 pub const DEFAULT_COLOR: Rgb = [0.8, 0.8, 0.8];
 

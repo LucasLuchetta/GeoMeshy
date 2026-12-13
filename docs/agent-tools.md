@@ -87,6 +87,7 @@ Use [api.rs](../crates/geomeshy-lang/src/api.rs) to check overloaded signatures 
 | Topology | select_facing, subdivide, extrude_facing, solidify, outward, boundary_loops, bridge_boundaries, decimate_qem |
 | Curves / profiles / skeleton | bezier_curve, catmull_rom, bspline, resample_curve, curve_length, ellipse_profile, superellipse_profile, rect_profile, profile, sweep_profile, loft, skeleton_graph (node, edge, chain, profile, mirror_x, build, skin_wrap, skin_field) — see [skeleton-graph.md](skeleton-graph.md) |
 | Surface detail (no UVs) | displace, displace_noise, noise3, fbm3, grain, occlusion |
+| Sculpt / parametric surface | sculpt_inflate, sculpt_grab, sculpt_crease, sculpt_smooth, gaussian_deform, bezier_patch — see [mesh modifiers](mesh-modifiers.md#procedural-sculpting-and-bézier-surfaces) |
 | Organic solids | sdf::sphere, ellipsoid, capsule, box, polygon_extrusion, cone_y, torus, union, smooth, cut, intersect, shell, slab_y, translate, twist_y, part, scene, mirror_scene, mesh (all in sdf:: module) |
 | Natural scenery | scenery::tree, pine, bamboo, rocks, cloud, island, blob, bezier (all in scenery:: module) |
 | Architecture | arch::hall, wall, watchtower, house, pagoda (all in arch:: module) |

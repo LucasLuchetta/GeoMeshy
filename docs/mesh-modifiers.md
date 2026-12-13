@@ -90,3 +90,31 @@ join([b,t]).bridge_boundaries(0,1,0xaaaaaa)
 For graph skin, generate with a sufficiently high `max_triangles` ceiling and
 then explicitly call `.decimate_qem(target)`. The limit in `skin_wrap` is not
 itself a remeshing target. Use flat colors per layer for predictable reduction.
+
+## Procedural sculpting and Bézier surfaces
+
+All brushes return a new mesh, preserve indexed faces, colors and layer names,
+and use world-space meters. Compact ellipsoidal masks accept a scalar radius
+or `[rx,ry,rz]`. Vertices in the same existing weld bucket receive the same
+displacement; indices are not welded. Small strengths and adequate surface
+density are important. Local face-collapse/normal checks reject destructive
+edits; they do not guarantee a lack of global self-intersections.
+
+| Rhai | Purpose |
+| --- | --- |
+| `m.sculpt_inflate(center,radii,amount)` | push/pull along normals |
+| `m.sculpt_grab(center,radii,delta)` | translate a localized region |
+| `m.sculpt_crease(a,b,radius,depth)` | groove along a segment; negative depth raises a ridge |
+| `m.sculpt_smooth(center,radii,strength,iterations)` | local Jacobi relaxation, open boundaries locked |
+| `m.gaussian_deform(center,sigma,delta)` | smooth RBF translation, tapered cutoff at 4 sigma |
+| `bezier_patch(control,u,v,color)` | open bicubic 4x4 patch, row-major, u/v subdivision counts |
+
+Compact mask: max(0, 1 - squared ellipsoidal distance)^3. Smooth may shrink
+volume. Brushes use Euclidean rather than geodesic distance and may affect
+nearby surfaces. Patch winding is increasing u cross increasing v; use
+explicit boundary stitching for joining appropriate patches. There is no
+automatic facial topology or patch C1 continuity enforcement.
+
+See [face_volume_study.rhai](../examples/skeleton/face_volume_study.rhai)
+for a procedural cheek, orbit, nose and chin blockout. It is a geometry
+experiment, not a validated finished face, rig or expression system.
