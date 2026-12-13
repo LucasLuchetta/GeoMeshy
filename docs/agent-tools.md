@@ -148,3 +148,4 @@ Adaptive refinement: `spatial_mask`, `geodesic_mask`, `roughness_mask`, `mask_fe
 Filtered normal reconstruction: `normal_polish`, `mask_preview`.
 Multiscale refinement and repair: `multiscale_polish`, `detail_energy`, `repair_patch`, `restore_patch`, `refine_mask`.
 Refinement diagnostics: `refinement_report`, `surface_deviation`.
+Mesh repair: `repair_audit`, `sanitize_mesh`, `repair_winding`, `remove_small_components`.

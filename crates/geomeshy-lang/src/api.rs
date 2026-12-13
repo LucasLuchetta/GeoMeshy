@@ -1238,6 +1238,7 @@ pub fn register(e: &mut Engine) {
     register_facial(e);
     register_facial_edit(e);
     register_refinement(e);
+    register_repair(e);
     register_deform(e);
     register_rig(e);
     register_animation(e);
@@ -2066,5 +2067,23 @@ fn register_refinement(e:&mut Engine){
     });
     e.register_fn("smooth_colors",|m:&mut Mesh,o:Map,sigma:Dynamic|->Res<Mesh>{
         serr(m.smooth_colors(&options(o)?,num(&sigma)?))
+    });
+}
+
+fn register_repair(e:&mut Engine){
+    e.register_fn("repair_audit",|m:&mut Mesh,area:Dynamic|->Res<Map>{
+        let q=serr(m.repair_audit(num(&area)?))?;let mut out=Map::new();
+        for (k,v) in [("vertices",q.vertices),("faces",q.faces),("invalid_vertices",q.invalid_vertices),
+            ("invalid_faces",q.invalid_faces),("degenerate_faces",q.degenerate_faces),("duplicate_faces",q.duplicate_faces),
+            ("unused_vertices",q.unused_vertices),("boundary_edges",q.boundary_edges),
+            ("nonmanifold_edges",q.nonmanifold_edges),("winding_conflicts",q.winding_conflicts)]{
+            out.insert(k.into(),Dynamic::from(v as INT));
+        }
+        out.insert("valid_vertex_links".into(),Dynamic::from(q.valid_vertex_links));Ok(out)
+    });
+    e.register_fn("sanitize_mesh",|m:&mut Mesh,area:Dynamic|->Res<Mesh>{serr(m.sanitize_mesh(num(&area)?))});
+    e.register_fn("repair_winding",|m:&mut Mesh,outward:bool|->Res<Mesh>{serr(m.repair_winding(outward))});
+    e.register_fn("remove_small_components",|m:&mut Mesh,n:Dynamic,area:Dynamic|->Res<Mesh>{
+        serr(m.remove_small_components(count(&n,"minimum faces")?,num(&area)?))
     });
 }

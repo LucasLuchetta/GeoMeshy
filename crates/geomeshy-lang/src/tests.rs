@@ -622,3 +622,10 @@ fn multiscale_study_and_report_execute(){
         q.triangles == 320 && q.max_displacement > 0.0 && d.forward.samples == 100
     "#).unwrap());
 }
+
+#[test]
+fn mesh_repair_is_registered(){
+    let m=mesh(r#"box(1,1,1).sanitize_mesh(0).repair_winding(true).remove_small_components(4,0)"#);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert_eq!(m.f.len(),12);
+}

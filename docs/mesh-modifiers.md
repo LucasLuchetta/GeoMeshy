@@ -739,3 +739,21 @@ centroid subsampling, 1..50k samples per direction; reports RMS and sampled
 maximum, not a certified Hausdorff distance. Neither report checks global
 intersection, anatomy or aesthetics. Example:
 `examples/mesh_modifiers/multiscale_refinement_study.rhai`.
+
+## Mesh repair engine
+
+`m.repair_audit(min_area)` counts invalid vertices/faces, degenerate
+and duplicate indexed triangles, unused vertices, boundary edges,
+nonmanifold edges and winding conflicts. Edge counts exclude rejected
+faces. `valid_vertex_links` checks the original input, not geometric
+intersection. Areas are in square meters. `m.sanitize_mesh(min_area)`
+drops invalid/degenerate/duplicate indexed faces and compacts unused
+vertices, keeping the first surviving face's attributes. It can return
+nonmanifold or inconsistently oriented topology: audit again.
+`m.repair_winding(outward)` propagates consistent winding across edges;
+rejects nonmanifold/nonorientable geometry. With outward=true each closed
+component is oriented outward independently, not nested cavity-aware.
+`m.remove_small_components(min_faces,min_area)` drops edge-connected
+islands below both thresholds (area=0 disables area criterion); keeps
+the largest if all would be removed. Use carefully on accessories.
+No implicit weld, nonmanifold surgery or self-intersection resolution.
