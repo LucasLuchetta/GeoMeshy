@@ -272,5 +272,21 @@ pub fn eval_mesh(src: &str) -> Result<Mesh, String> {
         .ok_or_else(|| "script must evaluate to a mesh".into())
 }
 
+
+/// Load a Rhai file that defines build_skin() returning a Skin.
+/// Imports resolve relative to the source file, as for ordinary models.
+pub fn load_skin(path:&Path)->Result<geomeshy_mesh::rig::Skin,String>{
+    let src=std::fs::read_to_string(path).map_err(|e|located(path,e))?;
+    let dir=path.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||Path::new("."));
+    let e=engine_limited(Some(dir),Some(Duration::from_secs(300)));
+    let ast=e.compile(&src).map_err(|e|located(path,e))?;
+    if !has_fn(&ast,"build_skin",0){return Err(located(path,"model must define fn build_skin()"));}
+    let mut scope=Scope::new();
+    e.run_ast_with_scope(&mut scope,&ast).map_err(fmt_err)?;
+    e.call_fn::<Dynamic>(&mut scope,&ast,"build_skin",())
+        .map_err(fmt_err)?.try_cast::<geomeshy_mesh::rig::Skin>()
+        .ok_or_else(||located(path,"build_skin() must return a Skin"))
+}
+
 #[cfg(test)]
 mod tests;

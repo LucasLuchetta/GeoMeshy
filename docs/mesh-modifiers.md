@@ -358,3 +358,19 @@ skin.skin_pose(pose)
 Skin and pose hierarchies must match exactly. Skinning preserves topology
 and attributes, rejects collapsed triangles and non-finite positions,
 but has no collision or volume guarantee. Pose data is separate from Mesh.
+
+### Export an actual GLB skin
+
+Define `fn build_skin()` returning a Skin. The separate CLI command
+`geomeshy skin model.rhai -o out/model.glb` exports the rest mesh with
+glTF 2.0 skin, joint hierarchy, JOINTS_0 (unsigned short VEC4), WEIGHTS_0
+(float VEC4), and column-major inverse bind matrices. Attributes follow
+original triangle corner order; this initial exporter deliberately uses
+flat-shaded, unwelded corners to avoid position/weight mismatches in the
+existing smooth exporter. It does not emit animation clips, custom
+materials, LOD skins or poses. The normal `build` command still exports
+the Mesh returned by build() (baked if skin_pose was used).
+
+Example: [two_bone_skin.rhai](../examples/mesh_modifiers/two_bone_skin.rhai).
+Use normal build to compare rest and posed geometry, then skin to export
+the actual bind skeleton. No Blender/engine import validation is implied.

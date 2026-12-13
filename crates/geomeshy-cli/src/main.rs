@@ -13,6 +13,8 @@ const HELP: &str = "geomeshy — the 3D geometry engine built for AI agents
 USAGE
   geomeshy build <model.geo|model.rhai>... [--out DIR]
       Build models: GLB/OBJ/STL, HTML viewer, PNG contact sheet, JSON checks.
+  geomeshy skin <model.rhai> -o <file.glb>
+      Export a real bind skeleton and vertex weights from build_skin().
   geomeshy eval <expression> -o <file.glb|obj|stl> [--png FILE]
       Evaluate a one-off expression, e.g. 'box(1, 0.6, 0.08).named(\"plate\")'.
   geomeshy render <model.geo|model.rhai> -o <file.png> [--view NAME|YAW,PITCH] [--size W[xH]]
@@ -147,6 +149,24 @@ fn cmd_build(a: &Args) -> Result<ExitCode, String> {
     } else {
         ExitCode::SUCCESS
     })
+}
+
+fn cmd_skin(a:&Args)->Result<ExitCode,String>{
+    a.check(&["out"])?;
+    let [src]=a.pos.as_slice() else{return Err("skin: give one Rhai model file".into());};
+    let out=Path::new(a.one("out").ok_or("skin: give -o <file.glb>")?);
+    if !out.extension().is_some_and(|e|e.eq_ignore_ascii_case("glb")){
+        return Err("skin: output must be .glb".into());
+    }
+    let skin=geomeshy_lang::load_skin(Path::new(src))?;
+    let bytes=geomeshy_export::to_skinned_glb(&skin).map_err(|e|e.to_string())?;
+    if let Some(dir)=out.parent().filter(|p|!p.as_os_str().is_empty()){
+        std::fs::create_dir_all(dir).map_err(|e|e.to_string())?;
+    }
+    std::fs::write(out,bytes).map_err(|e|e.to_string())?;
+    print_json(&json!({"file":out.display().to_string(),"bones":skin.rig().bones().len(),
+        "vertices":skin.mesh().v.len(),"triangles":skin.mesh().f.len()}));
+    Ok(ExitCode::SUCCESS)
 }
 
 fn cmd_eval(a: &Args) -> Result<ExitCode, String> {
@@ -392,6 +412,7 @@ fn main() -> ExitCode {
             Args::parse(rest, switches).and_then(|a| match cmd.as_str() {
                 "build" => cmd_build(&a),
                 "eval" => cmd_eval(&a),
+                "skin" => cmd_skin(&a),
                 "render" => cmd_render(&a),
                 "beauty" => cmd_beauty(&a),
                 "showcase" => cmd_showcase(&a),
