@@ -155,6 +155,9 @@ pub fn frames_with_reference(path: &[Vec3], reference: Option<(Vec3, Vec3)>) -> 
     if n < 2 {
         return Err("frames: needs at least 2 points".into());
     }
+    if path.iter().any(|p| p.to_array().iter().any(|x| !x.is_finite())) {
+        return Err("frames: non-finite path".into());
+    }
     let mut out: Vec<Frame> = Vec::with_capacity(n);
     let mut last_t = Vec3::ZERO;
     for i in 0..n {
@@ -185,8 +188,27 @@ pub fn frames_with_reference(path: &[Vec3], reference: Option<(Vec3, Vec3)>) -> 
                     r.cross(t).normalize()
                 }
             },
-            Some(p) => (p.normal - t * p.normal.dot(t)).normalize(),
+            Some(p) => {
+                // Minimal rotation mapping the previous tangent onto t.
+                // Unlike simple projection, this remains defined when the
+                // next tangent is parallel to the previous normal.
+                let axis = p.tangent.cross(t);
+                let dot = p.tangent.dot(t).clamp(-1.0, 1.0);
+                let r = if dot > -1.0 + 1e-10 {
+                    p.normal + axis.cross(p.normal)
+                        + axis.cross(axis.cross(p.normal)) / (1.0 + dot)
+                } else {
+                    // Antiparallel tangents: choose the previous normal as
+                    // the deterministic half-turn axis.
+                    p.normal
+                };
+                (r - t * r.dot(t)).normalize()
+            },
         };
+        let normal = if normal.length() < 0.5 {
+            let r = if t.x.abs() < 0.9 { Vec3::X } else { Vec3::Y };
+            (r - t * r.dot(t)).normalize()
+        } else { normal };
         let binormal = t.cross(normal);
         out.push(Frame { pos: path[i], tangent: t, normal, binormal });
     }

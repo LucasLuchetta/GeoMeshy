@@ -306,3 +306,18 @@ They do not check global self-intersections or guarantee rigid rotations.
   offsets. Unanchored components remain unchanged.
 
 All offsets and sigma/radius are world meters. No implicit weld.
+
+### Spine fields and transported frames
+
+`spine_field(path,y_min,y_max)` maps a straight rest spine on world Y to
+a target polyline using normalized arc length and transported cross sections.
+Apply with `m.spine_deform(field)`. X and Z are transverse rest coordinates;
+the rest spine is at x=z=0. Points outside the Y interval extend along
+endpoint tangents. Smooth/sample the path before use (e.g. Catmull-Rom).
+The shared curve frame code now uses minimal-rotation transport rather
+than normal projection, including a deterministic half-turn fallback.
+This is a static deformation, not a skeletal animation or collision solver.
+No guarantee of local volume preservation, especially around tight bends.
+
+Example: [deformation_fields.rhai](../examples/mesh_modifiers/deformation_fields.rhai)
+compares the same source mesh under lattice, RBF and spine deformation.

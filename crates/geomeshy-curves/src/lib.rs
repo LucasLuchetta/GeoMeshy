@@ -8,6 +8,8 @@
 pub mod curve;
 pub mod profile;
 pub mod sweep;
+pub mod spine;
+pub use spine::SpineField;
 
 pub use curve::{bezier, bspline, catmull_rom, frames, frames_with_reference, length, resample, Frame};
 pub use profile::Profile;

@@ -1541,6 +1541,14 @@ fn register_spatial(e: &mut Engine) {
 
 fn register_deform(e:&mut Engine){
     use geomeshy_mesh::deform::{Lattice,RbfField};
+    e.register_type_with_name::<geomeshy_curves::SpineField>("SpineField");
+    e.register_fn("spine_field",|path:Dynamic,lo:Dynamic,hi:Dynamic|->Res<geomeshy_curves::SpineField>{
+        serr(geomeshy_curves::SpineField::new(&points(&path)?,num(&lo)?,num(&hi)?))
+    });
+    e.register_fn("spine_deform",|m:&mut Mesh,f:geomeshy_curves::SpineField|->Res<Mesh>{
+        serr(f.deform(m))
+    });
+
     e.register_type_with_name::<Lattice>("Lattice")
         .register_get("control_count",|l:&mut Lattice|l.control_count() as INT);
     e.register_fn("lattice",|lo:Dynamic,hi:Dynamic,nx:Dynamic,ny:Dynamic,nz:Dynamic|->Res<Lattice>{

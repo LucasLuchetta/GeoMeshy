@@ -225,7 +225,7 @@ mod tests {
         // Four inner vertices plus an outer ring: only the inner diagonal
         // can improve without touching boundary-locked vertices.
         let v=vec![Vec3::new(0.,0.,0.),Vec3::new(3.,0.,0.),Vec3::new(2.,1.,0.),Vec3::new(0.,2.,0.),
-            Vec3::new(-1.,-1.,0.),Vec3::new(4.,-1.,0.),Vec3::new(4.,3.,0.),Vec3::new(-1.,3.,0.)];
+            Vec3::new(-1.,-1.,0.),Vec3::new(4.,-1.5,0.),Vec3::new(4.,3.,0.),Vec3::new(-1.,3.,0.)];
         let mut f=vec![[0,1,3],[1,2,3]];
         for i in 0..4u32 {let j=(i+1)%4;f.extend([[j,i,i+4],[j,i+4,j+4]]);}
         let m=Mesh::new(v,f,[0.5;3]);

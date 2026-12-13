@@ -388,3 +388,13 @@ fn deformation_fields_are_registered(){
     assert!(m.bounds().1.x>0.5);
     assert!(eval_mesh("box(1,1,1).laplacian_deform([0,1],[[0,0,0]],4)").is_err());
 }
+
+#[test]
+fn spine_field_is_available_to_rhai(){
+    let m=mesh(r#"
+        let f=spine_field([[0,0,0],[0,1,0]],0,1);
+        box(0.1,1,0.1).move(0,0.5,0).spine_deform(f)
+    "#);
+    assert_eq!(m.f.len(),12);
+    assert!((m.volume()-0.01).abs()<1e-10);
+}
