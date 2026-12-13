@@ -660,6 +660,17 @@ fn register_mesh(e: &mut Engine) {
     e.register_fn("solidify", |m: &mut Mesh, thickness: Dynamic| -> Res<Mesh> {
         m.solidify(num(&thickness)?).map_err(|msg| msg.into())
     });
+    e.register_fn("decimate_qem", |m: &mut Mesh, target: Dynamic| -> Res<Mesh> {
+        serr(m.decimate_qem(count(&target, "target triangles")?))
+    });
+    e.register_fn("boundary_loops", |m: &mut Mesh| -> Res<Array> {
+        Ok(serr(m.boundary_loops())?.into_iter().map(|ring| {
+            Dynamic::from_array(ring.into_iter().map(|i|Dynamic::from(i as INT)).collect())
+        }).collect())
+    });
+    e.register_fn("bridge_boundaries", |m: &mut Mesh, first: Dynamic, second: Dynamic, color: Dynamic| -> Res<Mesh> {
+        serr(m.bridge_boundaries(count(&first, "first loop")?, count(&second, "second loop")?, rgb(&color)?))
+    });
     e.register_fn("outward", |m: &mut Mesh| m.clone().outward());
     e.register_fn("join", |parts: Array| -> Res<Mesh> {
         let ms: Vec<Mesh> = parts

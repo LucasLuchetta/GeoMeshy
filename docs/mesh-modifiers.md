@@ -61,3 +61,32 @@ See `examples/mesh_modifiers/showcase.rhai` and
 - Explicit UV storage, UV unwrap and textured GLB/OBJ export.
 - Robust triangle-mesh CSG, clearance and cross-section queries.
 - Curve/lattice deformation and custom-profile sweeps.
+
+## Explicit stitching and triangle reduction
+
+- `m.boundary_loops()` returns ordered boundary vertex indices (zero-based).
+- `m.bridge_boundaries(first, second, color)` connects two equal-size boundary
+  loops already present in one mesh (use `join` on open surfaces first).
+  The strip shares the original vertices, reverses the second ring, and chooses
+  its cyclic alignment by minimum squared connector distance. The new strip is
+  named `bridge` (unique suffix if needed). Does not intersect solids, match
+  different ring sizes, weld coincident vertices, or test self-intersections.
+- `m.decimate_qem(target)` reduces indexed triangles with accumulated plane
+  quadrics and edge-constrained optimal collapse positions. Independent
+  collapses are batched deterministically; link and local normal checks reject
+  unsafe collapses. Boundary vertices, group boundaries and exact face-color
+  transitions are protected. It rejects invalid input and returns an explicit
+  error if the target cannot be reached. Input limits: 250k triangles / 500k
+  vertices, 128 rounds. Does not produce quads or guarantee a global
+  geometric error bound, vertex-manifoldness, symmetry or self-intersection freedom.
+
+```rhai
+let low = icosphere(1.0, 3).decimate_qem(400);
+let b = box(1,1,1).select_facing([0,-1,0],1);
+let t = box(1,1,1).select_facing([0,1,0],1);
+join([b,t]).bridge_boundaries(0,1,0xaaaaaa)
+```
+
+For graph skin, generate with a sufficiently high `max_triangles` ceiling and
+then explicitly call `.decimate_qem(target)`. The limit in `skin_wrap` is not
+itself a remeshing target. Use flat colors per layer for predictable reduction.

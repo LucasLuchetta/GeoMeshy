@@ -13,6 +13,8 @@ pub mod modifiers;
 pub mod prims;
 pub mod surface;
 pub mod topology;
+pub mod remesh;
+pub mod stitch;
 
 pub const DEFAULT_COLOR: Rgb = [0.8, 0.8, 0.8];
 

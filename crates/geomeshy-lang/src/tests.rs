@@ -254,3 +254,17 @@ fn skeleton_skin_wrap_is_available_to_rhai() {
     let e = eval_mesh("let g = skeleton_graph(); g.skin_wrap(#{nope: 1})").unwrap_err();
     assert!(e.contains("unknown option"), "{e}");
 }
+
+#[test]
+fn native_decimation_and_stitching_are_available() {
+    let m = mesh("icosphere(1.0, 2).decimate_qem(160)");
+    assert!(m.f.len() <= 160);
+    let m = mesh(r#"
+        let b = box(1,1,1).select_facing([0,-1,0],1);
+        let t = box(1,1,1).select_facing([0,1,0],1);
+        join([b,t]).bridge_boundaries(0,1,0xaaaaaa)
+    "#);
+    assert_eq!(m.f.len(),12);
+    assert!((m.volume()-1.0).abs()<1e-9);
+    assert!(eval_mesh("box(1,1,1).decimate_qem(0)").is_err());
+}
