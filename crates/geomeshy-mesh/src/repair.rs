@@ -214,3 +214,48 @@ mod tests{
         assert!(m.repair_winding(true).is_err());
     }
 }
+
+impl Mesh{
+    /// Explicitly excise selected source face indices and compact the
+    /// remaining mesh. Rejects edits creating disconnected vertex links,
+    /// branched boundaries or empty results. Attributes follow face order.
+    /// Face IDs change: recompute intersection reports after this operation.
+    pub fn excise_faces(&self,faces:&[usize])->Result<Mesh,String>{
+        layout(self)?;crate::weld::validate_vertex_links(self)?;
+        if faces.is_empty()||faces.len()>self.f.len()||faces.iter().any(|&i|i>=self.f.len()){
+            return Err("excise_faces: nonempty valid face indices required".into());
+        }
+        let mut keep=vec![true;self.f.len()];
+        for &i in faces{keep[i]=false;}
+        let m=retain_faces(self,&keep)?;
+        crate::weld::validate_vertex_links(&m)?;
+        Ok(m)
+    }
+    /// Indices of source faces facing within an angle of a direction.
+    /// Unlike select_facing(), this does not detach or reindex geometry.
+    pub fn face_indices_facing(&self,direction:Vec3,angle:f64)->Result<Vec<usize>,String>{
+        layout(self)?;crate::weld::validate_vertex_links(self)?;
+        if !finite(direction)||direction.length()<=1e-12||!angle.is_finite()||!(0.0..=90.).contains(&angle){
+            return Err("face_indices_facing: nonzero finite direction and angle 0..90 required".into());
+        }
+        let d=direction.normalize();let c=angle.to_radians().cos();
+        Ok((0..self.f.len()).filter(|&i|self.face_cross(i).normalize().dot(d)+1e-12>=c).collect())
+    }
+}
+#[cfg(test)]
+mod excision_tests{
+    use super::*;
+    #[test]
+    fn explicit_excision_and_guarded_repair_roundtrip(){
+        let m=crate::prims::box_(1.,1.,1.,[0.5;3]).named("source");
+        let ids=m.face_indices_facing(Vec3::Y,1.).unwrap();
+        assert_eq!(ids.len(),2);
+        let damaged=m.excise_faces(&ids).unwrap();
+        assert_eq!(damaged.f.len(),10);assert_eq!(damaged.boundary_loops().unwrap().len(),1);
+        let q=damaged.fill_small_holes(FillOptions{max_perimeter:4.1,..Default::default()}).unwrap();
+        assert_eq!(q.filled,1);assert!(q.mesh.boundary_loops().unwrap().is_empty());
+        assert!((q.mesh.volume()-m.volume()).abs()<1e-10);
+        assert!(m.excise_faces(&[99]).is_err());
+        assert!(m.excise_faces(&(0..12).collect::<Vec<_>>()).is_err());
+    }
+}

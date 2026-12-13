@@ -2071,6 +2071,16 @@ fn register_refinement(e:&mut Engine){
 }
 
 fn register_repair(e:&mut Engine){
+    e.register_fn("excise_faces",|m:&mut Mesh,ids:Array|->Res<Mesh>{
+        let ids=ids.iter().map(|v|count(v,"face index")).collect::<Res<Vec<_>>>()?;
+        serr(m.excise_faces(&ids))
+    });
+    e.register_fn("face_indices_facing",|m:&mut Mesh,d:Dynamic,a:Dynamic|->Res<Array>{
+        let ids=serr(m.face_indices_facing(pt(&d)?,num(&a)?))?;
+        if ids.len()>50_000{return err("face_indices_facing: output limited to 50k indices");}
+        Ok(ids.into_iter().map(|i|Dynamic::from(i as INT)).collect())
+    });
+
     use geomeshy_mesh::repair::FillOptions;
     e.register_fn("self_intersections",|m:&mut Mesh,tol:Dynamic,max:Dynamic|->Res<Map>{
         let q=serr(m.self_intersections(num(&tol)?,count(&max,"max hits")?))?;

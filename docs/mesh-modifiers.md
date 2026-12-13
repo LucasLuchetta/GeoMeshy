@@ -782,3 +782,14 @@ concave ear-clipping cap, rejects invalid links, duplicate triangles
 and detected new nonadjacent contacts. Does not fill large/nonplanar
 holes, distinguish intentional openings, or guarantee adjacent-face
 nonintersection. Inspect every cap; no automatic filling by default.
+
+### Explicit face excision
+
+`m.face_indices_facing(direction,angle)` returns original indexed face
+IDs facing within angle 0..90 degrees of the direction. `m.excise_faces(ids)`
+removes exactly those faces and compacts vertices, rejecting empty or
+invalid vertex-link topology. Face indices change after removal: recompute
+contact diagnostics before another repair. No automatic deletion of one
+side of an intersection; the caller chooses what to remove.
+Example: `examples/mesh_modifiers/mesh_repair_study.rhai` demonstrates
+a removed cap, a guarded repaired cap and colored contact diagnostics.
