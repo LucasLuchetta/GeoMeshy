@@ -347,3 +347,10 @@ fn projection_and_color_transfer_are_available_to_rhai() {
     assert_eq!(m.c[0],geomeshy_core::hx(0x445566));
     assert!(eval_mesh("box(1,1,1).shrinkwrap(box(1,1,1).bvh(),#{bad:1})").is_err());
 }
+
+#[test]
+fn edge_remeshing_operators_are_available() {
+    let m=mesh("box(1,1,1).split_long_edges(1.1).collapse_short_edges(0.01,45).flip_edges(45)");
+    assert_eq!(m.f.len(),24);
+    assert!((m.volume()-1.0).abs()<1e-10);
+}

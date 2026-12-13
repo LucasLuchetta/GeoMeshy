@@ -692,6 +692,15 @@ fn register_mesh(e: &mut Engine) {
     e.register_fn("fill_boundary", |m: &mut Mesh, index: Dynamic, tolerance: Dynamic, color: Dynamic| -> Res<Mesh> {
         serr(m.fill_boundary(count(&index,"loop index")?,num(&tolerance)?,rgb(&color)?))
     });
+    e.register_fn("split_long_edges",|m:&mut Mesh,length:Dynamic|->Res<Mesh>{
+        serr(m.split_long_edges(num(&length)?))
+    });
+    e.register_fn("collapse_short_edges",|m:&mut Mesh,length:Dynamic,angle:Dynamic|->Res<Mesh>{
+        serr(m.collapse_short_edges(num(&length)?,num(&angle)?))
+    });
+    e.register_fn("flip_edges",|m:&mut Mesh,angle:Dynamic|->Res<Mesh>{
+        serr(m.flip_edges(num(&angle)?))
+    });
     e.register_fn("outward", |m: &mut Mesh| m.clone().outward());
     e.register_fn("join", |parts: Array| -> Res<Mesh> {
         let ms: Vec<Mesh> = parts

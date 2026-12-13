@@ -39,13 +39,13 @@ fn best(q:&Quadric,a:Vec3,b:Vec3)->(Vec3,f64) {
     (p,error(q,p))
 }
 
-struct Adjacency {
-    edges:BTreeMap<Edge,Vec<usize>>,
-    faces:Vec<Vec<usize>>,
-    neighbors:Vec<BTreeSet<u32>>,
-    locked:Vec<bool>,
+pub(crate) struct Adjacency {
+    pub(crate) edges:BTreeMap<Edge,Vec<usize>>,
+    pub(crate) faces:Vec<Vec<usize>>,
+    pub(crate) neighbors:Vec<BTreeSet<u32>>,
+    pub(crate) locked:Vec<bool>,
 }
-fn adjacency(faces:&[Option<[u32;3]>], n:usize, owners:&[usize], colors:&[[f64;3]])->Adjacency {
+pub(crate) fn adjacency(faces:&[Option<[u32;3]>], n:usize, owners:&[usize], colors:&[[f64;3]])->Adjacency {
     let mut out=Adjacency { edges:BTreeMap::new(),faces:vec![Vec::new();n],
         neighbors:vec![BTreeSet::new();n],locked:vec![false;n] };
     for (i,t) in faces.iter().enumerate() {
@@ -65,7 +65,7 @@ fn adjacency(faces:&[Option<[u32;3]>], n:usize, owners:&[usize], colors:&[[f64;3
     out
 }
 
-fn valid_collapse(a:u32,b:u32,p:Vec3,ad:&Adjacency,faces:&[Option<[u32;3]>],verts:&[Vec3])->bool {
+pub(crate) fn valid_collapse(a:u32,b:u32,p:Vec3,ad:&Adjacency,faces:&[Option<[u32;3]>],verts:&[Vec3])->bool {
     let (ai,bi)=(a as usize,b as usize);
     let shared=&ad.edges[&key(a,b)];
     if shared.len()!=2 { return false; }

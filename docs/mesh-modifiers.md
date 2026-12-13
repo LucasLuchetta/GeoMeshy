@@ -224,3 +224,21 @@ classification; sharp edges and concavities can cause discontinuities.
 Source operations are capped at 200k vertices / 400k triangles.
 
 See [surface_projection.rhai](../examples/mesh_modifiers/surface_projection.rhai).
+
+## Edge remeshing passes
+
+`m.split_long_edges(max_length)` splits all long edges in one conforming pass.
+Shared edges use one midpoint; the result preserves original piecewise-linear
+geometry, winding and face attributes. New edges can still exceed the limit.
+
+`m.collapse_short_edges(min_length,feature_angle)` performs one independent,
+shortest-first batch of midpoint collapses. Boundary, exact material/group
+seams and sharp-dihedral vertices are locked; the local link and normal checks
+from QEM are reused. Not all short edges can necessarily be collapsed.
+
+`m.flip_edges(feature_angle)` performs one vertex-disjoint batch of interior
+diagonal flips that improve the minimum normalized triangle quality.
+It does not move vertices or cross protected features, and retains source face
+slots and attributes. All three passes require valid vertex links and are
+capped at 250k faces and vertices. Feature angle is in degrees, 0..180.
+These are local operations, not global self-intersection prevention.
