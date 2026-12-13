@@ -622,3 +622,36 @@ fn multiscale_study_and_report_execute(){
         q.triangles == 320 && q.max_displacement > 0.0 && d.forward.samples == 100
     "#).unwrap());
 }
+
+#[test]
+fn mesh_repair_is_registered(){
+    let m=mesh(r#"box(1,1,1).sanitize_mesh(0).repair_winding(true).remove_small_components(4,0)"#);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert_eq!(m.f.len(),12);
+}
+
+#[test]
+fn intersection_and_hole_tools_are_registered(){
+    let mut e=rhai::Engine::new();crate::api::register(&mut e);
+    assert!(e.eval::<bool>(r#"
+        let a=box(1,1,1);
+        let b=a+a.move(0.3,0.3,0.3);
+        let q=b.self_intersections(0.000000001,100);
+        q.pairs.len()>0 && a.boundary_info().len()==0
+    "#).unwrap());
+}
+
+#[test]
+fn mesh_repair_study_executes(){
+    let m=run_model(include_str!("../../../examples/mesh_modifiers/mesh_repair_study.rhai"),None).unwrap().mesh;
+    assert!(m.grp().iter().any(|g|g.name=="cap"));
+    assert!(m.grp().iter().any(|g|g.name=="contact_diagnostic"));
+    let mut e=rhai::Engine::new();crate::api::register(&mut e);
+    assert!(e.eval::<bool>(r#"
+        let a=box(1,1,1);
+        let ids=a.face_indices_facing([0,1,0],1);
+        let b=a.excise_faces(ids);
+        let r=b.fill_small_holes(#{max_perimeter:4.1});
+        r.filled==1 && r.mesh.boundary_info().len()==0
+    "#).unwrap());
+}

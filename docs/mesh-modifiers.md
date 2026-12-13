@@ -739,3 +739,57 @@ centroid subsampling, 1..50k samples per direction; reports RMS and sampled
 maximum, not a certified Hausdorff distance. Neither report checks global
 intersection, anatomy or aesthetics. Example:
 `examples/mesh_modifiers/multiscale_refinement_study.rhai`.
+
+## Mesh repair engine
+
+`m.repair_audit(min_area)` counts invalid vertices/faces, degenerate
+and duplicate indexed triangles, unused vertices, boundary edges,
+nonmanifold edges and winding conflicts. Edge counts exclude rejected
+faces. `valid_vertex_links` checks the original input, not geometric
+intersection. Areas are in square meters. `m.sanitize_mesh(min_area)`
+drops invalid/degenerate/duplicate indexed faces and compacts unused
+vertices, keeping the first surviving face's attributes. It can return
+nonmanifold or inconsistently oriented topology: audit again.
+`m.repair_winding(outward)` propagates consistent winding across edges;
+rejects nonmanifold/nonorientable geometry. With outward=true each closed
+component is oriented outward independently, not nested cavity-aware.
+`m.remove_small_components(min_faces,min_area)` drops edge-connected
+islands below both thresholds (area=0 disables area criterion); keeps
+the largest if all would be removed. Use carefully on accessories.
+No implicit weld, nonmanifold surgery or self-intersection resolution.
+
+### Contact detection and guarded hole filling
+
+`m.self_intersections(tolerance,max_hits)` uses a bounded sweep along
+the largest coordinate extent, AABB rejection and separating-axis
+triangle contact tests. Includes coplanar overlaps and boundary contacts;
+tolerance is in meters. Returns original face-index pairs, coplanar
+flag, candidate count and truncated flag. **All pairs sharing any
+vertex index are skipped**; adjacent overlaps can be missed.
+Floating-point tolerances, not exact predicates. Does not detect
+containment without surface contact. Max 200k faces, 10M broad-phase
+comparisons, 50k returned pairs; budget exhaustion errors. A zero-hit
+report is not a proof of watertightness or globally valid geometry.
+`m.intersection_preview(tolerance,max_hits)` recolors detected faces.
+
+`m.boundary_info()` returns each loop index, vertex count, perimeter,
+bounding-box diagonal and maximum distance to the Newell plane.
+`m.fill_small_holes(options)` returns a map with mesh, filled, skipped
+and rejected (original loop index and reason). Defaults:
+max_perimeter=0.1 m, max_vertices=64, planarity=0.001 m, max_holes=8
+(attempts), contact_tolerance=1e-9 m, color=0xcccccc. Uses existing
+concave ear-clipping cap, rejects invalid links, duplicate triangles
+and detected new nonadjacent contacts. Does not fill large/nonplanar
+holes, distinguish intentional openings, or guarantee adjacent-face
+nonintersection. Inspect every cap; no automatic filling by default.
+
+### Explicit face excision
+
+`m.face_indices_facing(direction,angle)` returns original indexed face
+IDs facing within angle 0..90 degrees of the direction. `m.excise_faces(ids)`
+removes exactly those faces and compacts vertices, rejecting empty or
+invalid vertex-link topology. Face indices change after removal: recompute
+contact diagnostics before another repair. No automatic deletion of one
+side of an intersection; the caller chooses what to remove.
+Example: `examples/mesh_modifiers/mesh_repair_study.rhai` demonstrates
+a removed cap, a guarded repaired cap and colored contact diagnostics.
