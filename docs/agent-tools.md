@@ -141,3 +141,10 @@ Facial surface foundation: `coons_patch`, `patch_network`, `add_patch`, `connect
 Parametric facial tools: `cranial_surface`, `facial_skin`, `facial_surface`, `facial_landmarks`, `eyelid_surface`, `orbital_surface`, `lip_surface`, `nasal_surface`, `ear_surface`.
 
 Facial editing: `landmark_fit`, `facial_edge_loops`, `adaptive_subdivision`, `surface_fairing`, `facial_symmetry`, `morph_target`, `apply_morph`, `blend_morphs`, `facial_quality`.
+
+Surface refinement: `refine_surface`, `brush_stroke`, `bilateral_smooth`, `taubin_smooth`, `remove_spikes`, `smooth_colors`, `preserve_volume`. See mesh modifiers.
+
+Adaptive refinement: `spatial_mask`, `geodesic_mask`, `roughness_mask`, `mask_feather`, `mask_combine`, `mask_rebind`, `refine_masked`, `geodesic_polish`, `adaptive_polish`, `inflate_masked`.
+Filtered normal reconstruction: `normal_polish`, `mask_preview`.
+Multiscale refinement and repair: `multiscale_polish`, `detail_energy`, `repair_patch`, `restore_patch`, `refine_mask`.
+Refinement diagnostics: `refinement_report`, `surface_deviation`.

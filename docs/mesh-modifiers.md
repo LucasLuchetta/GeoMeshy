@@ -612,3 +612,130 @@ automatic fit to a foreign head. Example: [facial_surface_study.rhai](../example
 All methods use local geometry checks; no global intersection guarantees.
 
 The head study uses the same authored shape at multiple resolutions. `facial_resolution_study.rhai` compares 32×16 and 64×32 skin grids with matching eye/ear tessellation scaling. The low-resolution complete head has a regression-test ceiling of 2,000 triangles; this is not an artistic quality guarantee. The mouth transition region is wider than the lip outline to avoid a reversed outer band. Rust and Rhai tests cover generated feature interfaces and execute both examples.
+
+## Surface refinement engine
+
+`m.refine_surface(mode,options)` and `m.brush_stroke(mode,path,radius,options)`
+perform index-preserving CPU filters. Modes: smooth/laplacian, cotangent
+(clamped nonnegative weights), taubin, hc (compensated smoothing), bilateral/polish
+(normal displacement with spatial/range weights), relax (tangent redistribution),
+despeckle/remove_spikes (median normal-neighbor height threshold), flatten
+(explicit plane). A stroke is the continuous swept-radius spatial mask of a
+polyline, not a sequence of independent dabs. Use layers to isolate nearby parts.
+
+Options: strength=0.45 (0..0.8), iterations=6 (1..64), feature_angle=75 degrees,
+protect_layers=true, optional color_seam (RGB jump threshold; omitted means no
+color lock), layers=[] (all; exact names otherwise), range_sigma=0.45 (relative
+local edge length), spike_threshold=0.005 m, max_displacement=0 (disabled),
+compensation=1.04 (negative Taubin pass multiplier). Flatten requires
+plane_point and plane_normal. Open boundaries and unselected/shared vertices
+remain fixed. Feature locks are determined once at input. Local edge-length
+caps and backtracking reject excessive face rotation/degeneracy; no global
+self-intersection checks or exact volume conservation. Indexed connected
+topology required; no implicit weld. Existing layer colors, flags and face
+indices are preserved by geometry filters.
+
+Convenience: `bilateral_smooth(strength,iterations)`,
+`taubin_smooth(lambda,mu,iterations)` (mu <= 0, |mu|/lambda <= 1.1),
+`remove_spikes(threshold)`. `smooth_colors(strength,iterations)` or
+`smooth_colors(options,color_sigma)` blends neighboring face colors without
+moving vertices; protected layer/feature/color boundaries remain separated.
+`shade_smooth()` is separate visual normal/color interpolation.
+
+### Volume compensation and comparison study
+
+`m.preserve_volume(reference,amount,options)` requires identical indexed
+topology and winding. It computes each closed component's signed volume
+relative to a local origin and applies a bounded volume-gradient correction
+towards the reference (amount 0..1). Open components are unchanged; fixed
+vertices stay fixed; a correction can stop early if locked or unable to
+reduce the residual. This is not exact volume restoration or a collision
+solver. Reference volume and topology must be meaningful; do not use
+across remeshing or for overlapping components as a union-volume estimate.
+
+Example: `examples/mesh_modifiers/surface_refinement_study.rhai` compares
+the same seeded irregular sphere with bilateral, HC and volume-compensated
+geometry. All four retain identical source connectivity.
+
+### Reusable refinement masks and adaptive polish
+
+Masks retain exact source positions and topology; `mask_rebind(mesh)`
+explicitly transfers indices to matching connectivity after a position edit.
+`m.spatial_mask(path,radius)`, `m.geodesic_mask(seed_indices,radius,options)`,
+`m.roughness_mask(low,high,options)` create compact masks. Geodesic propagation
+uses edge distances and treats locked vertices as barriers. Seed indices
+must be free, not protected; disconnected components do not influence one
+another. `mask_feather(radius,options)` expands/feathers along the same graph;
+`mask_combine(other,mode)` supports union, intersection, multiply, subtract;
+`mask_invert()`, `mask_stats()`, `mask_weights()` (50k output cap).
+
+`m.refine_masked(mode,mask,options)` applies any filter.
+`m.geodesic_polish(seeds,radius,options)` is a bilateral shortcut.
+`m.adaptive_polish(low,high,feather_radius,options)` detects local
+high-frequency roughness once on the input, feathers the mask (0 disables),
+then applies bilateral smoothing. Low/high are dimensionless normalized
+normal residual thresholds, not meters. Smooth curvature tends to cancel
+but irregular tessellation and small intentional details can also be
+detected. `m.inflate_masked(mask,amount,options)` is signed normal
+displacement (amount in meters before strength/weight); respects locks and caps.
+All masks refer to indexed vertices, not UVs. No automatic seam weld or
+global collision guarantee.
+
+### Filtered normal reconstruction and diagnostic preview
+
+`m.normal_polish(sigma_degrees,normal_passes,options)` or
+`m.normal_polish(mask,sigma_degrees,normal_passes,options)` filters
+adjacent face normals with angular Gaussian/area weights, then fits
+vertices to the filtered planes through original face centroids.
+This modifies actual geometry rather than just shading. Open boundaries,
+protected features, selected layers and optional color seams are respected.
+Sigma 1..90 degrees, 1..16 normal passes. Fixed original plane centers
+reduce drift but do not guarantee volume restoration. It is a bounded
+explicit local reconstruction, not a global least-squares solver.
+
+`m.mask_preview(mask)` creates a diagnostic copy with per-face colors
+interpolated from mean vertex mask weight (blue = low, orange = high).
+It does not change original geometry. Do not use the diagnostic copy as
+the final textured asset. Example: `adaptive_refinement_study.rhai`.
+
+### Graph multiscale polish and repair
+
+`m.multiscale_polish(levels,gains,normal_only,options)` (or with a mask
+as first argument) decomposes positions into difference-of-diffusion
+bands and retains the coarsest base. Levels are cumulative graph
+diffusion passes, strictly increasing in 1..128 (max 8); gains 0 removes,
+1 preserves, 2 enhances. E.g. [1,4,12], [0.1,0.7,1.0] suppresses
+fine detail more than broad detail. These are graph scales, not meters,
+wavelets on uniform sampling, or a mesh LOD hierarchy. Normal-only
+projects the combined displacement onto input vertex normals.
+`m.detail_energy(levels,options)` reports RMS/max band displacement.
+
+`m.repair_patch(mask,solve_steps,screen,options)` solves a masked
+harmonic interpolation with healthy boundary anchors (1..256 Jacobi
+steps, screening 0..10). Soft mask weights add a positional anchor to
+the original surface. Entire unanchored unknown components are rejected.
+This repairs existing vertex positions, not missing faces or anatomy.
+`m.restore_patch(reference,mask,options)` restores selected vertices from
+an explicitly provided reference with identical connectivity.
+`m.refine_mask(weights)` creates explicit per-vertex mask weights.
+All operations retain face indices, colors and layer flags and use
+bounded target fitting. No global collision or guaranteed curvature
+continuity; harmonic repair can flatten intended curvature.
+
+### Quantitative before/after diagnostics
+
+`m.refinement_report(reference,options)` requires exact matching
+connectivity. Reports moved vertices, RMS/p95/max displacement in meters,
+maximum face-normal rotation, surface areas, min/mean triangle quality,
+normalized roughness RMS (same original protection set for both meshes),
+closed-component absolute volume sums and max relative signed-volume
+change across components. Volume fields are unit/null for open meshes;
+relative volume is also unavailable for near-zero reference volume.
+Volumes of overlapping closed components are not union volumes.
+
+`m.surface_deviation(reference,max_samples)` supports different topology
+through bidirectional nearest-triangle queries. Deterministic vertex and
+centroid subsampling, 1..50k samples per direction; reports RMS and sampled
+maximum, not a certified Hausdorff distance. Neither report checks global
+intersection, anatomy or aesthetics. Example:
+`examples/mesh_modifiers/multiscale_refinement_study.rhai`.

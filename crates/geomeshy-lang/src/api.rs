@@ -1237,6 +1237,7 @@ pub fn register(e: &mut Engine) {
     register_face_surfaces(e);
     register_facial(e);
     register_facial_edit(e);
+    register_refinement(e);
     register_deform(e);
     register_rig(e);
     register_animation(e);
@@ -1906,5 +1907,164 @@ fn register_facial_edit(e:&mut Engine){
         for (k,v) in [("min_triangle_quality",q.min_triangle_quality),("mean_triangle_quality",q.mean_triangle_quality),
             ("max_symmetry_error",q.max_symmetry_error),("rms_symmetry_error",q.rms_symmetry_error)]{o.insert(k.into(),Dynamic::from_float(v));}
         Ok(o)
+    });
+}
+
+fn register_refinement(e:&mut Engine){
+    use geomeshy_mesh::refine::{Filter,RefineOptions};
+    fn options(m:Map)->Res<RefineOptions>{
+        let mut o=RefineOptions::default();
+        let (mut point,mut normal)=(None,None);
+        for (k,v) in &m{match k.as_str(){
+            "strength"=>o.strength=num(v)?,"iterations"=>o.iterations=count(v,"iterations")?,
+            "feature_angle"=>o.feature_angle=num(v)?,
+            "protect_layers"=>o.protect_layers=v.as_bool().map_err(|_|->Box<EvalAltResult>{"protect_layers must be bool".into()})?,
+            "color_seam"=>o.color_seam=Some(num(v)?),
+            "layers"=>{
+                let ar=v.read_lock::<Array>().ok_or("layers must be an array")?;
+                o.layers=ar.iter().map(|x|x.clone().try_cast::<rhai::ImmutableString>().map(|s|s.to_string()).ok_or_else(||"layer name must be a string".into())).collect::<Res<Vec<_>>>()?;
+            },
+            "range_sigma"=>o.range_sigma=num(v)?,"spike_threshold"=>o.spike_threshold=num(v)?,
+            "max_displacement"=>o.max_displacement=num(v)?,"compensation"=>o.compensation=num(v)?,
+            "plane_point"=>point=Some(pt(v)?),"plane_normal"=>normal=Some(pt(v)?),
+            other=>return err(format!("refine: unknown option '{other}'")),
+        }}
+        o.plane=match (point,normal){(Some(a),Some(b))=>Some((a,b)),(None,None)=>None,_=>return err("flatten requires both plane_point and plane_normal")};
+        Ok(o)
+    }
+    use geomeshy_mesh::refine::RefineMask;
+    e.register_type_with_name::<RefineMask>("RefineMask");
+    e.register_fn("spatial_mask",|m:&mut Mesh,p:Dynamic,r:Dynamic|->Res<RefineMask>{
+        serr(m.spatial_mask(&points(&p)?,num(&r)?))
+    });
+    e.register_fn("geodesic_mask",|m:&mut Mesh,seeds:Array,r:Dynamic,o:Map|->Res<RefineMask>{
+        let ids=seeds.iter().map(|d|count(d,"seed")).collect::<Res<Vec<_>>>()?;
+        serr(m.geodesic_mask(&ids,num(&r)?,&options(o)?))
+    });
+    e.register_fn("roughness_mask",|m:&mut Mesh,lo:Dynamic,hi:Dynamic,o:Map|->Res<RefineMask>{
+        serr(m.roughness_mask(num(&lo)?,num(&hi)?,&options(o)?))
+    });
+    e.register_fn("mask_invert",|m:&mut RefineMask|m.invert());
+    e.register_fn("mask_combine",|m:&mut RefineMask,b:RefineMask,mode:&str|->Res<RefineMask>{
+        serr(m.combine(&b,mode))
+    });
+    e.register_fn("mask_rebind",|m:&mut RefineMask,b:Mesh|->Res<RefineMask>{serr(m.rebind(&b))});
+    e.register_fn("mask_feather",|m:&mut RefineMask,r:Dynamic,o:Map|->Res<RefineMask>{
+        serr(m.feather(num(&r)?,&options(o)?))
+    });
+    e.register_fn("mask_stats",|m:&mut RefineMask|->Map{
+        let q=m.stats();let mut out=Map::new();
+        out.insert("vertices".into(),Dynamic::from(q.vertices as INT));
+        out.insert("affected".into(),Dynamic::from(q.affected as INT));
+        out.insert("maximum".into(),Dynamic::from_float(q.maximum));
+        out.insert("mean".into(),Dynamic::from_float(q.mean));out
+    });
+    e.register_fn("mask_weights",|m:&mut RefineMask|->Res<Array>{
+        if m.weights().len()>50_000{return err("mask weights: output limited to 50k vertices");}
+        Ok(m.weights().iter().map(|&w|Dynamic::from_float(w)).collect())
+    });
+    e.register_fn("refine_masked",|m:&mut Mesh,mode:&str,mask:RefineMask,o:Map|->Res<Mesh>{
+        serr(m.refine_masked(serr(Filter::parse(mode))?,&mask,&options(o)?))
+    });
+    e.register_fn("geodesic_polish",|m:&mut Mesh,seeds:Array,r:Dynamic,o:Map|->Res<Mesh>{
+        let ids=seeds.iter().map(|d|count(d,"seed")).collect::<Res<Vec<_>>>()?;
+        serr(m.geodesic_polish(&ids,num(&r)?,&options(o)?))
+    });
+    e.register_fn("adaptive_polish",|m:&mut Mesh,lo:Dynamic,hi:Dynamic,r:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.adaptive_polish(num(&lo)?,num(&hi)?,num(&r)?,&options(o)?))
+    });
+    e.register_fn("inflate_masked",|m:&mut Mesh,mask:RefineMask,amount:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.inflate_masked(&mask,num(&amount)?,&options(o)?))
+    });
+    e.register_fn("normal_polish",|m:&mut Mesh,sigma:Dynamic,passes:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.normal_polish(None,num(&sigma)?,count(&passes,"normal passes")?,&options(o)?))
+    });
+    e.register_fn("normal_polish",|m:&mut Mesh,mask:RefineMask,sigma:Dynamic,passes:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.normal_polish(Some(&mask),num(&sigma)?,count(&passes,"normal passes")?,&options(o)?))
+    });
+    e.register_fn("mask_preview",|m:&mut Mesh,mask:RefineMask|->Res<Mesh>{serr(m.mask_preview(&mask))});
+    use geomeshy_mesh::refine::DetailBand;
+    fn detail_bands(levels:Array,gains:Array)->Res<Vec<DetailBand>>{
+        if levels.len()!=gains.len()||levels.len()>8{return err("multiscale: matching levels/gains, at most 8 bands");}
+        levels.iter().zip(&gains).map(|(n,g)|Ok(DetailBand{passes:count(n,"diffusion passes")?,gain:num(g)?})).collect()
+    }
+    e.register_fn("multiscale_polish",|m:&mut Mesh,levels:Array,gains:Array,normal:bool,o:Map|->Res<Mesh>{
+        serr(m.multiscale_polish(&detail_bands(levels,gains)?,None,normal,&options(o)?))
+    });
+    e.register_fn("multiscale_polish",|m:&mut Mesh,mask:RefineMask,levels:Array,gains:Array,normal:bool,o:Map|->Res<Mesh>{
+        serr(m.multiscale_polish(&detail_bands(levels,gains)?,Some(&mask),normal,&options(o)?))
+    });
+    e.register_fn("detail_energy",|m:&mut Mesh,levels:Array,o:Map|->Res<Array>{
+        let spec=levels.iter().map(|n|Ok(DetailBand{passes:count(n,"passes")?,gain:1.})).collect::<Res<Vec<_>>>()?;
+        Ok(serr(m.detail_energy(&spec,&options(o)?))?.into_iter().map(|b|{
+            let mut m=Map::new();m.insert("passes".into(),Dynamic::from(b.passes as INT));
+            m.insert("rms".into(),Dynamic::from_float(b.rms));m.insert("maximum".into(),Dynamic::from_float(b.maximum));Dynamic::from_map(m)
+        }).collect())
+    });
+    e.register_fn("repair_patch",|m:&mut Mesh,mask:RefineMask,n:Dynamic,screen:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.repair_patch(&mask,count(&n,"solve steps")?,num(&screen)?,&options(o)?))
+    });
+    e.register_fn("restore_patch",|m:&mut Mesh,reference:Mesh,mask:RefineMask,o:Map|->Res<Mesh>{
+        serr(m.restore_patch(&reference,&mask,&options(o)?))
+    });
+    e.register_fn("refine_mask",|m:&mut Mesh,w:Array|->Res<RefineMask>{
+        if w.len()>250_000{return err("refine_mask: at most 250k weights");}
+        let w=w.iter().map(num).collect::<Res<Vec<_>>>()?;
+        serr(RefineMask::new(m,w))
+    });
+    e.register_fn("refinement_report",|m:&mut Mesh,reference:Mesh,o:Map|->Res<Map>{
+        let q=serr(m.refinement_report(&reference,&options(o)?))?;let mut out=Map::new();
+        for (k,v) in [("vertices",q.vertices),("triangles",q.triangles),("moved_vertices",q.moved_vertices)]{
+            out.insert(k.into(),Dynamic::from(v as INT));
+        }
+        for (k,v) in [("rms_displacement",q.rms_displacement),("p95_displacement",q.p95_displacement),
+            ("max_displacement",q.max_displacement),("max_face_rotation_deg",q.max_face_rotation_deg),
+            ("area_before",q.area_before),("area_after",q.area_after),
+            ("min_quality_before",q.min_quality_before),("min_quality_after",q.min_quality_after),
+            ("mean_quality_before",q.mean_quality_before),("mean_quality_after",q.mean_quality_after),
+            ("roughness_before",q.roughness_before),("roughness_after",q.roughness_after)]{
+            out.insert(k.into(),Dynamic::from_float(v));
+        }
+        for (k,v) in [("volume_before",q.volume_before),("volume_after",q.volume_after),
+            ("max_component_volume_relative_change",q.max_component_volume_relative_change)]{
+            out.insert(k.into(),v.map(Dynamic::from_float).unwrap_or(Dynamic::UNIT));
+        }
+        Ok(out)
+    });
+    e.register_fn("surface_deviation",|m:&mut Mesh,reference:Mesh,n:Dynamic|->Res<Map>{
+        let q=serr(m.surface_deviation(&reference,count(&n,"max samples")?))?;
+        let mut out=Map::new();
+        for (k,v) in [("forward",q.forward),("reverse",q.reverse)]{
+            let mut row=Map::new();row.insert("samples".into(),Dynamic::from(v.samples as INT));
+            row.insert("rms".into(),Dynamic::from_float(v.rms));row.insert("maximum".into(),Dynamic::from_float(v.maximum));
+            out.insert(k.into(),Dynamic::from_map(row));
+        }
+        Ok(out)
+    });
+    e.register_fn("refine_surface",|m:&mut Mesh,mode:&str,o:Map|->Res<Mesh>{
+        serr(m.refine_surface(serr(Filter::parse(mode))?,&options(o)?))
+    });
+    e.register_fn("brush_stroke",|m:&mut Mesh,mode:&str,p:Dynamic,radius:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.brush_stroke(serr(Filter::parse(mode))?,&points(&p)?,num(&radius)?,&options(o)?))
+    });
+    e.register_fn("bilateral_smooth",|m:&mut Mesh,s:Dynamic,n:Dynamic|->Res<Mesh>{
+        serr(m.refine_surface(Filter::Bilateral,&RefineOptions{strength:num(&s)?,iterations:count(&n,"iterations")?,..Default::default()}))
+    });
+    e.register_fn("taubin_smooth",|m:&mut Mesh,s:Dynamic,mu:Dynamic,n:Dynamic|->Res<Mesh>{
+        let s=num(&s)?;let mu=num(&mu)?;
+        if s<=0.||mu>0.{return err("taubin_smooth: positive lambda and nonpositive mu required");}
+        serr(m.refine_surface(Filter::Taubin,&RefineOptions{strength:s,compensation:-mu/s,iterations:count(&n,"iterations")?,..Default::default()}))
+    });
+    e.register_fn("preserve_volume",|m:&mut Mesh,reference:Mesh,amount:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.preserve_volume(&reference,num(&amount)?,&options(o)?))
+    });
+    e.register_fn("remove_spikes",|m:&mut Mesh,t:Dynamic|->Res<Mesh>{
+        serr(m.refine_surface(Filter::Despeckle,&RefineOptions{spike_threshold:num(&t)?,..Default::default()}))
+    });
+    e.register_fn("smooth_colors",|m:&mut Mesh,s:Dynamic,n:Dynamic|->Res<Mesh>{
+        serr(m.smooth_colors(&RefineOptions{strength:num(&s)?,iterations:count(&n,"iterations")?,..Default::default()},0.25))
+    });
+    e.register_fn("smooth_colors",|m:&mut Mesh,o:Map,sigma:Dynamic|->Res<Mesh>{
+        serr(m.smooth_colors(&options(o)?,num(&sigma)?))
     });
 }
