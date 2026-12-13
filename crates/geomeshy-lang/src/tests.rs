@@ -398,3 +398,20 @@ fn spine_field_is_available_to_rhai(){
     assert_eq!(m.f.len(),12);
     assert!((m.volume()-0.01).abs()<1e-10);
 }
+
+#[test]
+fn rig_and_skin_are_registered(){
+    let m=mesh(r#"
+        let r=rig();
+        r.bone("root","",[0,0,0],[0,1,0]);
+        r.bone("tip","root",[0,1,0],[0,2,0]);
+        let m=box(0.2,2,0.2).move(0,1,0);
+        let s=m.bind_distance(r,0.05,4);
+        let p=r.bind_pose();
+        p.rotate_bone("root",[0,0,1],90);
+        s.skin_pose(p)
+    "#);
+    assert_eq!(m.f.len(),12);
+    assert!(m.bounds().0.x< -1.9);
+    assert!((m.volume()-0.08).abs()<1e-9);
+}

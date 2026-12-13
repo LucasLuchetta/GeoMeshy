@@ -1184,6 +1184,7 @@ pub fn register(e: &mut Engine) {
     register_spatial(e);
     register_sculpt(e);
     register_deform(e);
+    register_rig(e);
     register_skeleton(e);
 }
 
@@ -1574,4 +1575,49 @@ fn register_deform(e:&mut Engine){
         let anchors:Vec<_>=ids.into_iter().zip(offsets).collect();
         serr(m.laplacian_deform(&anchors,count(&n,"iterations")?))
     });
+}
+
+fn register_rig(e:&mut Engine){
+    use geomeshy_mesh::rig::{Rig,Pose,Skin};
+    e.register_type_with_name::<Rig>("Rig")
+        .register_get("bone_count",|r:&mut Rig|r.bones().len() as INT);
+    e.register_fn("rig",Rig::new);
+    e.register_fn("bone",|r:&mut Rig,name:&str,parent:&str,p:Dynamic,tip:Dynamic|->Res<()>{
+        serr(r.add(name,if parent.is_empty(){None}else{Some(parent)},pt(&p)?,pt(&tip)?))
+    });
+    e.register_type_with_name::<Pose>("Pose");
+    e.register_fn("bind_pose",|r:&mut Rig|->Res<Pose>{serr(r.pose())});
+    e.register_fn("rotate_bone",|p:&mut Pose,name:&str,axis:Dynamic,degrees:Dynamic|->Res<()>{
+        serr(p.rotate(name,pt(&axis)?,num(&degrees)?))
+    });
+    e.register_fn("translate_bone",|p:&mut Pose,name:&str,d:Dynamic|->Res<()>{
+        serr(p.translate(name,pt(&d)?))
+    });
+    e.register_fn("joint_position",|p:&mut Pose,name:&str|->Res<Vec3>{serr(p.joint_position(name))});
+    e.register_type_with_name::<Skin>("Skin")
+        .register_get("vertex_count",|s:&mut Skin|s.weights().len() as INT);
+    e.register_fn("bind_distance",|m:&mut Mesh,r:Rig,radius:Dynamic,power:Dynamic|->Res<Skin>{
+        serr(Skin::bind_distance(m,&r,num(&radius)?,num(&power)?))
+    });
+    e.register_fn("skin_weights",|s:&mut Skin,i:Dynamic|->Res<Map>{
+        let i=count(&i,"vertex")?;
+        let w=s.weights().get(i).ok_or("skin: vertex index out of range")?;
+        let mut out=Map::new();
+        out.insert("joints".into(),Dynamic::from_array(w.joints.iter().map(|&j|Dynamic::from(j as INT)).collect()));
+        out.insert("weights".into(),Dynamic::from_array(w.weights.iter().map(|&w|Dynamic::from_float(w)).collect()));
+        Ok(out)
+    });
+    e.register_fn("set_weights",|s:&mut Skin,i:Dynamic,joints:Array,weights:Array|->Res<()>{
+        if joints.len()!=weights.len(){return err("skin: joint and weight counts differ");}
+        let v=joints.iter().zip(&weights).map(|(j,w)|Ok((count(j,"joint")?,num(w)?))).collect::<Res<Vec<_>>>()?;
+        serr(s.set_weights(count(&i,"vertex")?,&v))
+    });
+    e.register_fn("smooth_weights",|s:&mut Skin,strength:Dynamic,n:Dynamic|->Res<Skin>{
+        serr(s.smooth(num(&strength)?,count(&n,"iterations")?))
+    });
+    e.register_fn("transfer_weights",|s:&mut Skin,target:Mesh,max:Dynamic|->Res<Skin>{
+        serr(s.transfer(&target,num(&max)?))
+    });
+    e.register_fn("skin_pose",|s:&mut Skin,p:Pose|->Res<Mesh>{serr(s.deform(&p))});
+    e.register_fn("rest_mesh",|s:&mut Skin|->Mesh{s.mesh().clone()});
 }

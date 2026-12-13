@@ -321,3 +321,40 @@ No guarantee of local volume preservation, especially around tight bends.
 
 Example: [deformation_fields.rhai](../examples/mesh_modifiers/deformation_fields.rhai)
 compares the same source mesh under lattice, RBF and spine deformation.
+
+## Rigging and skinning
+
+The animation rig is separate from the geometric skeleton graph. It has a
+single root, parent-before-child insertion, named bones, and world-space
+rest joint/tip coordinates. Rest bone axes are world-aligned, not automatically
+aligned to segment direction. Up to 256 bones.
+
+```rhai
+let r=rig();
+r.bone("root","",[0,0,0],[0,1,0]);
+r.bone("child","root",[0,1,0],[0,2,0]);
+let skin=model.bind_distance(r,0.05,4);
+let pose=r.bind_pose();
+pose.rotate_bone("child",[0,0,1],30);
+skin.skin_pose(pose)
+```
+
+- `bone`: empty parent means root, otherwise existing parent name.
+- `bind_pose`, `rotate_bone(name,axis,degrees)`, `translate_bone(name,delta)`,
+  `joint_position(name)`: hierarchical local pose; setters replace the
+  respective local rotation/translation rather than accumulating.
+- `bind_distance(rig,radius,power)`: inverse distance to rest segments,
+  regularized by radius (meters), power 1..8; strongest four influences.
+  No visibility, volumetric heat diffusion or anatomy-specific constraints.
+- `skin_weights(vertex)`, `set_weights(vertex,joints,weights)`:
+  inspect/edit zero-based indices; normalize and keep strongest four.
+- `smooth_weights(strength,iterations)`: indexed Jacobi weight smoothing,
+  1..16 iterations, no implicit weld.
+- `transfer_weights(target,max_distance)`: nearest-surface barycentric
+  weight transfer to another rest mesh; errors on misses.
+- `skin_pose(pose)`: linear blend skinning, returns a baked Mesh.
+  `rest_mesh()` returns the immutable bind geometry as a Mesh.
+
+Skin and pose hierarchies must match exactly. Skinning preserves topology
+and attributes, rejects collapsed triangles and non-finite positions,
+but has no collision or volume guarantee. Pose data is separate from Mesh.
