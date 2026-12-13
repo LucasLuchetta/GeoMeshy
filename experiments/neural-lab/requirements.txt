@@ -1,0 +1,17 @@
+# Direct dependencies of the lab, pinned. CPU-only torch comes from the PyTorch CPU index
+# (see scripts/install.ps1); requirements.lock.txt is the full resolved freeze of a working env.
+torch==2.5.1+cpu
+numpy==1.26.4
+scipy==1.14.1
+scikit-image==0.24.0
+Pillow==10.4.0
+trimesh==4.5.3
+transformers==4.46.3
+einops==0.7.0
+omegaconf==2.3.0
+huggingface-hub==0.26.5
+safetensors==0.4.5
+psutil==6.1.0
+xatlas==0.0.9
+fast-simplification==0.1.7
+pytest==8.3.4

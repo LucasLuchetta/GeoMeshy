@@ -5,6 +5,8 @@ a compact declarative language for static assemblies, Rhai for computed models,
 fixed-view CPU renders, geometry checks and GLB/OBJ/STL exports. It needs no GPU,
 Blender or image-generation service.
 
+For image-based characters, see the experimental [local CPU reconstruction workflow](experiments/neural-lab/README.md).
+
 ## Gallery
 
 ### Island and village

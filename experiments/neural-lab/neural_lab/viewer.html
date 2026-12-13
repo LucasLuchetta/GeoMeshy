@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GeoMeshy · character review</title>
+<!-- @LICENSE@ -->
+<style>
+body{margin:0;background:#202329;color:#faf5e9;font:15px system-ui}
+nav{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);display:flex;gap:7px}
+button{border:1px solid #ffffff36;border-radius:8px;padding:10px 14px;background:#303338;color:inherit;cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#eed19d;color:#221d18}
+canvas{display:block;touch-action:none;cursor:grab}
+header{position:fixed;top:20px;left:20px;pointer-events:none}
+small{display:block;color:#cbc8bf;margin-top:5px}
+</style>
+<header>GeoMeshy · character review<small id="status">Loading…</small></header>
+<nav><button id="play">Pause</button><button id="face">Face</button><button id="bones">Bones</button><button id="clay">Clay</button></nav>
+<script type="importmap">{"imports":@IMPORTS@}</script>
+<script type="module">
+import * as T from "three";
+import {GLTFLoader} from "loader";
+const el=id=>document.getElementById(id);
+const renderer=new T.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const canvas=renderer.domElement;
+document.body.append(canvas);
+const camera=new T.OrthographicCamera(-1,1,1,-1,.01,20);
+const scene=new T.Scene();
+const key=new T.DirectionalLight(0xfff1e1,1.95);
+key.position.set(-3,5,5);
+scene.add(key,new T.HemisphereLight(0xffffff,0xc3c0be,1.48));
+const glb=Uint8Array.from(atob("@GLB@"),c=>c.charCodeAt(0));
+new GLTFLoader().parse(glb.buffer,"",model=>{
+  scene.add(model.scene);
+  const mesh=model.scene.getObjectByProperty("isSkinnedMesh",true);
+  const material=mesh.material, clay=new T.MeshStandardMaterial({color:0xd4c9bb,roughness:.84});
+  const skeleton=new T.SkeletonHelper(model.scene);
+  skeleton.material.depthTest=false;
+  skeleton.renderOrder=3;
+  skeleton.visible=false;
+  scene.add(skeleton);
+  const mixer=new T.AnimationMixer(model.scene);
+  const clip=mixer.clipAction(model.animations[0]).play();
+  el("status").textContent=mesh.geometry.index.count/3+" triangles · "+mesh.skeleton.bones.length+" joints · Drag to rotate";
+  let zoom=false;
+  function resize(){
+    const aspect=innerWidth/innerHeight, h=(zoom?.34:1.13)*Math.max(1,.85/aspect);
+    Object.assign(camera,{left:-h*aspect,right:h*aspect,top:h,bottom:-h});
+    camera.position.set(0,zoom?1.52:.84,4);
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth,innerHeight);
+  }
+  resize();
+  window.addEventListener("resize",resize);
+  canvas.onpointerdown=e=>canvas.setPointerCapture(e.pointerId);
+  canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)) model.scene.rotation.y+=e.movementX*.012};
+  el("play").onclick=e=>{clip.paused=!clip.paused;e.target.textContent=clip.paused?"Play":"Pause"};
+  el("bones").onclick=e=>e.target.setAttribute("aria-pressed",skeleton.visible=!skeleton.visible);
+  el("face").onclick=e=>{zoom=!zoom;e.target.textContent=zoom?"Body":"Face";resize()};
+  el("clay").onclick=e=>{mesh.material=mesh.material===material?clay:material;e.target.setAttribute("aria-pressed",mesh.material===clay)};
+  const clock=new T.Clock();
+  renderer.setAnimationLoop(()=>{mixer.update(Math.min(.1,clock.getDelta()));renderer.render(scene,camera)});
+},e=>{el("status").textContent=e.message});
+</script></html>

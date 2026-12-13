@@ -1,0 +1,26 @@
+name: Local character checks
+on:
+  pull_request:
+    paths:
+      - 'experiments/neural-lab/**'
+      - '.github/workflows/neural-lab.yml'
+permissions:
+  contents: read
+jobs:
+  geometry:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: experiments/neural-lab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install geometry dependencies without neural weights
+        run: |
+          grep -E '^(numpy|scipy|scikit-image|Pillow|trimesh|psutil|xatlas|fast-simplification|pytest)==' requirements.txt > "$RUNNER_TEMP/geometry.txt"
+          python -m pip install -r "$RUNNER_TEMP/geometry.txt"
+      - run: rustc --edition=2021 --test contacts.rs -o "$RUNNER_TEMP/test-contacts" && "$RUNNER_TEMP/test-contacts"
+      - run: python -m pytest -q tests
