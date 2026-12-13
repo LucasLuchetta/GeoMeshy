@@ -92,7 +92,7 @@ Use [api.rs](../crates/geomeshy-lang/src/api.rs) to check overloaded signatures 
 | Architecture | arch::hall, wall, watchtower, house, pagoda (all in arch:: module) |
 | Inspection | check(mesh), penetration (check signature), mesh.triangles, mesh.vertex_count |
 
-Mesh modifier semantics, bounds and examples: [mesh-modifiers.md](mesh-modifiers.md). Subdivision increases geometry, patterns duplicate geometry, and closed topology does not prove lack of self-intersections. No automatic retopology, general UV unwrap or skeletal deformation in the main Rust path is documented. Do not mistake SDF cut for arbitrary triangle-mesh CSG.
+Mesh modifier semantics, bounds and examples: [mesh-modifiers.md](mesh-modifiers.md). Subdivision increases geometry, patterns duplicate geometry, and closed topology does not prove lack of self-intersections. No automatic quad retopology, general UV unwrap or skeletal deformation in the main Rust path is documented. Do not mistake SDF cut for arbitrary triangle-mesh CSG.
 
 Recipe selection:
 

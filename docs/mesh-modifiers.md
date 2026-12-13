@@ -57,7 +57,7 @@ See `examples/mesh_modifiers/showcase.rhai` and
 ## Next milestones
 
 - General edge bevel, face inset and semantic edge selectors.
-- QEM decimation with boundary/material constraints.
+- Extend QEM with crease constraints, error metrics and optional color tolerance.
 - Explicit UV storage, UV unwrap and textured GLB/OBJ export.
 - Robust triangle-mesh CSG, clearance and cross-section queries.
 - Curve/lattice deformation and custom-profile sweeps.
@@ -81,7 +81,7 @@ See `examples/mesh_modifiers/showcase.rhai` and
   geometric error bound, vertex-manifoldness, symmetry or self-intersection freedom.
 
 ```rhai
-let low = icosphere(1.0, 3).decimate_qem(400);
+let low = icosphere(1.0, 3, 0xaaaaaa).decimate_qem(400);
 let b = box(1,1,1).select_facing([0,-1,0],1);
 let t = box(1,1,1).select_facing([0,1,0],1);
 join([b,t]).bridge_boundaries(0,1,0xaaaaaa)

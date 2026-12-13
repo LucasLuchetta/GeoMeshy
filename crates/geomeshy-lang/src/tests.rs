@@ -257,7 +257,7 @@ fn skeleton_skin_wrap_is_available_to_rhai() {
 
 #[test]
 fn native_decimation_and_stitching_are_available() {
-    let m = mesh("icosphere(1.0, 2).decimate_qem(160)");
+    let m = mesh("icosphere(1.0, 2, 0xaaaaaa).decimate_qem(160)");
     assert!(m.f.len() <= 160);
     let m = mesh(r#"
         let b = box(1,1,1).select_facing([0,-1,0],1);

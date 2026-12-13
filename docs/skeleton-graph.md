@@ -39,8 +39,8 @@ Example: [examples/skeleton/arm_and_hand.rhai](../examples/skeleton/arm_and_hand
 
 ## Known limits (next PRs)
 
-- The original `build()` limbs overlap at branch points (hidden by joint blobs); there is no seam reconstruction or ring bridging yet. `loft` already returns per-ring vertex indices in Rust (`Lofted.rings`) for that stage.
-- No quad topology, retopology, polygon-budget control, rigging or skin weights. Output is triangles.
+- The original `build()` limbs overlap at branch points (hidden by joint blobs); there is no automatic seam reconstruction at graph junctions. Generic equal-size boundary bridging is available separately. `loft` already returns per-ring vertex indices in Rust (`Lofted.rings`) for that stage.
+- No quad topology, automatic quad retopology, rigging or skin weights; explicit triangle ceilings and QEM reduction are available. Output is triangles.
 - Radius/width/depth are interpolated linearly between nodes; positions use the chosen curve.
 - Not a human generator: a graph that looks like a body is a modeling choice, not an anatomy library.
 
@@ -72,5 +72,8 @@ Example: [organic_humanoid.rhai](../examples/skeleton/organic_humanoid.rhai).
 This is an anatomy blockout, not a finished character. Features smaller than
 the grid spacing may disappear, nearby limbs can fuse, orientation uses a
 front-axis reference (not a fully transported cross-section), and the approximate
-field does not guarantee manifoldness for arbitrary inputs. No quad remeshing,
-explicit ring stitching, skin weights, UVs or rig export are provided yet.
+field does not guarantee manifoldness for arbitrary inputs. No quad remeshing, automatic graph-junction stitching, skin weights, UVs or rig export are provided yet.
+
+## Low-poly budget experiment
+
+[organic_humanoid_lowpoly.rhai](../examples/skeleton/organic_humanoid_lowpoly.rhai) applies `.decimate_qem(2000)` to the existing graph skin. It either returns at most 2000 triangles or errors if constraints prevent the target. It is not a guarantee of facial or hand detail. See [mesh modifiers](mesh-modifiers.md#explicit-stitching-and-triangle-reduction).
