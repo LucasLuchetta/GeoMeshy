@@ -20,7 +20,7 @@ pub struct FacialCamera {
     pub pivot:Vec3,
 }
 impl FacialCamera {
-    fn check(self)->Result<(),String>{
+    pub(super) fn check(self)->Result<(),String>{
         if ![self.yaw_deg,self.pitch_deg,self.roll_deg,self.scale,self.cx,self.cy]
             .iter().all(|v|v.is_finite())
             || self.yaw_deg.abs()>180. || self.pitch_deg.abs()>85.
@@ -32,7 +32,7 @@ impl FacialCamera {
         }
         Ok(())
     }
-    fn basis(self)->(Vec3,Vec3,Vec3){
+    pub(super) fn basis(self)->(Vec3,Vec3,Vec3){
         let (sy,cy)=self.yaw_deg.to_radians().sin_cos();
         let (sp,cp)=self.pitch_deg.to_radians().sin_cos();
         let (sr,cr)=self.roll_deg.to_radians().sin_cos();
@@ -57,7 +57,7 @@ impl FacialCamera {
         Ok(uv)
     }
     /// Return an origin and a unit viewing direction for one image pixel.
-    fn ray(self,uv:[f64;2])->Result<(Vec3,Vec3),String>{
+    pub(super) fn ray(self,uv:[f64;2])->Result<(Vec3,Vec3),String>{
         self.check()?;
         if uv.iter().any(|v|!v.is_finite()||v.abs()>1e6){
             return Err("facial camera: invalid pixel".into());

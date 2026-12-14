@@ -803,3 +803,36 @@ fn facial_multiview_study_executes(){
     assert!(m.boundary_loops().unwrap().is_empty());
     assert!(m.grp().iter().any(|g|g.name=="anatomical_face_v5_skin"));
 }
+
+#[test]
+fn facial_contour_rhai_calibration_and_masks(){
+    let mut e=rhai::Engine::new();crate::api::register(&mut e);
+    assert!(e.eval::<bool>(r#"
+        let p=facial_preset_v5("neutral");
+        let c=#{yaw:0,roll:8,scale:1000,cx:200,cy:200};
+        let l=project_facial_landmarks(p.face,p.detail,c);
+        let q=calibrate_facial_camera(p.face,p.detail,#{yaw:0},l);
+        let r=#{crop:[0,0,400,400],width:16,height:16,depth_samples:24};
+        let rows=render_facial_silhouette(p.face,p.detail,c,r);
+        let m=compare_facial_silhouette(p.face,p.detail,c,r,rows);
+        q.rms_pixels<0.00001 && m.iou==1.0
+    "#).unwrap());
+}
+#[test]
+fn facial_contour_fit_rhai_returns_diagnostics(){
+    let mut e=rhai::Engine::new();crate::api::register(&mut e);
+    assert!(e.eval::<bool>(r#"
+        let p=facial_preset_v5("neutral");
+        let r=#{crop:[0,0,400,400],width:16,height:16,depth_samples:24};
+        let target=p.face;
+        target.width=target.height*0.80;
+        let views=[];
+        for yaw in [0,90]{
+            let c=#{yaw:yaw,scale:1000,cx:200,cy:200};
+            let rows=render_facial_silhouette(target,p.detail,c,r);
+            views.push(#{camera:c,raster:r,rows:rows});
+        }
+        let fit=fit_facial_contours(p.face,p.detail,views,#{passes:1});
+        fit.final_loss<=fit.initial_loss && fit.final_metrics.len()==2 && fit.evaluations<=18
+    "#).unwrap());
+}

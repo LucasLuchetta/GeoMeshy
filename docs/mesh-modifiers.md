@@ -1142,3 +1142,73 @@ This is a calibrated landmark fitting foundation, not an end-to-end neural
 image-to-3D reconstruction system. The V5 mesh validation still applies
 after fitting; a low fitting error does not guarantee a valid or attractive
 mesh.
+
+## Facial contour fitting and orthographic calibration
+
+This extension reuses the V5 procedural field and the calibrated multiview
+camera model. It does not import a mesh, run neural inference or perform
+differentiable rendering. It samples the actual implicit skin field with
+bounded uniform ray samples; the field is not assumed to be a true SDF.
+
+### Calibration
+
+`calibrate_facial_camera(face, detail, seed, targets)` estimates the
+orthographic scale, in-plane roll and image center from 3..25 named 2D
+anchor observations and the current procedural 3D anchors. Yaw, pitch
+and pivot are fixed. Non-collinear active correspondences are required.
+Returns camera, rms_pixels, max_error_pixels and active_points. Incorrect
+reference correspondences or a mismatched initial face can bias calibration.
+No perspective calibration, automatic landmark detection or lens distortion.
+
+### Raster and metrics
+
+A raster map contains crop: [left,top,width,height] in original pixels,
+width/height: 16..64 samples each, depth_samples: 24..96. The renderer
+samples the skin only (no separate eyeballs, hair, neck or accessories).
+Target rows contain # (foreground) and . (background). They must contain
+both foreground/background with at least one background border pixel
+around the entire mask. Use the same crop and camera for both sides.
+
+- render_facial_silhouette(face,detail,camera,raster) returns binary rows.
+- compare_facial_silhouette(face,detail,camera,raster,rows) returns
+  iou, soft_iou, mean_absolute_error, boundary_chamfer and
+  predicted_touches_border. Chamfer is the symmetric mean nearest boundary
+  pixel-center distance divided by raster diagonal. Internal native
+  coverage is continuous; Rhai target rows are binary.
+
+### Joint optimizer
+
+fit_facial_contours(face,detail,views,config) accepts 2..4 nonparallel
+calibrated views. Each view includes camera, raster, rows, optional
+weight (0.001..100), normalization (head height in pixels, defaults to
+crop height), and optional landmarks with the existing [u,v,confidence]
+format. Eight bounded controls: width/height, depth/height, jaw, cheek,
+nose, nasal_tip, jaw_plane and cheek_plane. Height, cameras, mesh sampling
+resolution and triangle cap are fixed.
+
+Config: passes 1..6, silhouette_weight 0.01..100, landmark_weight 0..100,
+regularization 0..1, sample_budget 1..30000000. Defaults: 3, 1, 2, 0.005,
+8000000. A conservative field-sample bound is checked before fitting;
+actual work also includes bounded landmark evaluations and validation.
+The loss combines soft IoU, mean absolute coverage error, crop-border
+penalty, normalized squared landmark residuals and a shape prior.
+Only the combined loss is guaranteed nonincreasing. Individual metrics
+can worsen. Returns face/detail, initial_loss/final_loss,
+initial_metrics/final_metrics, initial_landmark_rms/final_landmark_rms,
+evaluations, accepted_steps and sample_upper_bound.
+
+Open tools/facial-silhouette-annotator.html locally to mark a closed
+head outline and export mask rows and crop. Combine those with calibrated
+camera data from the previous landmark annotator. Remove hair/neck and
+accessories from reference masks. The tool does not segment images or
+validate every possible self-crossing outline.
+
+PowerShell synthetic study:
+```powershell
+cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/facial_contour_fit_study.rhai --out out/face_contours
+Start-Process .\tools\facial-silhouette-annotator.html
+```
+
+The coarse raster can miss narrow features; this is a shape fitting proxy,
+not a guarantee of exact silhouette reproduction or artistic quality.
+Build the final V5 mesh and inspect actual multi-view renders and geometry.

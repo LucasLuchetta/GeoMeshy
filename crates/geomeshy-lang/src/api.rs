@@ -1939,6 +1939,115 @@ fn register_facial(e:&mut Engine){
         }
         Ok(out)
     }
+    fn camera_map(c:sdf::FacialCamera)->Map{
+        let mut m=Map::new();
+        for(k,v)in [("yaw",c.yaw_deg),("pitch",c.pitch_deg),("roll",c.roll_deg),
+            ("scale",c.scale),("cx",c.cx),("cy",c.cy)]{m.insert(k.into(),Dynamic::from_float(v));}
+        if let Some(v)=c.distance{m.insert("distance".into(),Dynamic::from_float(v));}
+        m.insert("pivot".into(),Dynamic::from(c.pivot));m
+    }
+    fn raster_options(m:&Map)->Res<sdf::SilhouetteRaster>{
+        let mut r=sdf::SilhouetteRaster{crop:[0.,0.,800.,800.],width:24,height:24,depth_samples:40};
+        for(k,v)in m{match k.as_str(){
+            "crop"=>{let a=nums(v)?;if a.len()!=4{return err("silhouette crop: expected [x,y,width,height]");}
+                r.crop=[a[0],a[1],a[2],a[3]];},
+            "width"=>r.width=count(v,"raster width")?,
+            "height"=>r.height=count(v,"raster height")?,
+            "depth_samples"=>r.depth_samples=count(v,"ray samples")?,
+            other=>return err(format!("facial silhouette: unknown raster option '{other}'")),
+        }}
+        Ok(r)
+    }
+    fn mask_rows(v:&Dynamic)->Res<Vec<String>>{
+        let a=v.read_lock::<Array>().ok_or("facial silhouette: expected array of row strings")?;
+        if a.len()>64{return err("facial silhouette: at most 64 rows");}
+        let mut out=Vec::new();
+        for x in a.iter(){
+            let s=x.clone().try_cast::<rhai::ImmutableString>().ok_or("facial silhouette: expected string row")?;
+            if s.len()>64{return err("facial silhouette: at most 64 columns");}
+            out.push(s.to_string());
+        }
+        Ok(out)
+    }
+    fn metrics_map(m:sdf::SilhouetteMetrics)->Map{
+        let mut out=Map::new();
+        for(k,v)in [("iou",m.iou),("soft_iou",m.soft_iou),
+            ("mean_absolute_error",m.mean_absolute_error),("boundary_chamfer",m.boundary_chamfer)]{
+            out.insert(k.into(),Dynamic::from_float(v));
+        }
+        out.insert("predicted_touches_border".into(),Dynamic::from(m.predicted_touches_border));out
+    }
+    e.register_fn("calibrate_facial_camera",|o:Map,d:Map,seed:Map,targets:Map|->Res<Map>{
+        if !(3..=25).contains(&targets.len()){return err("facial calibration: 3..25 target anchors required");}
+        let l=serr(sdf::anatomical_face_v5_landmarks(anatomical_options(o)?,detail_options(d)?))?;
+        let mut points=Vec::new();
+        for(k,v)in &targets{
+            let p=l.get(k.as_str()).ok_or_else(||format!("unknown facial anchor '{k}'"))?;
+            points.push((*p,mv_observation(v)?));
+        }
+        let fit=serr(sdf::calibrate_facial_orthographic(mv_camera(&seed)?,&points))?;
+        let mut m=Map::new();
+        m.insert("camera".into(),Dynamic::from_map(camera_map(fit.camera)));
+        m.insert("rms_pixels".into(),Dynamic::from_float(fit.rms_pixels));
+        m.insert("max_error_pixels".into(),Dynamic::from_float(fit.max_error_pixels));
+        m.insert("active_points".into(),Dynamic::from(fit.active_points as INT));Ok(m)
+    });
+    e.register_fn("render_facial_silhouette",|o:Map,d:Map,camera:Map,raster:Map|->Res<Array>{
+        let m=serr(sdf::render_facial_silhouette(anatomical_options(o)?,detail_options(d)?,
+            mv_camera(&camera)?,raster_options(&raster)?))?;
+        Ok(m.rows().into_iter().map(Dynamic::from).collect())
+    });
+    e.register_fn("compare_facial_silhouette",|o:Map,d:Map,camera:Map,raster:Map,rows:Dynamic|->Res<Map>{
+        let r=raster_options(&raster)?;
+        let target=serr(sdf::silhouette_from_rows(r,&mask_rows(&rows)?))?;
+        let pred=serr(sdf::render_facial_silhouette(anatomical_options(o)?,detail_options(d)?,mv_camera(&camera)?,r))?;
+        Ok(metrics_map(serr(sdf::compare_facial_silhouettes(&target,&pred))?))
+    });
+    e.register_fn("fit_facial_contours",|o:Map,d:Map,views:Array,cfg:Map|->Res<Map>{
+        if !(2..=4).contains(&views.len()){return err("facial contours: 2..4 views required");}
+        let mut v=Vec::new();
+        for item in views{
+            let m=mv_map(&item)?;
+            if m.keys().any(|k|!matches!(k.as_str(),"camera"|"raster"|"rows"|"weight"|"normalization"|"landmarks")){
+                return err("facial contours: unknown view option");
+            }
+            let camera=mv_camera(&mv_map(m.get("camera").ok_or("facial contours: camera required")?)?)?;
+            let raster=raster_options(&mv_map(m.get("raster").ok_or("facial contours: raster required")?)?)?;
+            let rows=mask_rows(m.get("rows").ok_or("facial contours: rows required")?)?;
+            let target=serr(sdf::silhouette_from_rows(raster,&rows))?;
+            let weight=m.get("weight").map(num).transpose()?.unwrap_or(1.);
+            let normalization=m.get("normalization").map(num).transpose()?.unwrap_or(raster.crop[3]);
+            let mut landmarks=std::collections::BTreeMap::new();
+            if let Some(l)=m.get("landmarks"){
+                let l=mv_map(l)?;
+                if l.len()>25{return err("facial contours: too many landmarks");}
+                for(k,p)in &l{landmarks.insert(k.to_string(),mv_observation(p)?);}
+            }
+            v.push(sdf::FacialContourView{camera,target,weight,normalization,landmarks});
+        }
+        let mut c=sdf::ContourFitOptions::default();
+        for(k,v)in &cfg{match k.as_str(){
+            "passes"=>c.passes=count(v,"fit passes")?,
+            "silhouette_weight"=>c.silhouette_weight=num(v)?,
+            "landmark_weight"=>c.landmark_weight=num(v)?,
+            "regularization"=>c.regularization=num(v)?,
+            "sample_budget"=>c.sample_budget=count(v,"sample budget")?,
+            other=>return err(format!("facial contours: unknown fit option '{other}'")),
+        }}
+        let fit=serr(sdf::fit_facial_contours(anatomical_options(o)?,detail_options(d)?,&v,c))?;
+        let mut m=Map::new();
+        m.insert("face".into(),Dynamic::from_map(face_map(fit.face)));
+        m.insert("detail".into(),Dynamic::from_map(detail_map(fit.detail)));
+        for(k,v)in [("initial_loss",fit.initial_loss),("final_loss",fit.final_loss),
+            ("initial_landmark_rms",fit.initial_landmark_rms),("final_landmark_rms",fit.final_landmark_rms)]{
+            m.insert(k.into(),Dynamic::from_float(v));
+        }
+        m.insert("initial_metrics".into(),Dynamic::from_array(fit.initial_metrics.into_iter().map(|m|Dynamic::from_map(metrics_map(m))).collect()));
+        m.insert("final_metrics".into(),Dynamic::from_array(fit.final_metrics.into_iter().map(|m|Dynamic::from_map(metrics_map(m))).collect()));
+        for(k,v)in [("evaluations",fit.evaluations),("accepted_steps",fit.accepted_steps),
+            ("sample_upper_bound",fit.sample_upper_bound)]{m.insert(k.into(),Dynamic::from(v as INT));}
+        Ok(m)
+    });
     e.register_fn("project_facial_landmarks",|o:Map,d:Map,camera:Map|->Res<Map>{
         Ok(serr(sdf::project_facial_landmarks(anatomical_options(o)?,detail_options(d)?,mv_camera(&camera)?))?
             .into_iter().map(|(k,p)|(k.into(),Dynamic::from_array(p.into_iter().map(Dynamic::from_float).collect()))).collect())
