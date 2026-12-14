@@ -81,7 +81,7 @@ pub fn cranial_point(o:FaceOptions,theta:f64,y:f64)->Vec3{
     let chin=0.075*gauss(x,y,0.,0.16,0.26,0.07);
     let mut envelope=z*ring;
     if o.mathematical && front>0. {
-        // Explicit sloping planes in normalized head coordinates. Compact
+        // Explicit sloping planes in normalized head coordinates. Local
         // smooth gates limit their influence away from the intended region.
         let jaw_weight=gauss(ax,y,0.58,0.24,0.20,0.09)*gate;
         let cheek_weight=gauss(ax,y,0.54,0.46,0.17,0.08)*gate;
@@ -117,7 +117,12 @@ fn regions(o:FaceOptions)->[Rect;3]{
      Rect{a:n/2+n/32,b:n/2+n/8,c:j*8/16,d:j*11/16},
      Rect{a:n/2-n/8,b:n/2+n/8,c:j*3/16,d:j*6/16}]
 }
-fn theta(o:FaceOptions,i:f64)->f64{TAU*i/o.segments as f64-PI}
+fn theta(o:FaceOptions,i:f64)->f64{
+    let a=TAU*i/o.segments as f64-PI;
+    // Make room at the nasal canthus for closer-set eyes without altering
+    // ring topology. This smooth odd warp is negligible at the outer orbit.
+    if o.mathematical {a-0.38*a.sin()*(-(a/0.32).powi(2)).exp()}else{a}
+}
 fn center(o:FaceOptions,r:Rect)->Vec3{
     cranial_point(o,theta(o,(r.a+r.b) as f64*0.5),(r.c+r.d) as f64*0.5/o.rows as f64)
 }
