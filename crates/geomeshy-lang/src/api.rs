@@ -1967,6 +1967,12 @@ fn register_refinement(e:&mut Engine){
     e.register_fn("sculpt_layer",|m:&mut Mesh,edited:Mesh,mask:RefineMask,gain:Dynamic,o:Map|->Res<Mesh>{
         serr(m.artistic_layer(&edited,&mask,num(&gain)?,&options(o)?))
     });
+    e.register_fn("material_boundary_mask",|m:&mut Mesh,threshold:Dynamic,layers:bool,o:Map|->Res<RefineMask>{
+        serr(m.material_boundary_mask(num(&threshold)?,layers,&options(o)?))
+    });
+    e.register_fn("paint_masked_hard",|m:&mut Mesh,mask:RefineMask,color:Dynamic,cutoff:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.paint_masked_hard(&mask,rgb(&color)?,num(&cutoff)?,&options(o)?))
+    });
     e.register_fn("subdivide_detail",|m:&mut Mesh,mask:RefineMask,weight:Dynamic,edge:Dynamic,budget:Dynamic,o:Map|->Res<Mesh>{
         serr(m.subdivide_detail(&mask,num(&weight)?,num(&edge)?,count(&budget,"triangle budget")?,&options(o)?))
     });
