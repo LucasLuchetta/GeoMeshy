@@ -735,3 +735,21 @@ fn anatomical_face_v3_example_executes(){
     assert!(m.boundary_loops().unwrap().is_empty());
     assert!(m.f.len()<=250000);
 }
+
+#[test]
+fn anatomical_face_v4_and_polish_are_registered(){
+    let m=mesh(r#"anatomical_face_v4(#{res:0.0038,max_triangles:250000},1)"#);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert!(m.grp().iter().any(|g|g.name=="eyeball_L"));
+    assert!(m.grp().iter().any(|g|g.name=="eyeball_R"));
+    assert!(m.f.len()<=250000);
+    assert!(eval_mesh(r#"anatomical_face_v4(#{res:0.01},1)"#).is_err());
+    let m=mesh(r#"icosphere(1.02,2,0x999999).implicit_surface_polish(sdf::sphere([0,0,0],1),0.1,2,0.25)"#);
+    assert_eq!(m.f.len(),320);
+}
+#[test]
+fn anatomical_face_v4_hq_example_executes(){
+    let m=run_model(include_str!("../../../examples/mesh_modifiers/anatomical_face_v4.rhai"),None).unwrap().mesh;
+    assert!(m.f.len()<=250000);
+    assert!(m.boundary_loops().unwrap().is_empty());
+}
