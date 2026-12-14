@@ -5,6 +5,8 @@
 //! [`Scene`], then polygonize with [`mesh`] (surface nets).
 
 mod anatomy;
+mod anatomical_face;
+pub use anatomical_face::{AnatomicalFaceOptions, anatomical_face_field, anatomical_face_v3, anatomical_face_v3_landmarks};
 mod grid;
 mod volume;
 pub use volume::*;
