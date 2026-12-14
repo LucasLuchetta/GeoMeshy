@@ -866,3 +866,11 @@ fn primary_face_cage_example_is_direct_and_closed(){
     assert!(m.volume()>0.);
     assert!(eval_mesh("primary_face_cage(#{max_triangles:1900})").is_err());
 }
+
+#[test]
+fn topographic_face_study_example(){
+    let m=run_model(include_str!("../../../examples/mesh_modifiers/topographic_face_study.rhai"),None).unwrap().mesh;
+    assert_eq!(m.f.len(),544);
+    assert_eq!(m.v.len(),274);
+    assert!(m.boundary_loops().unwrap().is_empty());
+}
