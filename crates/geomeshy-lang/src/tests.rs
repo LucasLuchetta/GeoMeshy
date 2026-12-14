@@ -901,3 +901,16 @@ fn topographic_body_v2_rhai_examples_and_guides(){
     assert!(e.eval::<bool>(r#"let p=topographic_body_landmarks(#{height:1.8}); p.len()==17"#).unwrap());
     assert!(eval_mesh("topographic_human_body_v2(#{definition:2.0})").is_err());
 }
+
+#[test]
+fn body_v3_continuity_api_preserves_topology_and_budget(){
+    let m=run_model(include_str!("../../../examples/skeleton/topographic_human_body_v3.rhai"),None).unwrap().mesh;
+    assert_eq!(m.f.len(),1936);
+    assert_eq!(m.v.len(),970);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    let e=engine(None);
+    assert!(e.eval::<bool>(r#"let r=topographic_body_continuity(#{},0.8);
+        r.energy_after<=r.energy_before+0.000000000001 &&
+        r.contacts_after<=r.contacts_before"#).unwrap());
+    assert!(eval_mesh("topographic_human_body_v3(#{},2.0)").is_err());
+}
