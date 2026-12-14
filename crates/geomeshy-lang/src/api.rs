@@ -1867,6 +1867,20 @@ fn register_facial(e:&mut Engine){
         }}
         Ok(o)
     }
+    e.register_fn("anatomical_face_v4",|o:Map,passes:Dynamic|->Res<Mesh>{
+        let o=anatomical_options(o)?;
+        serr(sdf::anatomical_face_v4(o,count(&passes,"polish iterations")?,o.color,None))
+    });
+    e.register_fn("anatomical_face_v4",|o:Map,passes:Dynamic,sclera:Dynamic,iris:Dynamic|->Res<Mesh>{
+        serr(sdf::anatomical_face_v4(anatomical_options(o)?,count(&passes,"polish iterations")?,
+            rgb(&sclera)?,Some(rgb(&iris)?)))
+    });
+    e.register_fn("anatomical_face_v4_field",|o:Map|->Res<Sdf>{
+        serr(sdf::anatomical_face_v4_field(anatomical_options(o)?))
+    });
+    e.register_fn("implicit_surface_polish",|m:&mut Mesh,f:Dynamic,step:Dynamic,passes:Dynamic,strength:Dynamic|->Res<Mesh>{
+        serr(sdf::implicit_surface_polish(m,&sdf_of(&f)?,num(&step)?,count(&passes,"polish iterations")?,num(&strength)?))
+    });
     e.register_fn("anatomical_face_v3",|o:Map|->Res<Mesh>{
         serr(sdf::anatomical_face_v3(anatomical_options(o)?))
     });
