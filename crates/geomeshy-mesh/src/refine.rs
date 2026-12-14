@@ -1,6 +1,10 @@
 //! Feature-aware CPU geometry refinement. Works on indexed triangles,
 //! preserving indices and layers. No implicit weld or global collision test.
 mod masks;
+mod curvature;
+mod base_mesh;
+pub use curvature::CurvatureSample;
+pub use base_mesh::{BaseMeshOptions,BaseMeshReport};
 mod artistic;
 pub use artistic::ArtisticBrush;
 mod normal_filter;
