@@ -1283,3 +1283,28 @@ The face example is a 2000-triangle target, not a measured result.
 Inspect front/profile/three-quarter renders and the actual wireframe.
 If constraints reject a model, correct the underlying primary form or
 explicitly reconsider the budget/tolerances; do not silently relax them.
+
+## Direct primary face cage
+
+`primary_face_cage(options)` generates a direct closed, symmetric procedural
+head: 24 anatomical bands, 40 angular columns and two poles, exactly 962
+vertices and 1920 triangles. No SDF grid, QEM reduction or imported base.
+The front half receives 24 angular intervals; the rear receives 16.
+Mirrored triangle diagonals maintain the bilateral layout.
+
+Reuses the V3 option map for dimensions, jaw, cheek, brow, nose, lip,
+eye_gap_ratio, ears, color and max_triangles. The standard option validation
+still applies. Resolution, eye_open and eye_tilt_deg do not control the cage:
+there are no eyelid cuts or separate eyeballs. Ears are integrated primary
+masses rather than detailed pinnae. The cage is not an animation-ready
+orbital/labial edge-loop topology or an automatic retopology solver.
+
+The example is a separate artistic experiment, not a replacement for
+V3/V5. Topology and positive volume are checked at generation; visual
+quality, global self-intersection and anatomical accuracy are not guaranteed.
+Inspect front, profile and three-quarter views and wireframe before
+building secondary features.
+
+```powershell
+cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/primary_face_cage.rhai --out out/primary_face_cage
+```
