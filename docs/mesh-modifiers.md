@@ -923,7 +923,7 @@ concha is carved with smooth CSG.
 | eye_tilt_deg | 6 | -5..12 |
 | ears | true | boolean |
 | res | 0.0032 m | 0.008..0.04 times height; grid limits also apply |
-| max_triangles | 120000 | 1000..500000 |
+| max_triangles | 200000 | 1000..500000 |
 | color | neutral gray | RGB |
 
 Reference width and depth control scale, not exact bounding-box dimensions.
@@ -936,7 +936,18 @@ The engine rejects invalid or disconnected output and obeys the existing
 2M grid sample limit and explicit triangle budget. Lower res means more
 resolution and greater CPU/memory cost. It does not silently decimate.
 Some lattice configurations may be ambiguous; the engine tries deterministic
-origin shifts for such cases, then fails if unresolved.
+origin shifts for Surface Nets, then extracts the original grid with a
+conforming six-tetrahedra-per-cell split. This preserves distinct crossing
+edges, uses global edge IDs and checks vertex links, winding, closedness and
+the single-component contract. The fallback is piecewise-linear, not the
+same geometry or triangle count as Surface Nets. Exact/near endpoint
+crossings are clamped by at most 1e-5 of the lattice edge length to avoid
+coincident vertices. Explicit triangle budgets remain hard limits; neither
+resolution nor topology checks are relaxed. The default budget is now 200k,
+and the 2.8 mm HQ example explicitly specifies 250k. An independent Python
+reconstruction of the HQ sampled field produced 205752 fallback triangles
+and zero indexed edges with incidence other than two; this is not a
+substitute for the Rust tests or rendering the actual result.
 
 From the repository root in PowerShell:
 ```powershell
