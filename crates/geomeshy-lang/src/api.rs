@@ -2132,6 +2132,9 @@ fn register_facial(e:&mut Engine){
     e.register_fn("primary_face_cage",|o:Map|->Res<Mesh>{
         serr(sdf::primary_face_cage(anatomical_options(o)?))
     });
+    e.register_fn("topographic_face_study",|w:Dynamic,h:Dynamic,d:Dynamic,c:Dynamic,smooth:bool|->Res<Mesh>{
+        serr(sdf::topographic_face_study(num(&w)?,num(&h)?,num(&d)?,rgb(&c)?,smooth))
+    });
     e.register_fn("anatomical_face_v3",|o:Map|->Res<Mesh>{
         serr(sdf::anatomical_face_v3(anatomical_options(o)?))
     });
