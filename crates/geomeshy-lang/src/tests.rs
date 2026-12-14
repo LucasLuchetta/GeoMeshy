@@ -753,3 +753,24 @@ fn anatomical_face_v4_hq_example_executes(){
     assert!(m.f.len()<=250000);
     assert!(m.boundary_loops().unwrap().is_empty());
 }
+
+#[test]
+fn anatomical_face_v5_rhai_presets_and_fitting(){
+    let mut e=rhai::Engine::new();crate::api::register(&mut e);
+    assert!(e.eval::<bool>(r#"
+        let p=facial_preset_v5("neutral");
+        let target=p.face;
+        target.nose=1.25;
+        let a=anatomical_face_v5_landmarks(target,p.detail);
+        let f=fit_facial_landmarks_v5(p.face,p.detail,a,4);
+        f.final_error < f.initial_error && f.evaluations > 1
+    "#).unwrap());
+    assert!(eval_mesh(r#"let p=facial_preset_v5("unknown"); anatomical_face_v5(p.face,p.detail,0)"#).is_err());
+}
+#[test]
+fn anatomical_face_v5_example_executes(){
+    let m=run_model(include_str!("../../../examples/mesh_modifiers/anatomical_face_v5.rhai"),None).unwrap().mesh;
+    assert!(m.f.len()<=250000);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert!(m.grp().iter().any(|g|g.name=="anatomical_face_v5_skin"));
+}

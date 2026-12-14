@@ -1002,3 +1002,72 @@ cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/me
 Inspect front, profile and three-quarter views. Nose/lip reconstruction,
 cornea/tear duct geometry, independent animated lids and rigging are
 subsequent work.
+
+## Anatomical facial V5 — nasal/labial refinement and landmark fitting
+
+V5 is opt-in and composes the existing V4 orbital CSG and extraction
+with localized anterior warps of the accepted V3/V4 cranial field.
+The upper and rear cranial loft, ear construction and orbital algorithm
+are retained. No imported mesh or new dependency.
+
+The V5 detail map accepts:
+
+| Option | Default | Range |
+| --- | --- | --- |
+| nasal_width | 1.0 | 0.8..1.2 |
+| nasal_tip | 0.9 | 0.65..1.25 |
+| nostril_radius | 0.017 | 0.014..0.022 times head height |
+| lip_width | 1.0 | 0.8..1.2 |
+| lip_fullness | 0.8 | 0.5..1.25 |
+| philtrum | 0.75 | 0..1 |
+| jaw_plane | 0.55 | 0..1 |
+| cheek_plane | 0.45 | 0..1 |
+| muscle_definition | 0.40 | 0..1 |
+| nostrils | true | boolean |
+
+The nasal and lip widths scale the newly authored localized relief and
+landmark locations, rather than enforcing exact dimensions on the complete
+surface. The nostrils are exterior-connected blind capsule pockets carved
+with smooth CSG; they do not model the airway. The radius must be at least
+1.2 sampling steps. Set nostrils:false to inspect the uncut surface.
+Muscle definition is a geometric approximation, not independently riggable
+muscles. The mouth remains a closed-mouth sculpt; no teeth, tongue or
+interior oral cavity. Skin and eye geometry retain the V4 topology and
+clearance audits; they do not receive a general intersection guarantee.
+
+### Rhai interface
+
+- anatomical_face_v5(face, detail, polish_passes): gray/monochrome sculpt.
+- anatomical_face_v5(face, detail, polish_passes, sclera, iris): colored globes.
+- anatomical_face_v5_field(face, detail): implicit skin field, no eyeballs.
+- anatomical_face_v5_landmarks(face, detail): 25 authored points in meters,
+  sampled from the pre-orbital, pre-nostril relief. They are not detected
+  image landmarks or necessarily points of the final cut skin.
+- facial_preset_v5(name): returns a map with face and detail maps.
+  Names: neutral, angular, anime, soft, heroic, elder.
+- fit_facial_landmarks_v5(face, detail, targets, passes): deterministic
+  bounded coordinate search. Returns face, detail, initial_error,
+  final_error, evaluations and accepted_steps.
+
+The fitter optimizes 13 shape parameters against 1..25 named targets in
+the same metric head coordinate system. It minimizes RMS Euclidean error
+normalized by fixed head height; it does not infer targets from images,
+fit pose, or prove the resulting mesh is valid. Passes: 1..12; at most
+26 candidate evaluations per pass plus the initial evaluation.
+Candidate failures do not replace a valid best candidate. Inspect the
+final mesh after fitting. Dimensions, grid resolution and triangle budget
+remain fixed.
+
+### Example commands (PowerShell, repository root)
+
+```powershell
+cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/anatomical_face_v5.rhai --out out/face_v5
+cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/anatomical_face_v5_anime.rhai --out out/face_v5_anime
+cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/facial_fit_v5_study.rhai --out out/face_v5_fit
+```
+
+The initial V5 angular example uses 3.2 mm sampling and an explicit total
+250k triangle cap, compared with the V4 HQ example at 2.8 mm. This is an
+explicit experimental preset choice, not automatic coarsening. To compare
+at identical sampling, change res to 0.0028; the cap still applies and the
+build may reject it. The six presets have not been visually calibrated.

@@ -1867,6 +1867,74 @@ fn register_facial(e:&mut Engine){
         }}
         Ok(o)
     }
+    fn detail_options(m:Map)->Res<sdf::FacialDetailOptions>{
+        let mut d=sdf::FacialDetailOptions::default();
+        for (k,v) in &m{match k.as_str(){
+            "nasal_width"=>d.nasal_width=num(v)?,"nasal_tip"=>d.nasal_tip=num(v)?,
+            "nostril_radius"=>d.nostril_radius=num(v)?,"lip_width"=>d.lip_width=num(v)?,
+            "lip_fullness"=>d.lip_fullness=num(v)?,"philtrum"=>d.philtrum=num(v)?,
+            "jaw_plane"=>d.jaw_plane=num(v)?,"cheek_plane"=>d.cheek_plane=num(v)?,
+            "muscle_definition"=>d.muscle_definition=num(v)?,
+            "nostrils"=>d.nostrils=v.as_bool().map_err(|_|->Box<EvalAltResult>{"nostrils must be boolean".into()})?,
+            other=>return err(format!("facial V5: unknown detail option '{other}'")),
+        }}
+        Ok(d)
+    }
+    fn face_map(o:sdf::AnatomicalFaceOptions)->Map{
+        let mut m=Map::new();
+        for (k,v) in [("height",o.height),("width",o.width),("depth",o.depth),
+            ("jaw",o.jaw),("cheek",o.cheek),("brow",o.brow),("nose",o.nose),("lip",o.lip),
+            ("eye_open",o.eye_open),("eye_gap_ratio",o.eye_gap_ratio),("eye_tilt_deg",o.eye_tilt_deg),
+            ("res",o.res)]{m.insert(k.into(),Dynamic::from_float(v));}
+        m.insert("ears".into(),Dynamic::from(o.ears));
+        m.insert("max_triangles".into(),Dynamic::from(o.max_triangles as INT));
+        m.insert("color".into(),Dynamic::from_array(o.color.iter().map(|&v|Dynamic::from_float(v)).collect()));
+        m
+    }
+    fn detail_map(d:sdf::FacialDetailOptions)->Map{
+        let mut m=Map::new();
+        for (k,v) in [("nasal_width",d.nasal_width),("nasal_tip",d.nasal_tip),
+            ("nostril_radius",d.nostril_radius),("lip_width",d.lip_width),
+            ("lip_fullness",d.lip_fullness),("philtrum",d.philtrum),
+            ("jaw_plane",d.jaw_plane),("cheek_plane",d.cheek_plane),
+            ("muscle_definition",d.muscle_definition)]{m.insert(k.into(),Dynamic::from_float(v));}
+        m.insert("nostrils".into(),Dynamic::from(d.nostrils));m
+    }
+    e.register_fn("anatomical_face_v5",|o:Map,d:Map,passes:Dynamic|->Res<Mesh>{
+        let o=anatomical_options(o)?;
+        serr(sdf::anatomical_face_v5(o,detail_options(d)?,count(&passes,"polish iterations")?,o.color,None))
+    });
+    e.register_fn("anatomical_face_v5",|o:Map,d:Map,passes:Dynamic,sclera:Dynamic,iris:Dynamic|->Res<Mesh>{
+        serr(sdf::anatomical_face_v5(anatomical_options(o)?,detail_options(d)?,
+            count(&passes,"polish iterations")?,rgb(&sclera)?,Some(rgb(&iris)?)))
+    });
+    e.register_fn("anatomical_face_v5_field",|o:Map,d:Map|->Res<Sdf>{
+        serr(sdf::anatomical_face_v5_field(anatomical_options(o)?,detail_options(d)?))
+    });
+    e.register_fn("anatomical_face_v5_landmarks",|o:Map,d:Map|->Res<Map>{
+        Ok(serr(sdf::anatomical_face_v5_landmarks(anatomical_options(o)?,detail_options(d)?))?
+            .into_iter().map(|(k,v)|(k.into(),Dynamic::from(v))).collect())
+    });
+    e.register_fn("facial_preset_v5",|name:&str|->Res<Map>{
+        let (o,d)=serr(sdf::facial_preset_v5(name))?;
+        let mut m=Map::new();
+        m.insert("face".into(),Dynamic::from_map(face_map(o)));
+        m.insert("detail".into(),Dynamic::from_map(detail_map(d)));Ok(m)
+    });
+    e.register_fn("fit_facial_landmarks_v5",|o:Map,d:Map,targets:Map,passes:Dynamic|->Res<Map>{
+        if targets.is_empty()||targets.len()>25{return err("facial fitting: 1..25 targets required");}
+        let mut points=std::collections::BTreeMap::new();
+        for (k,v) in &targets{points.insert(k.to_string(),pt(v)?);}
+        let fit=serr(sdf::fit_facial_landmarks_v5(anatomical_options(o)?,detail_options(d)?,
+            &points,count(&passes,"fit passes")?))?;
+        let mut m=Map::new();
+        m.insert("face".into(),Dynamic::from_map(face_map(fit.face)));
+        m.insert("detail".into(),Dynamic::from_map(detail_map(fit.detail)));
+        m.insert("initial_error".into(),Dynamic::from_float(fit.initial_error));
+        m.insert("final_error".into(),Dynamic::from_float(fit.final_error));
+        m.insert("evaluations".into(),Dynamic::from(fit.evaluations as INT));
+        m.insert("accepted_steps".into(),Dynamic::from(fit.accepted_steps as INT));Ok(m)
+    });
     e.register_fn("anatomical_face_v4",|o:Map,passes:Dynamic|->Res<Mesh>{
         let o=anatomical_options(o)?;
         serr(sdf::anatomical_face_v4(o,count(&passes,"polish iterations")?,o.color,None))

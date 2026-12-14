@@ -6,6 +6,10 @@ use geomeshy_core::{Rgb, Vec3};
 use geomeshy_mesh::Mesh;
 use std::collections::BTreeMap;
 mod orbital;
+mod details;
+mod fitting;
+pub use details::FacialDetailOptions;
+pub use fitting::{anatomical_face_v5, anatomical_face_v5_field, anatomical_face_v5_landmarks, facial_preset_v5, fit_facial_landmarks_v5, FacialFitResult};
 pub use orbital::{anatomical_face_v4,anatomical_face_v4_field};
 
 #[derive(Clone, Copy, Debug)]

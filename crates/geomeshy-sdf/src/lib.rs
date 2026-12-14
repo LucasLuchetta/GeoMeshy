@@ -8,7 +8,7 @@ mod anatomy;
 mod anatomical_face;
 mod implicit_polish;
 pub use implicit_polish::implicit_surface_polish;
-pub use anatomical_face::{AnatomicalFaceOptions, anatomical_face_field, anatomical_face_v3, anatomical_face_v3_landmarks, anatomical_face_v4, anatomical_face_v4_field};
+pub use anatomical_face::{AnatomicalFaceOptions, anatomical_face_field, anatomical_face_v3, anatomical_face_v3_landmarks, anatomical_face_v4, anatomical_face_v4_field, FacialDetailOptions, FacialFitResult, anatomical_face_v5, anatomical_face_v5_field, anatomical_face_v5_landmarks, facial_preset_v5, fit_facial_landmarks_v5};
 mod grid;
 mod volume;
 pub use volume::*;
