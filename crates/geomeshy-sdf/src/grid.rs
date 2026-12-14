@@ -1,5 +1,6 @@
 //! Bounded, reusable scalar lattice and direct Surface Nets extraction.
 //! No coarse bounding-box search: the caller specifies the sampling domain.
+mod tetrahedral;
 use std::sync::Arc;
 use geomeshy_core::{Vec3,Rgb};
 use geomeshy_mesh::{Mesh,weld::validate_vertex_links};
