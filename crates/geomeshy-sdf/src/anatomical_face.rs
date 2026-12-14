@@ -6,6 +6,8 @@ use geomeshy_core::{Rgb, Vec3};
 use geomeshy_mesh::Mesh;
 use std::collections::BTreeMap;
 mod orbital;
+mod primary_cage;
+pub use primary_cage::primary_face_cage;
 mod details;
 mod fitting;
 mod multiview;

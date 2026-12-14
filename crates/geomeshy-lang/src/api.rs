@@ -2129,6 +2129,9 @@ fn register_facial(e:&mut Engine){
     e.register_fn("implicit_surface_polish",|m:&mut Mesh,f:Dynamic,step:Dynamic,passes:Dynamic,strength:Dynamic|->Res<Mesh>{
         serr(sdf::implicit_surface_polish(m,&sdf_of(&f)?,num(&step)?,count(&passes,"polish iterations")?,num(&strength)?))
     });
+    e.register_fn("primary_face_cage",|o:Map|->Res<Mesh>{
+        serr(sdf::primary_face_cage(anatomical_options(o)?))
+    });
     e.register_fn("anatomical_face_v3",|o:Map|->Res<Mesh>{
         serr(sdf::anatomical_face_v3(anatomical_options(o)?))
     });

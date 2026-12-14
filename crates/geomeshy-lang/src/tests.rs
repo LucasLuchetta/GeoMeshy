@@ -856,3 +856,13 @@ fn level_zero_curvature_and_base_mesh_rhai(){
     "#).unwrap());
     assert!(eval_mesh("icosphere(1,2,0x999999).build_base_mesh(#{target_triangles:0}).mesh").is_err());
 }
+
+#[test]
+fn primary_face_cage_example_is_direct_and_closed(){
+    let m=run_model(include_str!("../../../examples/mesh_modifiers/primary_face_cage.rhai"),None).unwrap().mesh;
+    assert_eq!(m.f.len(),1920);
+    assert_eq!(m.v.len(),962);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert!(m.volume()>0.);
+    assert!(eval_mesh("primary_face_cage(#{max_triangles:1900})").is_err());
+}
