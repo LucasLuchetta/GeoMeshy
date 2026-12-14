@@ -1859,6 +1859,11 @@ fn register_facial(e:&mut Engine){
             "width"=>o.width=num(v)?,"height"=>o.height=num(v)?,"depth"=>o.depth=num(v)?,
             "jaw"=>o.jaw=num(v)?,"cheek"=>o.cheek=num(v)?,"brow"=>o.brow=num(v)?,"nose"=>o.nose=num(v)?,
             "eye_open"=>o.eye_open=num(v)?,"mouth_open"=>o.mouth_open=num(v)?,
+            "mathematical"=>o.mathematical=v.as_bool().map_err(|_|->Box<EvalAltResult>{"mathematical must be boolean".into()})?,
+            "skull_exponent"=>o.skull_exponent=num(v)?,"jaw_exponent"=>o.jaw_exponent=num(v)?,
+            "plane_strength"=>o.plane_strength=num(v)?,"eye_gap_ratio"=>o.eye_gap_ratio=num(v)?,
+            "eye_scale"=>o.eye_scale=num(v)?,"eye_tilt_deg"=>o.eye_tilt_deg=num(v)?,
+            "mouth_width_ratio"=>o.mouth_width_ratio=num(v)?,
             "segments"=>o.segments=count(v,"segments")?,"rows"=>o.rows=count(v,"rows")?,
             "skin"=>o.skin=rgb(v)?,"lips"=>o.lips=rgb(v)?,"cavity"=>o.cavity=rgb(v)?,
             "sclera"=>o.sclera=rgb(v)?,"iris"=>o.iris=rgb(v)?,
@@ -1871,6 +1876,10 @@ fn register_facial(e:&mut Engine){
     e.register_fn("cranial_surface",|o:Map|->Res<Mesh>{serr(facial::cranial_surface(opts(o)?))});
     e.register_fn("facial_skin",|o:Map|->Res<Mesh>{serr(facial::facial_skin(opts(o)?))});
     e.register_fn("facial_surface",|o:Map|->Res<Mesh>{serr(facial::facial_surface(opts(o)?))});
+    e.register_fn("facial_proportions",|o:Map|->Res<Map>{
+        Ok(serr(facial::facial_proportions(opts(o)?))?.into_iter()
+            .map(|(k,v)|(k.into(),Dynamic::from_float(v))).collect())
+    });
     e.register_fn("facial_landmarks",|o:Map|->Res<Map>{
         Ok(serr(facial::facial_landmarks(opts(o)?))?.into_iter().map(|(k,p)|(k.into(),Dynamic::from(p))).collect())
     });

@@ -10,6 +10,12 @@ pub struct FaceOptions{
     /// Relative shape controls (0..1.5).
     pub jaw:f64,pub cheek:f64,pub brow:f64,pub nose:f64,
     pub eye_open:f64,pub mouth_open:f64,
+    /// Opt-in mathematical style; defaults preserve the legacy geometry.
+    pub mathematical:bool,
+    pub skull_exponent:f64,pub jaw_exponent:f64,pub plane_strength:f64,
+    /// Gap between inner eye corners divided by corner-to-corner width.
+    pub eye_gap_ratio:f64,pub eye_scale:f64,pub eye_tilt_deg:f64,
+    pub mouth_width_ratio:f64,
     /// Segments multiple of 32, rows multiple of 16.
     pub segments:usize,pub rows:usize,
     pub skin:Rgb,pub lips:Rgb,pub cavity:Rgb,pub sclera:Rgb,pub iris:Rgb,
@@ -17,7 +23,9 @@ pub struct FaceOptions{
 }
 impl Default for FaceOptions{
     fn default()->Self{Self{width:0.22,height:0.28,depth:0.21,jaw:0.85,cheek:0.65,brow:0.65,nose:0.8,
-        eye_open:0.65,mouth_open:0.18,segments:64,rows:32,
+        eye_open:0.65,mouth_open:0.18,mathematical:false,
+        skull_exponent:2.4,jaw_exponent:3.6,plane_strength:0.35,
+        eye_gap_ratio:1.0,eye_scale:1.12,eye_tilt_deg:6.,mouth_width_ratio:0.36,segments:64,rows:32,
         skin:[0.73,0.48,0.34],lips:[0.56,0.29,0.23],cavity:[0.12,0.065,0.05],
         sclera:[0.88,0.85,0.78],iris:[0.22,0.15,0.09],ears:true,eyes:true}}
 }
@@ -26,10 +34,15 @@ impl FaceOptions{
         if [self.width,self.height,self.depth].iter().any(|&x|!x.is_finite()||!(0.01..=10.).contains(&x))
             ||[self.jaw,self.cheek,self.brow,self.nose].iter().any(|&x|!x.is_finite()||!(0.0..=1.5).contains(&x))
             ||[self.eye_open,self.mouth_open].iter().any(|&x|!x.is_finite()||!(0.05..=1.0).contains(&x))
+            ||[(self.skull_exponent,2.,3.),(self.jaw_exponent,2.,4.5),
+                (self.plane_strength,0.,0.8),(self.eye_gap_ratio,0.8,1.4),
+                (self.eye_scale,0.95,1.25),(self.eye_tilt_deg,-10.,12.),
+                (self.mouth_width_ratio,0.30,0.42)].iter()
+                .any(|&(x,lo,hi)|!x.is_finite()||x<lo||x>hi)
             ||!(32..=128).contains(&self.segments)||self.segments%32!=0
             ||!(16..=64).contains(&self.rows)||self.rows%16!=0
             ||[self.skin,self.lips,self.cavity,self.sclera,self.iris].iter().flatten().any(|x|!x.is_finite()||!(0.0..=1.0).contains(x)){
-            return Err("face: dimensions 0.01..10 m, shape controls 0..1.5, opening 0.05..1, segments 32..128 multiple of 32, rows 16..64 multiple of 16, valid RGB required".into());
+            return Err("face: invalid mathematical style options or dimensions 0.01..10 m, shape controls 0..1.5, opening 0.05..1, segments 32..128 multiple of 32, rows 16..64 multiple of 16, valid RGB required".into());
         }
         Ok(())
     }
@@ -49,7 +62,12 @@ pub fn cranial_point(o:FaceOptions,theta:f64,y:f64)->Vec3{
     let width=ring*(0.86+0.19*o.jaw*lower+0.09*o.cheek*gauss(0.,y,0.,0.49,1.,0.15));
     let x=theta.sin()*width;
     // Slightly squared front cross section; back remains rounded.
-    let z=if front>=0.{front.powf(0.73)}else{front};
+    let z=if o.mathematical && front>=0. {
+        // Implicit Lame section: keep the angular x sampling unchanged so
+        // the existing feature rectangle connectivity remains stable.
+        let exponent=o.skull_exponent+(o.jaw_exponent-o.skull_exponent)*lower;
+        (1.-theta.sin().abs().powf(exponent)).max(0.).powf(1./exponent)
+    }else if front>=0.{front.powf(0.73)}else{front};
     let gate=smooth(front/0.65)*smooth(y/0.12)*smooth((1.-y)/0.12);
     let ax=x.abs();
     let cheeks=0.085*o.cheek*gauss(ax,y,0.53,0.46,0.20,0.09);
@@ -61,8 +79,18 @@ pub fn cranial_point(o:FaceOptions,theta:f64,y:f64)->Vec3{
     let nostril=-0.065*o.nose*gauss(ax,y,0.12,0.385,0.055,0.019);
     let muzzle=0.065*gauss(x,y,0.,0.32,0.30,0.07);
     let chin=0.075*gauss(x,y,0.,0.16,0.26,0.07);
+    let mut envelope=z*ring;
+    if o.mathematical && front>0. {
+        // Explicit sloping planes in normalized head coordinates. Local
+        // smooth gates limit their influence away from the intended region.
+        let jaw_weight=gauss(ax,y,0.58,0.24,0.20,0.09)*gate;
+        let cheek_weight=gauss(ax,y,0.54,0.46,0.17,0.08)*gate;
+        let jaw_plane=0.84-0.55*(ax-0.42)+0.50*(y-0.24);
+        let cheek_plane=0.91-0.60*(ax-0.42)+0.12*(y-0.46);
+        envelope+=o.plane_strength*(jaw_weight*(jaw_plane-envelope)+cheek_weight*(cheek_plane-envelope));
+    }
     Vec3::new(x*o.width*0.5,y*o.height,
-        (z*ring+gate*(cheeks+brow+orbit+bridge+tip+ala+nostril+muzzle+chin))*o.depth*0.5)
+        (envelope+gate*(cheeks+brow+orbit+bridge+tip+ala+nostril+muzzle+chin))*o.depth*0.5)
 }
 #[derive(Clone,Copy,Debug)]
 struct Rect{a:usize,b:usize,c:usize,d:usize}
@@ -89,26 +117,57 @@ fn regions(o:FaceOptions)->[Rect;3]{
      Rect{a:n/2+n/32,b:n/2+n/8,c:j*8/16,d:j*11/16},
      Rect{a:n/2-n/8,b:n/2+n/8,c:j*3/16,d:j*6/16}]
 }
-fn theta(o:FaceOptions,i:f64)->f64{TAU*i/o.segments as f64-PI}
+fn theta(o:FaceOptions,i:f64)->f64{
+    let a=TAU*i/o.segments as f64-PI;
+    // Make room at the nasal canthus for closer-set eyes without altering
+    // ring topology. This smooth odd warp is negligible at the outer orbit.
+    if o.mathematical {a-0.38*a.sin()*(-(a/0.32).powi(2)).exp()}else{a}
+}
 fn center(o:FaceOptions,r:Rect)->Vec3{
     cranial_point(o,theta(o,(r.a+r.b) as f64*0.5),(r.c+r.d) as f64*0.5/o.rows as f64)
 }
 #[derive(Clone,Copy)]
-struct Eye{center:Vec3,radius:f64,w:f64,h:f64}
+struct Eye{center:Vec3,radius:f64,w:f64,h:f64,mathematical:bool,tilt:f64}
 fn eye(o:FaceOptions,r:Rect)->Eye{
-    let p=center(o,r);
-    let rad=(o.width*0.092).min(o.height*0.09).min(o.depth*0.19);
-    Eye{center:p-Vec3::Z*(rad*0.62),radius:rad,w:rad*0.84,h:rad*(0.24+0.43*o.eye_open)}
+    let mut p=center(o,r);
+    let mut rad=(o.width*0.092).min(o.height*0.09).min(o.depth*0.19);
+    let mut tilt=0.;
+    if o.mathematical {
+        rad*=o.eye_scale;
+        let side=p.x.signum();
+        tilt=side*o.eye_tilt_deg.to_radians();
+        // The canthi are rotated with the lids. Solve their center spacing
+        // directly rather than relying on a fixed polar rectangle midpoint.
+        let target=rad*0.84*tilt.cos()*(1.+o.eye_gap_ratio);
+        let y=(r.c+r.d) as f64*0.5/o.rows as f64;
+        let mut lo=0.;let mut hi=PI*0.5;
+        for _ in 0..48 {
+            let mid=(lo+hi)*0.5;
+            if cranial_point(o,mid,y).x<target {lo=mid;} else {hi=mid;}
+        }
+        p=cranial_point(o,side*(lo+hi)*0.5,y);
+    }
+    Eye{center:p-Vec3::Z*(rad*0.62),radius:rad,w:rad*0.84,h:rad*(0.24+0.43*o.eye_open),mathematical:o.mathematical,tilt}
 }
 fn eye_rim(e:Eye,a:f64)->Vec3{
-    let x=e.w*a.cos();
-    // Subtle asymmetric lid curve: upper opening a little fuller.
-    let y=e.h*a.sin()*if a.sin()>0.{1.05}else{0.85};
+    let mut x=e.w*a.cos();
+    // Independent cubic Bezier upper/lower arcs, sharing their canthi.
+    // Linear x control spacing gives x(t)=w*(1-2t).
+    let mut y=if e.mathematical {
+        let t=(1.-a.cos())*0.5;
+        let u=1.-t;
+        let (p1,p2)=if a.sin()>=0. {(1.55,1.30)}else{(-0.95,-1.15)};
+        e.h*3.*u*t*(u*p1+t*p2)
+    }else{e.h*a.sin()*if a.sin()>0.{1.05}else{0.85}};
+    if e.mathematical {
+        let (sin,cos)=e.tilt.sin_cos();
+        (x,y)=(x*cos-y*sin,x*sin+y*cos);
+    }
     let z=(e.radius*e.radius-x*x-y*y).max(e.radius*e.radius*0.02).sqrt();
     e.center+Vec3::new(x,y,z+e.radius*0.015)
 }
 fn mouth_rim(o:FaceOptions,p:Vec3,a:f64,outer:bool)->Vec3{
-    let w=o.width*if outer{0.195}else{0.162};
+    let w=o.width*if o.mathematical {o.mouth_width_ratio*0.5*if outer{1.20}else{1.}}else if outer{0.195}else{0.162};
     let h=o.height*if outer{0.034+0.016*o.mouth_open}else{0.005+0.018*o.mouth_open};
     let x=w*a.cos();let s=a.sin();
     let cupid=if s>0.{1.-0.20*(-(x/(w*0.24)).powi(2)).exp()}else{1.};
@@ -220,7 +279,7 @@ pub fn eyelid_surface(outer:&[Vec3],center:Vec3,radius:f64,width:f64,height:f64,
         ||color.iter().any(|x|!x.is_finite()||!(0.0..=1.0).contains(x)){
         return Err("eyelid: valid outer loop, sphere and aperture half-axes < radius required".into());
     }
-    let e=Eye{center,radius,w:width,h:height};
+    let e=Eye{center,radius,w:width,h:height,mathematical:false,tilt:0.};
     let mut b=Builder::new();let a=b.ring(outer.iter().copied());
     let c=b.ring((0..outer.len()).map(|i|eye_rim(e,TAU*i as f64/outer.len() as f64)));
     b.band(&a,&c,color);b.group("eyelid",0);b.finish()
@@ -286,6 +345,46 @@ pub fn facial_landmarks(o:FaceOptions)->Result<BTreeMap<String,Vec3>,String>{
     let p=center(o,r[2]);
     m.insert("mouth_L".into(),mouth_rim(o,p,PI,false));m.insert("mouth_R".into(),mouth_rim(o,p,0.,false));
     m.insert("mouth_upper".into(),mouth_rim(o,p,PI*0.5,false));m.insert("mouth_lower".into(),mouth_rim(o,p,PI*1.5,false));
+    if o.mathematical {
+        // Stable ring samples for measurements and explicit deformation
+        // targets. These are analytic anchors, not inferred vertex indices.
+        for (i,side) in ["L","R"].into_iter().enumerate(){
+            let e=eye(o,r[i]);
+            for k in 0..24 {
+                let a=TAU*k as f64/24.;
+                m.insert(format!("eyelid_{side}_{k:02}"),eye_rim(e,a));
+                m.insert(format!("earline_{side}_{k:02}"),cranial_point(o,
+                    if i==0{-1.15}else{1.15},0.24+0.52*k as f64/23.));
+            }
+        }
+        for k in 0..32 {
+            let a=TAU*k as f64/32.;
+            m.insert(format!("lip_inner_{k:02}"),mouth_rim(o,p,a,false));
+            m.insert(format!("lip_outer_{k:02}"),mouth_rim(o,p,a,true));
+        }
+        for k in 0..16 {
+            let a=TAU*k as f64/16.;
+            m.insert(format!("jawline_{k:02}"),cranial_point(o,-1.35+2.7*k as f64/15.,0.23));
+            m.insert(format!("cranial_{k:02}"),cranial_point(o,a,0.78));
+        }
+    }
+    Ok(m)
+}
+
+/// Measured normalized analytic landmark ratios. These are shape diagnostics,
+/// not a universal attractiveness score or a test of mesh intersections.
+pub fn facial_proportions(o:FaceOptions)->Result<BTreeMap<String,f64>,String>{
+    let l=facial_landmarks(o)?;
+    let width=(l["eye_right_L"].x-l["eye_left_L"].x).abs();
+    let gap=(l["eye_left_R"].x-l["eye_right_L"].x).abs();
+    let mut m=BTreeMap::new();
+    m.insert("eye_width_m".into(),width);
+    m.insert("eye_gap_m".into(),gap);
+    m.insert("eye_gap_ratio".into(),gap/width.max(1e-12));
+    m.insert("mouth_width_ratio".into(),(l["mouth_R"].x-l["mouth_L"].x).abs()/o.width);
+    m.insert("head_width_ratio".into(),o.width/o.height);
+    m.insert("head_depth_ratio".into(),o.depth/o.height);
+    m.insert("jaw_landmark_width_ratio".into(),(l["jaw_R"].x-l["jaw_L"].x).abs()/o.width);
     Ok(m)
 }
 fn eyeball(o:FaceOptions,e:Eye,name:&str)->Mesh{
@@ -368,5 +467,41 @@ mod resolution_tests{
         let o=FaceOptions{segments:32,rows:16,..Default::default()};
         let m=facial_surface(o).unwrap();
         assert!(m.f.len()<2000,"triangle count {}",m.f.len());
+    }
+}
+
+#[cfg(test)]
+mod mathematical_tests {
+    use super::*;
+    #[test]
+    fn target_ratios_and_mirrored_canthi(){
+        let o=FaceOptions{mathematical:true,eye_gap_ratio:1.0,mouth_width_ratio:0.36,..Default::default()};
+        let p=facial_proportions(o).unwrap();
+        assert!((p["eye_gap_ratio"]-1.).abs()<1e-9);
+        assert!((p["mouth_width_ratio"]-0.36).abs()<1e-12);
+        let l=facial_landmarks(o).unwrap();
+        assert!(l.len()>180);
+        let a=l["eye_right_L"];let b=l["eye_left_R"];
+        assert!((a-Vec3::new(-b.x,b.y,b.z)).length()<1e-9);
+        assert!(facial_skin(o).unwrap().boundary_loops().unwrap().is_empty());
+    }
+    #[test]
+    fn mathematical_presets_are_closed_at_multiple_resolutions(){
+        for (segments,rows) in [(32,16),(64,32),(128,64)]{
+            let o=FaceOptions{mathematical:true,segments,rows,jaw:1.35,eye_open:0.55,
+                mouth_open:0.05,..Default::default()};
+            let m=facial_skin(o).unwrap();
+            assert!(m.volume()>0.);
+            assert!(m.boundary_loops().unwrap().is_empty());
+            assert!(m.v.iter().all(|p|p.to_array().iter().all(|x|x.is_finite())));
+        }
+    }
+    #[test]
+    fn legacy_default_unchanged_and_invalid_targets_rejected(){
+        let o=FaceOptions::default();
+        let a=facial_skin(o).unwrap();
+        let b=facial_skin(FaceOptions{eye_gap_ratio:1.3,jaw_exponent:4.2,..o}).unwrap();
+        assert_eq!(a.v,b.v);
+        assert!(facial_skin(FaceOptions{mathematical:true,eye_gap_ratio:0.,..o}).is_err());
     }
 }
