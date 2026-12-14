@@ -1389,3 +1389,69 @@ cargo build --locked --release -p geomeshy-cli --bin geomeshy
 ```
 
 Inspect front, side and rear anatomy before adding secondary features.
+
+## Topographic human body V2
+
+`topographic_human_body_v2(options)` generates the next experimental
+primary-form A-pose. It retains the original topographic face and shared
+surface stitching, with adjusted head/neck proportions and a new torso
+and limb parameterization. V1 remains available and unchanged.
+
+Research motivation:
+- Scheepers et al. (1997), [Anatomy-based modeling of the human
+  musculature](https://doi.org/10.1145/258734.258827): separate skeletal
+  structure and the shape of surrounding muscle.
+- Nedel and Thalmann (1998), [Modeling and deformation of the human body
+  using an anatomically-based approach](https://graphsearch.epfl.ch/en/publication/6bc71cd0-78c2-49f9-84da-af2c2085ed22):
+  distinguish skeletal, muscular and skin layers.
+- Cheng et al. (2018), [Parametric modeling of 3D human body shape—A
+  survey](https://doi.org/10.1016/j.cag.2017.11.008): parameterize body
+  shape and consider anthropometric measurements.
+
+The implementation is inspired by these principles, not a replication
+of their models, data, biomechanical simulation or full algorithms.
+All coordinates and radii are original artistic hypotheses.
+
+Options:
+| Key | Default | Contract |
+| --- | --- | --- |
+| height | 1.8 | 1.2..2.4 meters |
+| build | 1.0 | 0.85..1.15 relative muscle-envelope width |
+| definition | 0.7 | 0..1 anatomical asymmetry/plane offsets |
+| color | gray | RGB |
+| smooth | false | Boolean, shading only |
+
+The neutral skeleton has explicit shoulder, elbow, wrist, hip, knee and
+ankle guide centers. Limb stations interpolate along bone segments;
+their cross sections use different medial/lateral and anterior/posterior
+radii in a local bone-axis frame. The torso includes 12 cross sections
+with individual planar offsets for the iliac crest, chest, scapula,
+back and abdominal transitions. Feet have anterior/posterior wedge
+profiles; palms remain simplified finger masses. This is not an actual
+mesh of bones or individual muscles.
+
+`topographic_body_landmarks(options)` returns 17 named metric guide
+points, including the bilateral joint centers. These are reference
+coordinates, not surface landmarks, rig weights or an animation skeleton.
+
+The mesh has 970 used vertices and 1936 triangles, within the unchanged
+hard cap of 2000. Independent numerical reconstruction for neutral
+and four corner combinations of build/definition verified 2904 unique
+edges, zero invalid edge incidences, zero winding contradictions, one
+connected face component, Euler characteristic two and positive absolute
+volume. This verifies the reconstructed geometry/connectivity, not the
+Rust implementation or appearance. Local and global self-intersections
+are not ruled out by this check. The selected face diagonals can vary
+with shape parameters; this is not a fixed-topology morph or certified
+anatomical retopology system. No finger articulation, ears, UV or rig.
+
+Examples:
+```powershell
+cargo build --locked --release -p geomeshy-cli --bin geomeshy
+.\target\release\geomeshy.exe build examples/skeleton/topographic_human_body_v2.rhai --out out/body_v2
+.\target\release\geomeshy.exe build examples/skeleton/topographic_human_body_v2_smooth.rhai --out out/body_v2_smooth
+.\target\release\geomeshy.exe build examples/skeleton/topographic_human_body_v2_athletic.rhai --out out/body_v2_athletic
+```
+
+Compare fixed front, side and rear views against V1 and inspect shoulder,
+neck and hip junctions before judging the anatomy or adding secondary detail.
