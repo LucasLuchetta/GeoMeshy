@@ -256,6 +256,26 @@ fn skeleton_skin_wrap_is_available_to_rhai() {
 }
 
 #[test]
+fn skeleton_skin_budget_options_are_enforced_in_rhai() {
+    let graph = r#"let g = skeleton_graph();
+        g.node("base", [0,0,0], 0.1);
+        g.node("top", [0,0.4,0], 0.1);
+        g.edge("base","top");"#;
+    let m = mesh(&format!(
+        "{graph} g.skin_wrap(#{{resolution:0.035, max_cells:4000000, sampling_budget:1200000000}})"
+    ));
+    assert!(m.volume() > 0.0);
+    for options in [
+        "max_cells:1", "sampling_budget:1", "max_cells:0",
+        "max_cells:8000001", "sampling_budget:0", "sampling_budget:3000000001",
+        "sampling_budget:-1", "sampling_budget:1.5",
+    ] {
+        let e = eval_mesh(&format!("{graph} g.skin_wrap(#{{resolution:0.035, {options}}})")).unwrap_err();
+        assert!(e.contains("sampling") || e.contains("max_cells"), "{options}: {e}");
+    }
+}
+
+#[test]
 fn native_decimation_and_stitching_are_available() {
     let m = mesh("icosphere(1.0, 2, 0xaaaaaa).decimate_qem(160)");
     assert!(m.f.len() <= 160);

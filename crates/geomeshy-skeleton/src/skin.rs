@@ -8,6 +8,13 @@ use geomeshy_curves::catmull_rom;
 use geomeshy_mesh::{Mesh, DEFAULT_COLOR};
 use geomeshy_sdf::{self as sdf, MeshOptions, Sdf};
 
+// Defaults preserve the existing protection. Higher budgets are opt-in,
+// with finite ceilings to keep accidental resource use bounded.
+const DEFAULT_MAX_CELLS: usize = 2_000_000;
+const DEFAULT_SAMPLING_BUDGET: u64 = 150_000_000;
+const MAX_CELLS: usize = 8_000_000;
+const MAX_SAMPLING_BUDGET: u64 = 3_000_000_000;
+
 #[derive(Clone, Debug)]
 pub struct SkinOptions {
     pub resolution: f64,
@@ -17,6 +24,10 @@ pub struct SkinOptions {
     pub interpolation: Interp,
     pub relax: usize,
     pub max_triangles: usize,
+    /// Conservative upper bound on sampled lattice cells.
+    pub max_cells: usize,
+    /// Estimated work units (not wall time or a memory guarantee).
+    pub sampling_budget: u64,
     pub color: Rgb,
 }
 
@@ -30,6 +41,8 @@ impl Default for SkinOptions {
             interpolation: Interp::CatmullRom,
             relax: 1,
             max_triangles: 250_000,
+            max_cells: DEFAULT_MAX_CELLS,
+            sampling_budget: DEFAULT_SAMPLING_BUDGET,
             color: DEFAULT_COLOR,
         }
     }
@@ -212,6 +225,26 @@ fn make_field(limbs: Vec<Vec<Segment>>, smoothness: f64, offset: f64) -> Sdf {
     })
 }
 
+fn check_sampling_budget(cells: f64, segments: usize, o: &SkinOptions) -> Result<(), String> {
+    if !(1..=MAX_CELLS).contains(&o.max_cells)
+        || !(1..=MAX_SAMPLING_BUDGET).contains(&o.sampling_budget)
+    {
+        return Err(format!(
+            "skin: invalid max_cells (1..={MAX_CELLS}) or sampling_budget (1..={MAX_SAMPLING_BUDGET})"
+        ));
+    }
+    let work = cells * segments as f64 * (1.0 + o.relax as f64);
+    if !cells.is_finite() || !work.is_finite()
+        || cells > o.max_cells as f64 || work > o.sampling_budget as f64
+    {
+        return Err(format!(
+            "skin: sampling budget exceeded; estimated cells {cells:.0} / {}, work {work:.0} / {}; increase resolution or reduce samples, or explicitly raise max_cells / sampling_budget within their ceilings",
+            o.max_cells, o.sampling_budget
+        ));
+    }
+    Ok(())
+}
+
 impl SkeletonGraph {
     /// Reusable approximate implicit field. Can be cut, intersected or combined
     /// with other SDF primitives before meshing (eyes, musculature, clothing).
@@ -240,11 +273,7 @@ impl SkeletonGraph {
         let cells = (size.x/o.resolution + 12.0).ceil()
             * (size.y/o.resolution + 12.0).ceil()
             * (size.z/o.resolution + 12.0).ceil();
-        if !cells.is_finite() || cells > 2_000_000.0
-            || cells * prepared.segments as f64 * (1.0 + o.relax as f64) > 150_000_000.0
-        {
-            return Err("skin: sampling budget exceeded; increase resolution or reduce samples".into());
-        }
+        check_sampling_budget(cells, prepared.segments, o)?;
         let field = make_field(prepared.limbs, o.smoothness, o.offset);
         let mesh = sdf::mesh(&field, &MeshOptions {
             lo, hi, res: o.resolution, color: Some(o.color), smooth_iter: o.relax,
@@ -325,6 +354,36 @@ mod tests {
         assert!(f.eval(Vec3::new(0.,0.,0.075)) > 0.0);
         let expanded = g.skin_field(&SkinOptions { offset:0.03,..Default::default() }).unwrap();
         assert!(expanded.eval(Vec3::new(0.,0.,0.075)) < 0.0);
+    }
+
+    #[test]
+    fn sampling_budget_is_explicit_and_bounded() {
+        let defaults = SkinOptions::default();
+        assert_eq!(defaults.max_cells, 2_000_000);
+        assert_eq!(defaults.sampling_budget, 150_000_000);
+        assert!(check_sampling_budget(2_000_000.0, 25, &defaults).is_ok());
+        assert!(check_sampling_budget(2_000_001.0, 1, &defaults).is_err());
+        assert!(check_sampling_budget(1_000_000.0, 76, &defaults).is_err());
+        let high = SkinOptions {
+            max_cells: 4_000_000,
+            sampling_budget: 1_200_000_000,
+            ..defaults.clone()
+        };
+        assert!(check_sampling_budget(3_000_000.0, 100, &high).is_ok());
+        assert!(check_sampling_budget(4_000_001.0, 1, &high).is_err());
+        assert!(check_sampling_budget(4_000_000.0, 151, &high).is_err());
+        assert!(check_sampling_budget(f64::INFINITY, 1, &high).is_err());
+        for bad in [
+            SkinOptions { max_cells: 0, ..defaults.clone() },
+            SkinOptions { max_cells: MAX_CELLS + 1, ..defaults.clone() },
+            SkinOptions { sampling_budget: 0, ..defaults.clone() },
+            SkinOptions { sampling_budget: MAX_SAMPLING_BUDGET + 1, ..defaults.clone() },
+        ] {
+            assert!(check_sampling_budget(1.0, 1, &bad).unwrap_err().contains("invalid"));
+        }
+        let g = graph();
+        let low = SkinOptions { max_cells: 1, ..defaults };
+        assert!(g.skin_wrap(&low).unwrap_err().contains("sampling budget exceeded"));
     }
 
     #[test]

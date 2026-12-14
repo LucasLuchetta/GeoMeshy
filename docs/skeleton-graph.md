@@ -65,8 +65,16 @@ g.skin_wrap(#{resolution: 0.025, smoothness: 0.025, samples: 3,
 - `relax`: surface relaxation iterations (0..8).
 - `max_triangles`: hard output ceiling, not an automatic decimation target.
   Exceeding it raises an error. Sampling also has a bounded CPU/memory preflight.
+- `max_cells`: conservative lattice-cell budget, default 2,000,000, range 1..8,000,000.
+- `sampling_budget`: estimated work budget, default 150,000,000, range 1..3,000,000,000.
+  Work is estimated as cells × sampled segments × (1 + relax). Raise both budgets
+  explicitly when needed; the error reports estimated and allowed values.
+  These are not memory or wall-clock guarantees. The independent graph, relaxation,
+  and triangle ceilings still apply. Use trusted local scripts for expensive builds.
 - `g.skin_field(options)`: returns the reusable SDF for subsequent SDF operations;
   mesh-only options are ignored by this method.
+
+An opt-in high-quality example is [organic_humanoid_hq.rhai](../examples/skeleton/organic_humanoid_hq.rhai).
 
 Example: [organic_humanoid.rhai](../examples/skeleton/organic_humanoid.rhai).
 This is an anatomy blockout, not a finished character. Features smaller than
