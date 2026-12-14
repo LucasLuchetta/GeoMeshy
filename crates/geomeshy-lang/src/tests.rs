@@ -715,8 +715,8 @@ fn mathematical_face_v2_is_registered(){
 
 #[test]
 fn anatomical_face_v3_is_registered(){
-    let m=mesh(r#"anatomical_face_v3(#{res:0.0045, max_triangles:60000})"#);
-    assert!(m.f.len()>1000 && m.f.len()<=60000);
+    let m=mesh(r#"anatomical_face_v3(#{res:0.0045, max_triangles:100000})"#);
+    assert!(m.f.len()>1000 && m.f.len()<=100000);
     assert!(m.boundary_loops().unwrap().is_empty());
     assert_eq!(m.grp()[0].name,"anatomical_face_v3");
     assert!(eval_mesh(r#"anatomical_face_v3(#{res:0})"#).is_err());
@@ -733,5 +733,5 @@ fn anatomical_face_v3_example_executes(){
     let m=run_model(include_str!("../../../examples/mesh_modifiers/anatomical_face_v3.rhai"),None).unwrap().mesh;
     assert!(!m.f.is_empty());
     assert!(m.boundary_loops().unwrap().is_empty());
-    assert!(m.f.len()<=120000);
+    assert!(m.f.len()<=250000);
 }

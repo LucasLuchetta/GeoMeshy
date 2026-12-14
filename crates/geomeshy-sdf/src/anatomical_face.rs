@@ -30,7 +30,7 @@ impl Default for AnatomicalFaceOptions {
             height:0.28, width:0.202, depth:0.224,
             jaw:1.0, cheek:1.0, brow:1.0, nose:1.0, lip:1.0,
             eye_open:0.65, eye_gap_ratio:1.0, eye_tilt_deg:6.0,
-            ears:true, res:0.0032, max_triangles:120_000, color:[0.55;3],
+            ears:true, res:0.0032, max_triangles:200_000, color:[0.55;3],
         }
     }
 }
@@ -224,13 +224,15 @@ fn one_component(m:&Mesh)->bool {
 
 /// Sample a single scalar field on the existing bounded VolumeGrid.
 /// Reject open or disconnected outputs; retry only ambiguous lattice
-/// configurations with a deterministic small origin shift.
+/// configurations with a deterministic small origin shift, then use a
+/// conforming tetrahedral fallback at the same grid resolution.
 pub fn anatomical_face_v3(o:AnatomicalFaceOptions)->Result<Mesh,String> {
     let f=anatomical_face_field(o)?;
     let s=o.scale();
     let lo=Vec3::new(-0.435*s.x,-0.025*s.y,-0.38*s.z);
     let hi=Vec3::new(0.435*s.x,1.025*s.y,0.45*s.z);
     let mut last=String::new();
+    let mut fallback_grid=None;
     for shift in [0.,0.173,0.371] {
         let pad=Vec3::new(0.31+shift,0.47+shift,0.61+shift)*o.res;
         let grid=VolumeGrid::sample(&f,lo-pad,hi+pad,o.res)?;
@@ -241,8 +243,17 @@ pub fn anatomical_face_v3(o:AnatomicalFaceOptions)->Result<Mesh,String> {
             Err(e) if e.contains("ambiguous") || e.contains("degenerate") => last=e,
             Err(e)=>return Err(e),
         }
+        if fallback_grid.is_none(){fallback_grid=Some(grid);}
     }
-    Err(last)
+    // Surface Nets can collapse multiple crossings onto one dual edge.
+    // Extract the original sampled field without merging those sheets.
+    let grid=fallback_grid.ok_or("anatomical face: no fallback grid")?;
+    let m=grid.extract_tetrahedral(0.,o.color,o.max_triangles)
+        .map_err(|e|format!("anatomical face: Surface Nets: {last}; tetrahedral fallback: {e}"))?;
+    if m.volume()<=0. || !one_component(&m) {
+        return Err(format!("anatomical face: Surface Nets: {last}; tetrahedral fallback is empty or disconnected"));
+    }
+    Ok(m.named("anatomical_face_v3").shade_smooth())
 }
 
 /// Surface anchors obtained by solving the zero field along the anterior
