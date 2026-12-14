@@ -7,7 +7,7 @@ use geomeshy_core::{Rgb,Vec3};
 use geomeshy_mesh::{Mesh,prims,spatial::SolidIndex,weld::validate_vertex_links};
 
 #[derive(Clone,Copy,Debug)]
-struct Orbit { center:Vec3,radius:f64,clearance:f64,thickness:f64 }
+pub(super) struct Orbit { center:Vec3,radius:f64,clearance:f64,thickness:f64 }
 
 fn orbits(o:AnatomicalFaceOptions,base:&Sdf)->Result<[Orbit;2],String>{
     o.check()?;
@@ -42,7 +42,9 @@ fn orbits(o:AnatomicalFaceOptions,base:&Sdf)->Result<[Orbit;2],String>{
 fn orbital_field(o:AnatomicalFaceOptions)->Result<(Sdf,[Orbit;2]),String>{
     // Suppress only the old sculpted ocular dome/creases. Brow, cheeks,
     // nose, lips, jaw, skull and ear equations are unchanged.
-    let base=face_field(o,false)?;
+    orbital_field_from_base(o,face_field(o,false)?)
+}
+pub(super) fn orbital_field_from_base(o:AnatomicalFaceOptions,base:Sdf)->Result<(Sdf,[Orbit;2]),String>{
     let eyes=orbits(o,&base)?;
     let s=o.scale();
     let field=Sdf::new(move|p|{
@@ -94,11 +96,15 @@ fn globe(eye:Orbit,sclera:Rgb,iris:Option<Rgb>,name:&str)->Mesh{
 /// audit. A mesh that fails this contract is rejected, not silently repaired.
 pub fn anatomical_face_v4(o:AnatomicalFaceOptions,polish_iterations:usize,
     sclera:Rgb,iris:Option<Rgb>)->Result<Mesh,String>{
+    let (f,eyes)=orbital_field(o)?;
+    build_orbital_face(o,polish_iterations,sclera,iris,f,eyes,"anatomical_face_v4_skin")
+}
+pub(super) fn build_orbital_face(o:AnatomicalFaceOptions,polish_iterations:usize,
+    sclera:Rgb,iris:Option<Rgb>,f:Sdf,eyes:[Orbit;2],skin_name:&str)->Result<Mesh,String>{
     if polish_iterations>4||sclera.iter().chain(iris.iter().flatten())
         .any(|&v|!v.is_finite()||!(0.0..=1.0).contains(&v)){
         return Err("orbital V4: polish iterations 0..4 and valid RGB required".into());
     }
-    let (f,eyes)=orbital_field(o)?;
     let left=globe(eyes[0],sclera,iris,"eyeball_L");
     let right=globe(eyes[1],sclera,iris,"eyeball_R");
     let reserved=left.f.len()+right.f.len();
@@ -109,7 +115,7 @@ pub fn anatomical_face_v4(o:AnatomicalFaceOptions,polish_iterations:usize,
     let skin=if polish_iterations==0{skin}else{
         implicit_surface_polish(&skin,&f,o.res,polish_iterations,0.25)?
     };
-    let skin=skin.named("anatomical_face_v4_skin").shade_smooth();
+    let skin=skin.named(skin_name).shade_smooth();
     let solid=SolidIndex::new(&skin)?;
     for eye in eyes{
         let d=solid.signed_distance(eye.center)?;
