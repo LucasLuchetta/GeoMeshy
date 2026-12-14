@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GeoMeshy — Silhouette Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#151922;color:#e6edf5;font:14px system-ui}
+main{max-width:1280px;margin:auto;padding:24px}h1{font-size:24px;margin:0}p{line-height:1.5;color:#acb8c7}
+.layout{display:grid;grid-template-columns:300px minmax(0,1fr);gap:16px}.panel{border:1px solid #354152;border-radius:12px;padding:16px;background:#202733}
+label{display:block;margin:12px 0 6px}input,button,textarea{font:inherit;color:inherit;background:#151922;border:1px solid #516075;border-radius:6px;padding:8px}
+input[type=number]{width:100%}button{cursor:pointer;margin:4px 2px}button.primary{background:#246682}canvas{width:100%;height:auto;background:#0d1117;display:block;cursor:crosshair}
+textarea{width:100%;min-height:230px;font-family:monospace;resize:vertical}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#status{color:#a4d7e5;white-space:pre-wrap}#preview{max-width:220px;image-rendering:pixelated;cursor:default}
+@media(max-width:800px){.layout{grid-template-columns:1fr}}
+</style>
+<main><h1>Silhouette Lab</h1><p>Marque manualmente o contorno da cabeça sem cabelo, pescoço ou acessórios. Use uma referência por vista. A imagem permanece no navegador. A máscara é exportada como linhas Rhai; não há segmentação automática.</p>
+<div class="layout"><section class="panel">
+<label>Imagem local <input type="file" id="file" accept="image/*"></label>
+<div class="grid">
+<label>Colunas<input id="cols" type="number" min="16" max="64" value="24"></label>
+<label>Linhas<input id="rows" type="number" min="16" max="64" value="24"></label>
+<label>Margem da caixa (%)<input id="margin" type="number" min="5" max="40" value="15"></label>
+<label>Amostras em profundidade<input id="depth" type="number" min="24" max="96" value="40"></label>
+</div>
+<button id="undo">Desfazer ponto</button><button id="clear">Limpar</button>
+<button id="finish" class="primary">Gerar máscara</button>
+<p>Marque pontos em ordem ao redor do contorno. Não cruze as arestas. A caixa de recorte inclui margem automaticamente. Confira o resultado antes de exportar.</p>
+<canvas id="preview" width="24" height="24"></canvas><p id="status" role="status"></p>
+</section><section class="panel"><canvas id="image" width="800" height="600"></canvas></section></div>
+<section class="panel" style="margin-top:16px"><h2>Dados Rhai</h2><p>Copie o mapa para uma vista do otimizador, junto da câmera e dos landmarks opcionais. As coordenadas do recorte são pixels da imagem original.</p>
+<textarea id="output" readonly spellcheck="false" aria-label="Dados Rhai"></textarea><button id="save">Salvar .rhai</button></section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id),canvas=$("image"),ctx=canvas.getContext("2d"),preview=$("preview");
+let image=null,points=[],scale=1,epoch=0;
+function draw(){
+ ctx.fillStyle="#0d1117";ctx.fillRect(0,0,canvas.width,canvas.height);
+ if(image)ctx.drawImage(image,0,0,canvas.width,canvas.height);
+ if(!points.length)return;
+ ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x*scale,y*scale):ctx.moveTo(x*scale,y*scale));if(points.length>=3)ctx.closePath();
+ ctx.fillStyle="rgba(57,203,232,.15)";ctx.fill();ctx.strokeStyle="#54d4e9";ctx.lineWidth=2;ctx.stroke();
+ for(const [x,y] of points){ctx.beginPath();ctx.arc(x*scale,y*scale,3,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();}
+}
+function resetOutput(){$("output").value="";$("status").textContent="";preview.getContext("2d").clearRect(0,0,preview.width,preview.height)}
+$("file").onchange=()=>{
+ const f=$("file").files[0];if(!f)return;const token=++epoch,url=URL.createObjectURL(f),img=new Image();
+ img.onload=()=>{URL.revokeObjectURL(url);if(token!==epoch)return;
+ if(img.naturalWidth>8192||img.naturalHeight>8192){$("status").textContent="Imagem excede 8192 px por eixo.";return}
+ image=img;points=[];scale=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
+ canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));resetOutput();draw()};
+ img.onerror=()=>{URL.revokeObjectURL(url);if(token===epoch)$("status").textContent="Não foi possível ler a imagem."};img.src=url;
+};
+canvas.onclick=e=>{if(!image)return;if(points.length>=512){$("status").textContent="Limite de 512 pontos.";return}
+ const r=canvas.getBoundingClientRect();points.push([(e.clientX-r.left)*image.naturalWidth/r.width,(e.clientY-r.top)*image.naturalHeight/r.height]);resetOutput();draw()};
+$("undo").onclick=()=>{points.pop();resetOutput();draw()};
+$("clear").onclick=()=>{points=[];resetOutput();draw()};
+for(const id of ["cols","rows","margin","depth"])$(id).oninput=resetOutput;
+function inside(x,y){
+ let hit=false;for(let i=0,j=points.length-1;i<points.length;j=i++){
+  const [a,b]=points[i],[c,d]=points[j];if((b>y)!==(d>y)&&x<(c-a)*(y-b)/(d-b)+a)hit=!hit;
+ }return hit;
+}
+function generate(){
+ if(!image||points.length<3)throw Error("Marque pelo menos três pontos.");
+ const w=Number($("cols").value),h=Number($("rows").value),m=Number($("margin").value)/100,depth=Number($("depth").value);
+ if(!Number.isInteger(w)||!Number.isInteger(h)||w<16||w>64||h<16||h>64||!Number.isInteger(depth)||depth<24||depth>96||!Number.isFinite(m)||m<.05||m>.4)throw Error("Parâmetros fora dos limites.");
+ const xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);const dx=Math.max(...xs)-Math.min(...xs),dy=Math.max(...ys)-Math.min(...ys);
+ if(dx<2||dy<2)throw Error("Contorno muito pequeno.");
+ const left=Math.min(...xs)-dx*m,top=Math.min(...ys)-dy*m,cw=dx*(1+2*m),ch=dy*(1+2*m);
+ // Crop may extend outside the source image; that padding is background.
+ preview.width=w;preview.height=h;const pc=preview.getContext("2d");const rows=[];
+ for(let y=0;y<h;y++){let row="";for(let x=0;x<w;x++){
+  const hit=inside(left+(x+.5)*cw/w,top+(y+.5)*ch/h);
+  row+=hit?"#":".";pc.fillStyle=hit?"#dce7f0":"#151922";pc.fillRect(x,y,1,1);
+ }rows.push(row)}
+ if(!rows.some(r=>r.includes("#"))||rows[0].includes("#")||rows[h-1].includes("#")||rows.some(r=>r[0]==="#"||r[w-1]==="#"))throw Error("Máscara vazia ou sem margem. Aumente a margem.");
+ const n=x=>x.toFixed(6);return "#{raster:#{crop:["+[left,top,cw,ch].map(n).join(",")+"],width:"+w+",height:"+h+",depth_samples:"+depth+"},rows:[\n"+rows.map(r=>'    "'+r+'"').join(",\n")+"\n]}";
+}
+$("finish").onclick=()=>{try{$("output").value=generate();$("status").textContent="Máscara pronta. Confira a prévia."}catch(e){$("output").value="";$("status").textContent=e.message}};
+$("save").onclick=()=>{try{const s=generate();$("output").value=s;const url=URL.createObjectURL(new Blob(["// Silhouette data; add camera and optional landmarks.\nlet silhouette = "+s+";\n"],{type:"text/plain"}));const a=document.createElement("a");a.href=url;a.download="facial_silhouette_data.rhai";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){$("status").textContent=e.message}};
+draw();
+</script></html>
