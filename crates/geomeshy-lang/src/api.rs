@@ -1945,6 +1945,31 @@ fn register_refinement(e:&mut Engine){
     }
     use geomeshy_mesh::refine::RefineMask;
     e.register_type_with_name::<RefineMask>("RefineMask");
+    use geomeshy_mesh::refine::ArtisticBrush;
+    e.register_fn("sculpt_clay",|m:&mut Mesh,mask:RefineMask,amount:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.artistic_sculpt(&mask,ArtisticBrush::Clay{amount:num(&amount)?},&options(o)?))
+    });
+    e.register_fn("sculpt_flatten",|m:&mut Mesh,mask:RefineMask,p:Dynamic,n:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.artistic_sculpt(&mask,ArtisticBrush::Plane{point:pt(&p)?,normal:pt(&n)?,scrape_only:false},&options(o)?))
+    });
+    e.register_fn("sculpt_scrape",|m:&mut Mesh,mask:RefineMask,p:Dynamic,n:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.artistic_sculpt(&mask,ArtisticBrush::Plane{point:pt(&p)?,normal:pt(&n)?,scrape_only:true},&options(o)?))
+    });
+    e.register_fn("sculpt_pinch",|m:&mut Mesh,mask:RefineMask,p:Dynamic,axis:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.artistic_sculpt(&mask,ArtisticBrush::Pinch{point:pt(&p)?,axis:pt(&axis)?},&options(o)?))
+    });
+    e.register_fn("sculpt_sharpen",|m:&mut Mesh,mask:RefineMask,gain:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.artistic_sculpt(&mask,ArtisticBrush::Sharpen{gain:num(&gain)?},&options(o)?))
+    });
+    e.register_fn("sculpt_grooves",|m:&mut Mesh,mask:RefineMask,p:Dynamic,across:Dynamic,wavelength:Dynamic,depth:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.artistic_sculpt(&mask,ArtisticBrush::Grooves{origin:pt(&p)?,across:pt(&across)?,wavelength:num(&wavelength)?,depth:num(&depth)?},&options(o)?))
+    });
+    e.register_fn("sculpt_layer",|m:&mut Mesh,edited:Mesh,mask:RefineMask,gain:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.artistic_layer(&edited,&mask,num(&gain)?,&options(o)?))
+    });
+    e.register_fn("subdivide_detail",|m:&mut Mesh,mask:RefineMask,weight:Dynamic,edge:Dynamic,budget:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.subdivide_detail(&mask,num(&weight)?,num(&edge)?,count(&budget,"triangle budget")?,&options(o)?))
+    });
     e.register_fn("spatial_mask",|m:&mut Mesh,p:Dynamic,r:Dynamic|->Res<RefineMask>{
         serr(m.spatial_mask(&points(&p)?,num(&r)?))
     });
