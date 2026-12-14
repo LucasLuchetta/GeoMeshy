@@ -5,6 +5,8 @@ use crate::{ellipsoid, smin, Sdf, VolumeGrid};
 use geomeshy_core::{Rgb, Vec3};
 use geomeshy_mesh::Mesh;
 use std::collections::BTreeMap;
+mod orbital;
+pub use orbital::{anatomical_face_v4,anatomical_face_v4_field};
 
 #[derive(Clone, Copy, Debug)]
 pub struct AnatomicalFaceOptions {
@@ -114,7 +116,7 @@ fn eye_line(o:AnatomicalFaceOptions,x:f64)->(f64,f64,f64) {
     let lower=y-0.031*o.eye_open*a*(1.+0.10*u.clamp(-1.,1.));
     (u,upper,lower)
 }
-fn relief(o:AnatomicalFaceOptions,x:f64,y:f64)->f64 {
+fn relief(o:AnatomicalFaceOptions,x:f64,y:f64,ocular_relief:bool)->f64 {
     let g=|cx,cy,sx,sy|gauss(x,y,cx,cy,sx,sy);
     let eye=eye_center(o);
     // Frontal plane, supraciliary arch, orbital hollow, zygomatic pad,
@@ -129,7 +131,7 @@ fn relief(o:AnatomicalFaceOptions,x:f64,y:f64)->f64 {
     // independent eyeball or a riggable aperture. All folds taper at canthi.
     let (u,upper,lower)=eye_line(o,x);
     let edge=smoothstep((1.-u.abs())/0.22);
-    if edge>0. {
+    if ocular_relief && edge>0. {
         let cy=(upper+lower)*0.5;
         let h=((upper-lower)*0.5).max(0.005);
         let mound=(1.-((y-cy)/h).powi(2)).clamp(0.,1.);
@@ -163,7 +165,7 @@ fn relief(o:AnatomicalFaceOptions,x:f64,y:f64)->f64 {
     }
     d
 }
-fn head_distance(o:AnatomicalFaceOptions,p:Vec3)->f64 {
+fn head_distance(o:AnatomicalFaceOptions,p:Vec3,ocular_relief:bool)->f64 {
     let y=p.y.clamp(0.,1.);
     let jaw=gauss(0.,y,0.,0.19,1.,0.12);
     let w=(profile(y,1)*(1.+0.24*(o.jaw-1.)*jaw)).max(0.002);
@@ -174,7 +176,7 @@ fn head_distance(o:AnatomicalFaceOptions,p:Vec3)->f64 {
     let x=p.x.abs();
     let gate=smoothstep((1.-x/w)/0.30)*smoothstep(y/0.045)*smoothstep((1.-y)/0.06);
     let (z,n)=if p.z>=mid {
-        ((p.z-mid)/(radius+gate*relief(o,x,y)).max(0.002),2.20+1.20*jaw)
+        ((p.z-mid)/(radius+gate*relief(o,x,y,ocular_relief)).max(0.002),2.20+1.20*jaw)
     }else{((mid-p.z)/radius,2.0)};
     // Approximate signed implicit field. Only the zero set is used;
     // this is not an exact Euclidean distance for sphere tracing.
@@ -185,6 +187,9 @@ fn head_distance(o:AnatomicalFaceOptions,p:Vec3)->f64 {
 /// Continuous head field in metric coordinates. Anatomical structures
 /// are analytic relief approximations, not a biomechanical skull model.
 pub fn anatomical_face_field(o:AnatomicalFaceOptions)->Result<Sdf,String> {
+    face_field(o,true)
+}
+fn face_field(o:AnatomicalFaceOptions,ocular_relief:bool)->Result<Sdf,String> {
     o.check()?;
     let scale=o.scale();
     let ear=ellipsoid(Vec3::new(0.337,0.470,-0.035),Vec3::new(0.064,0.114,0.059));
@@ -192,7 +197,7 @@ pub fn anatomical_face_field(o:AnatomicalFaceOptions)->Result<Sdf,String> {
     let tragus=ellipsoid(Vec3::new(0.321,0.448,0.011),Vec3::new(0.026,0.033,0.020));
     Ok(Sdf::new(move |p| {
         let q=Vec3::new(p.x/scale.x,p.y/scale.y,p.z/scale.z);
-        let mut d=head_distance(o,q);
+        let mut d=head_distance(o,q,ocular_relief);
         if o.ears {
             let s=Vec3::new(q.x.abs(),q.y,q.z);
             // Blend external ear into the head and carve a shallow concha.
@@ -228,6 +233,9 @@ fn one_component(m:&Mesh)->bool {
 /// conforming tetrahedral fallback at the same grid resolution.
 pub fn anatomical_face_v3(o:AnatomicalFaceOptions)->Result<Mesh,String> {
     let f=anatomical_face_field(o)?;
+    extract_face(o,&f)
+}
+fn extract_face(o:AnatomicalFaceOptions,f:&Sdf)->Result<Mesh,String>{
     let s=o.scale();
     let lo=Vec3::new(-0.435*s.x,-0.025*s.y,-0.38*s.z);
     let hi=Vec3::new(0.435*s.x,1.025*s.y,0.45*s.z);
@@ -235,7 +243,7 @@ pub fn anatomical_face_v3(o:AnatomicalFaceOptions)->Result<Mesh,String> {
     let mut fallback_grid=None;
     for shift in [0.,0.173,0.371] {
         let pad=Vec3::new(0.31+shift,0.47+shift,0.61+shift)*o.res;
-        let grid=VolumeGrid::sample(&f,lo-pad,hi+pad,o.res)?;
+        let grid=VolumeGrid::sample(f,lo-pad,hi+pad,o.res)?;
         match grid.extract(0.,o.color,o.max_triangles) {
             Ok(m) if m.volume()>0. && one_component(&m) =>
                 return Ok(m.named("anatomical_face_v3").shade_smooth()),
