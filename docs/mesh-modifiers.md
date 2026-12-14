@@ -957,3 +957,48 @@ cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/me
 Use neutral material and inspect front, profile and three-quarter views.
 The preset is an experimental artistic approximation, not a claim of
 perfect anatomy. Do not infer artistic quality from manifoldness alone.
+
+## Anatomical facial V4 — orbital anatomy and implicit surface polish
+
+V4 is opt-in and reuses the V3 cranial loft, jaw, nose, mouth and ears.
+It replaces the previous ocular relief with a smooth implicit socket,
+an anterior almond-shaped channel defined by the upper/lower lid curves,
+and two independent spherical eyeballs. Skin remains a connected closed
+solid; the two eyeballs are separately named closed components. Actual
+skin triangle distance at each globe center must exceed its radius.
+This is a local eye/skin clearance guarantee, not global collision testing.
+
+Rhai:
+- anatomical_face_v4(options, polish_iterations): neutral clay skin and globes.
+- anatomical_face_v4(options, polish_iterations, sclera, iris): optional
+  per-face iris/pupil color on the sphere; not a texture or corneal shader.
+- anatomical_face_v4_field(options): skin-only implicit field.
+- mesh.implicit_surface_polish(field, step, passes, strength): position-only
+  tangential relaxation and bounded Newton projection. Fixed open boundaries;
+  per-vertex local face rotation/area checks and final original-face audit.
+  Use only with the field that generated the input mesh.
+
+V4 uses the existing V3 option map, with the tighter requirement
+res / height <= 0.014 and sufficient distance between orbital centers.
+The triangle cap includes the two eyeballs (10240 triangles reserved).
+The gray HQ example retains V3 dimensions, controls, 2.8 mm resolution and
+250k cap. V4 allows 0..4 polish passes; the generic operator allows 1..8
+and strength 0..0.5, subject to a bounded work budget. Zero strength is
+identity. No global collision check or guarantee of uniform triangle
+quality. The local smoothing can decline individual vertex moves rather
+than introduce inverted faces. The skin field is approximate, not a true
+Euclidean SDF.
+
+An independent Python numerical reconstruction of the HQ field counted
+225660 skin triangles with the tetrahedral fallback, plus 10240 globe
+triangles. It found no negative samples on the domain boundary and one
+6-connected negative lattice component. These are proxy observations,
+not execution of the Rust implementation or artistic approval.
+
+Run from the repository root in PowerShell:
+```powershell
+cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/anatomical_face_v4.rhai --out out/face_v4
+```
+Inspect front, profile and three-quarter views. Nose/lip reconstruction,
+cornea/tear duct geometry, independent animated lids and rigging are
+subsequent work.
