@@ -1212,3 +1212,74 @@ Start-Process .\tools\facial-silhouette-annotator.html
 The coarse raster can miss narrow features; this is a shape fitting proxy,
 not a guarantee of exact silhouette reproduction or artistic quality.
 Build the final V5 mesh and inspect actual multi-view renders and geometry.
+
+## Level-zero base mesh and curvature
+
+Prefer establishing primary form before adding small features or increasing
+resolution. These tools operate on a procedural reference mesh; they do
+not infer missing anatomy or correct an aesthetically poor reference.
+
+### Curvature
+
+- curvature_report(options): counts of reliable estimates and vertices,
+  mean signed and maximum absolute principal curvature in inverse meters.
+- curvature_mask(low,high,options): smooth mask from maximum absolute
+  principal curvature; unreliable/locked vertices are assigned zero.
+- curvature_relax(scale,options): tangent redistribution damped along
+  strongly curved directions; scale 0..100. Preserves connectivity,
+  protected boundaries, selected layers and optional color seams, using
+  checked local steps and the final original-face check.
+
+The symmetric tangent normal derivative is estimated by weighted local
+least squares. Its eigenvalues are signed principal curvatures. Outward
+convex spheres have positive curvature with this convention. Noisy
+normals and irregular sampling can bias estimates. This is not a full
+anisotropic remesher or adaptive implicit extractor.
+
+### Base mesh selection
+
+mesh.build_base_mesh(config) runs existing QEM reduction, considers
+bounded curvature relaxation and source-surface projection, and returns
+the lowest-scoring acceptable candidate. It does not raise the budget
+or return an over-budget fallback.
+
+| Option | Default |
+| --- | --- |
+| target_triangles | 2000 |
+| max_sample_error | 0.035 |
+| max_rms_error | 0.012 |
+| max_bounds_error | 0.02 |
+| max_anchor_error | 0.02 |
+| min_quality | 0.005 |
+| samples | 4096 per direction |
+| polish_passes | 2 |
+| anchors | [] |
+
+Distances are normalized by source bounding-box diagonal. The four
+distance tolerances must be greater than zero and at most 0.25. The
+triangle target is 4..250000, samples 128..50000, polish passes 0..4,
+anchors at most 64 world-space surface points. Anchors must lie near the
+reference. Each candidate must satisfy the triangle cap, sampled
+bidirectional deviation, bounds error, anchor error and minimum triangle
+quality limits, preserve named groups, and pass vertex-link validation
+and the sorted per-component Euler/boundary-loop signature check.
+
+The report contains mesh, method, source_triangles, triangles,
+normalized_max_error, normalized_rms_error, normalized_bounds_error,
+normalized_anchor_error, min_quality, mean_quality, candidates_evaluated.
+Sampling is not an exact Hausdorff bound; nearest-surface anchor distance
+does not enforce exact vertex correspondences, and the topology checks
+do not establish global collision freedom. The source mesh remains
+unchanged. QEM can fail under protected seam/topology constraints.
+No UV, rig or morph transfer, quad layout or microdetail baking.
+
+Examples (PowerShell):
+```powershell
+cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/level_zero_face.rhai --out out/level_zero_face
+cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/level_zero_shape_study.rhai --out out/level_zero_shape
+```
+
+The face example is a 2000-triangle target, not a measured result.
+Inspect front/profile/three-quarter renders and the actual wireframe.
+If constraints reject a model, correct the underlying primary form or
+explicitly reconsider the budget/tolerances; do not silently relax them.
