@@ -2144,6 +2144,15 @@ fn register_facial(e:&mut Engine){
         }}
         Ok(o)
     }
+    e.register_fn("topographic_human_body_v3",|o:Map,intensity:Dynamic|->Res<Mesh>{
+        serr(sdf::topographic_human_body_v3(body_options(o)?,num(&intensity)?))
+    });
+    e.register_fn("topographic_body_continuity",|o:Map,intensity:Dynamic|->Res<Map>{
+        Ok(continuity_map(serr(sdf::topographic_body_continuity(body_options(o)?,num(&intensity)?))?))
+    });
+    e.register_fn("body_continuity_mask",|m:&mut Mesh,o:Map|->Res<geomeshy_mesh::refine::RefineMask>{
+        serr(sdf::body_continuity_mask(m,body_options(o)?))
+    });
     e.register_fn("topographic_human_body_v2",|o:Map|->Res<Mesh>{
         serr(sdf::topographic_human_body_v2(body_options(o)?))
     });
@@ -2244,6 +2253,18 @@ fn register_facial_edit(e:&mut Engine){
     });
 }
 
+fn continuity_map(r:geomeshy_mesh::refine::ContinuityReport)->Map{
+    let mut out=Map::new();
+    out.insert("mesh".into(),Dynamic::from(r.mesh));
+    for(k,v)in [("accepted_steps",r.accepted_steps),("rejected_trials",r.rejected_trials),
+        ("active_vertices",r.active_vertices)]{out.insert(k.into(),Dynamic::from(v as INT));}
+    for(k,v)in [("energy_before",r.energy_before),("energy_after",r.energy_after),
+        ("max_displacement",r.max_displacement)]{out.insert(k.into(),Dynamic::from_float(v));}
+    for(k,v)in [("contacts_before",r.contacts_before),("contacts_after",r.contacts_after)]{
+        out.insert(k.into(),v.map(|n|Dynamic::from(n as INT)).unwrap_or(Dynamic::UNIT));
+    }
+    out
+}
 fn register_refinement(e:&mut Engine){
     use geomeshy_mesh::refine::{Filter,RefineOptions};
     fn options(m:Map)->Res<RefineOptions>{
@@ -2316,6 +2337,21 @@ fn register_refinement(e:&mut Engine){
             out.insert(k.into(),Dynamic::from_float(v));
         }
         Ok(out)
+    });
+    e.register_fn("landmark_distance_mask",|m:&mut Mesh,centers:Dynamic,inner:Dynamic,outer:Dynamic|->Res<RefineMask>{
+        serr(m.landmark_distance_mask(&points(&centers)?,num(&inner)?,num(&outer)?))
+    });
+    e.register_fn("constrained_joint_fairing",|m:&mut Mesh,mask:RefineMask,anchors:Array,cfg:Map,o:Map|->Res<Map>{
+        let mut c=geomeshy_mesh::refine::ContinuityOptions::default();
+        for(k,v)in &cfg{match k.as_str(){
+            "normal_fraction"=>c.normal_fraction=num(v)?,
+            "rest_screen"=>c.rest_screen=num(v)?,
+            "guard_contacts"=>c.guard_contacts=v.as_bool().map_err(|_|->Box<EvalAltResult>{"guard_contacts must be bool".into()})?,
+            "contact_tolerance"=>c.contact_tolerance=num(v)?,
+            other=>return err(format!("continuity: unknown option '{other}'")),
+        }}
+        let ids=anchors.iter().map(|v|count(v,"anchor index")).collect::<Res<Vec<_>>>()?;
+        Ok(continuity_map(serr(m.constrained_joint_fairing(&mask,&ids,c,&options(o)?))?))
     });
     e.register_fn("sculpt_clay",|m:&mut Mesh,mask:RefineMask,amount:Dynamic,o:Map|->Res<Mesh>{
         serr(m.artistic_sculpt(&mask,ArtisticBrush::Clay{amount:num(&amount)?},&options(o)?))
