@@ -231,6 +231,7 @@ pub fn anatomical_face_v3(o:AnatomicalFaceOptions)->Result<Mesh,String> {
     let lo=Vec3::new(-0.435*s.x,-0.025*s.y,-0.38*s.z);
     let hi=Vec3::new(0.435*s.x,1.025*s.y,0.45*s.z);
     let mut last=String::new();
+    let mut fallback_grid=None;
     for shift in [0.,0.173,0.371] {
         let pad=Vec3::new(0.31+shift,0.47+shift,0.61+shift)*o.res;
         let grid=VolumeGrid::sample(&f,lo-pad,hi+pad,o.res)?;
@@ -241,8 +242,17 @@ pub fn anatomical_face_v3(o:AnatomicalFaceOptions)->Result<Mesh,String> {
             Err(e) if e.contains("ambiguous") || e.contains("degenerate") => last=e,
             Err(e)=>return Err(e),
         }
+        if fallback_grid.is_none(){fallback_grid=Some(grid);}
     }
-    Err(last)
+    // Surface Nets can collapse multiple crossings onto one dual edge.
+    // Extract the original sampled field without merging those sheets.
+    let grid=fallback_grid.ok_or("anatomical face: no fallback grid")?;
+    let m=grid.extract_tetrahedral(0.,o.color,o.max_triangles)
+        .map_err(|e|format!("anatomical face: Surface Nets: {last}; tetrahedral fallback: {e}"))?;
+    if m.volume()<=0. || !one_component(&m) {
+        return Err(format!("anatomical face: Surface Nets: {last}; tetrahedral fallback is empty or disconnected"));
+    }
+    Ok(m.named("anatomical_face_v3").shade_smooth())
 }
 
 /// Surface anchors obtained by solving the zero field along the anterior
