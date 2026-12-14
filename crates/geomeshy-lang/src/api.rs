@@ -1487,6 +1487,16 @@ fn register_skeleton(e: &mut Engine) {
                 "samples" => opt.samples = count(v, "samples")?,
                 "relax" => opt.relax = count(v, "relax")?,
                 "max_triangles" => opt.max_triangles = count(v, "max_triangles")?,
+                "max_cells" => opt.max_cells = count(v, "max_cells")?,
+                "sampling_budget" => {
+                    // Rhai integers are signed; reject negative values before conversion.
+                    let value = v.as_int().map_err(|_| -> Box<EvalAltResult> {
+                        "skin: sampling_budget must be a positive integer".into()
+                    })?;
+                    opt.sampling_budget = u64::try_from(value).map_err(|_| -> Box<EvalAltResult> {
+                        "skin: sampling_budget must be a positive integer".into()
+                    })?;
+                }
                 "color" => opt.color = rgb(v)?,
                 "interpolation" => {
                     opt.interpolation = match v.clone().into_string()?.as_str() {
