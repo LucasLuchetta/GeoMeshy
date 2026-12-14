@@ -700,3 +700,15 @@ fn artistic_refinement_study_executes(){
     assert!(m.grp().iter().any(|g|g.name=="directional_grooves"));
     assert!(m.grp().iter().any(|g|g.name=="planar"));
 }
+
+#[test]
+fn mathematical_face_v2_is_registered(){
+    let mut e=rhai::Engine::new();crate::api::register(&mut e);
+    assert!(e.eval::<bool>(r#"
+        let p=facial_proportions(#{mathematical:true,eye_gap_ratio:1.0,mouth_width_ratio:0.36});
+        (p.eye_gap_ratio-1.0).abs()<0.000001 && (p.mouth_width_ratio-0.36).abs()<0.000001
+    "#).unwrap());
+    let m=run_model(include_str!("../../../examples/mesh_modifiers/mathematical_face_v2.rhai"),None).unwrap().mesh;
+    assert!(m.grp().iter().any(|g|g.name=="eyelid_L"));
+    assert!(m.boundary_loops().unwrap().is_empty());
+}
