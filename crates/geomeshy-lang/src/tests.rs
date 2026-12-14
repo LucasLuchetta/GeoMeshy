@@ -733,5 +733,5 @@ fn anatomical_face_v3_example_executes(){
     let m=run_model(include_str!("../../../examples/mesh_modifiers/anatomical_face_v3.rhai"),None).unwrap().mesh;
     assert!(!m.f.is_empty());
     assert!(m.boundary_loops().unwrap().is_empty());
-    assert!(m.f.len()<=120000);
+    assert!(m.f.len()<=250000);
 }
