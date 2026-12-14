@@ -2241,6 +2241,54 @@ fn register_refinement(e:&mut Engine){
     use geomeshy_mesh::refine::RefineMask;
     e.register_type_with_name::<RefineMask>("RefineMask");
     use geomeshy_mesh::refine::ArtisticBrush;
+    e.register_fn("curvature_report",|m:&mut Mesh,o:Map|->Res<Map>{
+        let k=serr(m.principal_curvatures(&options(o)?))?;
+        let valid=k.iter().filter(|s|s.reliable).count();
+        let max=k.iter().filter(|s|s.reliable).map(|s|s.k_min.abs().max(s.k_max.abs())).fold(0.,f64::max);
+        let mean=k.iter().filter(|s|s.reliable).map(|s|(s.k_max+s.k_min)*0.5).sum::<f64>()/valid.max(1) as f64;
+        let mut out=Map::new();
+        out.insert("reliable".into(),Dynamic::from(valid as INT));
+        out.insert("vertices".into(),Dynamic::from(k.len() as INT));
+        out.insert("max_absolute_curvature".into(),Dynamic::from_float(max));
+        out.insert("mean_signed_curvature".into(),Dynamic::from_float(mean));Ok(out)
+    });
+    e.register_fn("curvature_mask",|m:&mut Mesh,low:Dynamic,high:Dynamic,o:Map|->Res<RefineMask>{
+        serr(m.curvature_mask(num(&low)?,num(&high)?,&options(o)?))
+    });
+    e.register_fn("curvature_relax",|m:&mut Mesh,scale:Dynamic,o:Map|->Res<Mesh>{
+        serr(m.curvature_relax(num(&scale)?,&options(o)?))
+    });
+    e.register_fn("build_base_mesh",|m:&mut Mesh,cfg:Map|->Res<Map>{
+        let mut o=geomeshy_mesh::refine::BaseMeshOptions::default();
+        for(k,v)in &cfg{match k.as_str(){
+            "target_triangles"=>o.target_triangles=count(v,"target triangles")?,
+            "max_sample_error"=>o.max_sample_error=num(v)?,
+            "max_rms_error"=>o.max_rms_error=num(v)?,
+            "max_bounds_error"=>o.max_bounds_error=num(v)?,
+            "max_anchor_error"=>o.max_anchor_error=num(v)?,
+            "min_quality"=>o.min_quality=num(v)?,
+            "samples"=>o.samples=count(v,"samples")?,
+            "polish_passes"=>o.polish_passes=count(v,"polish passes")?,
+            "anchors"=>o.anchors=points(v)?,
+            other=>return err(format!("base mesh: unknown option '{other}'")),
+        }}
+        let r=serr(m.build_base_mesh(&o))?;
+        let mut out=Map::new();
+        let triangles=r.mesh.f.len();
+        out.insert("mesh".into(),Dynamic::from(r.mesh));
+        out.insert("method".into(),Dynamic::from(r.method));
+        for(k,v)in [("source_triangles",r.source_triangles),("triangles",triangles),
+            ("candidates_evaluated",r.candidates_evaluated)]{
+            out.insert(k.into(),Dynamic::from(v as INT));
+        }
+        for(k,v)in [("normalized_max_error",r.normalized_max_error),
+            ("normalized_rms_error",r.normalized_rms_error),("normalized_bounds_error",r.normalized_bounds_error),
+            ("normalized_anchor_error",r.normalized_anchor_error),("min_quality",r.min_quality),
+            ("mean_quality",r.mean_quality)]{
+            out.insert(k.into(),Dynamic::from_float(v));
+        }
+        Ok(out)
+    });
     e.register_fn("sculpt_clay",|m:&mut Mesh,mask:RefineMask,amount:Dynamic,o:Map|->Res<Mesh>{
         serr(m.artistic_sculpt(&mask,ArtisticBrush::Clay{amount:num(&amount)?},&options(o)?))
     });
