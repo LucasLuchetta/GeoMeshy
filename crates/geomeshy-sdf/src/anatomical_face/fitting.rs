@@ -114,16 +114,16 @@ pub struct FacialFitResult{
 
 // Coordinate-search bounds match the public options. Height, depth,
 // width, resolution, nostril radius and material are deliberately fixed.
-const BOUNDS:[(f64,f64);13]=[
+pub(super) const BOUNDS:[(f64,f64);13]=[
     (0.65,1.35),(0.65,1.35),(0.65,1.35),(0.65,1.35),(0.65,1.35),
     (0.85,1.15),(-5.,12.),(0.8,1.2),(0.65,1.25),(0.8,1.2),
     (0.5,1.25),(0.,1.),(0.,1.),
 ];
-fn controls(o:AnatomicalFaceOptions,d:FacialDetailOptions)->[f64;13]{
+pub(super) fn controls(o:AnatomicalFaceOptions,d:FacialDetailOptions)->[f64;13]{
     [o.jaw,o.cheek,o.brow,o.nose,o.lip,o.eye_gap_ratio,o.eye_tilt_deg,
         d.nasal_width,d.nasal_tip,d.lip_width,d.lip_fullness,d.jaw_plane,d.cheek_plane]
 }
-fn apply(mut o:AnatomicalFaceOptions,mut d:FacialDetailOptions,p:[f64;13])
+pub(super) fn apply(mut o:AnatomicalFaceOptions,mut d:FacialDetailOptions,p:[f64;13])
     ->(AnatomicalFaceOptions,FacialDetailOptions){
     o.jaw=p[0];o.cheek=p[1];o.brow=p[2];o.nose=p[3];o.lip=p[4];
     o.eye_gap_ratio=p[5];o.eye_tilt_deg=p[6];
