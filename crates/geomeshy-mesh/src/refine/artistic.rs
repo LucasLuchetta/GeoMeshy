@@ -74,7 +74,7 @@ impl Mesh {
                 ArtisticBrush::Clay { amount } => n * amount,
                 ArtisticBrush::Plane { point, normal, scrape_only } => {
                     let h = (p-point).dot(normal);
-                    normal * -if scrape_only { h.max(0.0) } else { h }
+                    normal * -(if scrape_only { h.max(0.0) } else { h })
                 }
                 ArtisticBrush::Pinch { point, axis } => {
                     let r = point-p;
@@ -110,6 +110,44 @@ impl Mesh {
         let target: Vec<_> = self.v.iter().zip(&edited.v).zip(mask.weights())
             .map(|((&a,&b),&w)| (b-a)*(w*gain)).collect();
         fit(self,&target,&top,o)
+    }
+
+    /// Find indexed material boundaries, optionally including named layers.
+    pub fn material_boundary_mask(&self, threshold:f64, include_layers:bool,
+        o:&RefineOptions) -> Result<RefineMask,String> {
+        o.check(self)?;
+        if !threshold.is_finite() || !(0.0..=1.74).contains(&threshold) {
+            return Err("material boundary: RGB threshold 0..1.74 required".into());
+        }
+        let top=Topology::new(self,o)?;
+        let mut weights=vec![0.;self.v.len()];
+        for (&(a,b),faces) in &top.edges {
+            if let [i,j]=faces.as_slice() {
+                if (top.selected[*i] || top.selected[*j]) &&
+                    (super::rgb_distance(self.c[*i],self.c[*j])>threshold ||
+                    (include_layers && top.owners[*i]!=top.owners[*j])) {
+                    weights[a]=1.; weights[b]=1.;
+                }
+            }
+        }
+        RefineMask::new(self,weights)
+    }
+
+    /// Hard per-face recolor; no diffusion or geometry edits.
+    pub fn paint_masked_hard(&self,mask:&RefineMask,color:crate::Rgb,
+        cutoff:f64,o:&RefineOptions) -> Result<Mesh,String> {
+        o.check(self)?;
+        if !mask.matches(self) || !cutoff.is_finite() || !(0.0..=1.0).contains(&cutoff)
+            || color.iter().any(|x|!x.is_finite() || !(0.0..=1.0).contains(x)) {
+            return Err("paint masked: matching mask, RGB and cutoff 0..1 required".into());
+        }
+        let top=Topology::new(self,o)?;
+        let mut out=self.clone();
+        for (i,f) in self.f.iter().enumerate() {
+            let w=f.iter().map(|&v|mask.weights()[v as usize]).sum::<f64>()/3.;
+            if top.selected[i] && w>0. && w>=cutoff { out.c[i]=color; }
+        }
+        Ok(out)
     }
 
     /// One conforming edge-split pass in a selected region. The longest
@@ -220,6 +258,17 @@ mod tests {
             point:Vec3::ZERO,axis:Vec3::Y },&opts()).unwrap();
         assert!(n.v[4].x < m.v[4].x);
         assert_eq!(&n.v[..4],&m.v[..4]);
+    }
+    #[test]
+    fn hard_paint_and_seam_diagnostics_preserve_geometry() {
+        let m=fan(0.);
+        let mask=RefineMask::new(&m,vec![1.,1.,0.,0.,1.]).unwrap();
+        let p=m.paint_masked_hard(&mask,[1.,0.,0.],0.9,&opts()).unwrap();
+        assert_eq!(p.v,m.v); assert_eq!(p.f,m.f);
+        assert_eq!(p.c[0],[1.,0.,0.]);
+        assert_eq!(p.c[1],m.c[1]);
+        let seam=p.material_boundary_mask(0.1,false,&opts()).unwrap();
+        assert_eq!(seam.stats().affected,3);
     }
     #[test]
     fn subdivision_is_conforming_budgeted_and_preserves_color() {
