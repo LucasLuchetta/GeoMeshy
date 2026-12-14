@@ -885,3 +885,19 @@ fn topographic_human_body_example_is_closed_and_budgeted(){
     assert!(m.boundary_loops().unwrap().is_empty());
     assert!(m.volume()>0.);
 }
+
+#[test]
+fn topographic_body_v2_rhai_examples_and_guides(){
+    let m=run_model(include_str!("../../../examples/skeleton/topographic_human_body_v2.rhai"),None).unwrap().mesh;
+    let s=run_model(include_str!("../../../examples/skeleton/topographic_human_body_v2_smooth.rhai"),None).unwrap().mesh;
+    let a=run_model(include_str!("../../../examples/skeleton/topographic_human_body_v2_athletic.rhai"),None).unwrap().mesh;
+    assert_eq!(m.f.len(),1936);
+    assert_eq!(m.v.len(),970);
+    assert_eq!(m.f,s.f);assert_eq!(m.v,s.v);
+    assert_eq!(a.f.len(),1936);
+    assert!(a.boundary_loops().unwrap().is_empty());
+    assert_ne!(a.v,m.v);
+    let e=engine(None);
+    assert!(e.eval::<bool>(r#"let p=topographic_body_landmarks(#{height:1.8}); p.len()==17"#).unwrap());
+    assert!(eval_mesh("topographic_human_body_v2(#{definition:2.0})").is_err());
+}
