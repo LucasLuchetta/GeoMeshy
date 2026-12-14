@@ -2132,6 +2132,25 @@ fn register_facial(e:&mut Engine){
     e.register_fn("primary_face_cage",|o:Map|->Res<Mesh>{
         serr(sdf::primary_face_cage(anatomical_options(o)?))
     });
+    fn body_options(m:Map)->Res<sdf::TopographicBodyOptions>{
+        let mut o=sdf::TopographicBodyOptions::default();
+        for(k,v)in &m{match k.as_str(){
+            "height"=>o.height=num(v)?,
+            "build"=>o.build=num(v)?,
+            "definition"=>o.definition=num(v)?,
+            "color"=>o.color=rgb(v)?,
+            "smooth"=>o.smooth=v.as_bool().map_err(|_|->Box<EvalAltResult>{"body smooth must be bool".into()})?,
+            other=>return err(format!("topographic body V2: unknown option '{other}'")),
+        }}
+        Ok(o)
+    }
+    e.register_fn("topographic_human_body_v2",|o:Map|->Res<Mesh>{
+        serr(sdf::topographic_human_body_v2(body_options(o)?))
+    });
+    e.register_fn("topographic_body_landmarks",|o:Map|->Res<Map>{
+        Ok(serr(sdf::topographic_body_landmarks(body_options(o)?))?
+            .into_iter().map(|(k,v)|(k.into(),Dynamic::from(v))).collect())
+    });
     e.register_fn("topographic_human_body",|h:Dynamic,b:Dynamic,c:Dynamic,smooth:bool|->Res<Mesh>{
         serr(sdf::topographic_human_body(num(&h)?,num(&b)?,rgb(&c)?,smooth))
     });
