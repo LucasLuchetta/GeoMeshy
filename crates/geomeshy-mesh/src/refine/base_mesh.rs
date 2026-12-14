@@ -76,7 +76,7 @@ fn signature(m:&Mesh)->Result<Vec<(isize,usize)>,String>{
 }
 fn assess(m:Mesh,reference:&Mesh,source_sig:&[(isize,usize)],o:&BaseMeshOptions,
     diagonal:f64,method:&str)->Result<BaseMeshReport,String>{
-    if m.f.len()>o.target_triangles||signature(&m)?!=source_sig{
+    if m.f.len()>o.target_triangles||signature(&m)?.as_slice()!=source_sig{
         return Err("base mesh: candidate violates budget or component topology signature".into());
     }
     let names=|m:&Mesh|m.grp().into_iter().map(|g|g.name).collect::<Vec<_>>();
