@@ -712,3 +712,26 @@ fn mathematical_face_v2_is_registered(){
     assert!(m.grp().iter().any(|g|g.name=="eyelid_L"));
     assert!(m.boundary_loops().unwrap().is_empty());
 }
+
+#[test]
+fn anatomical_face_v3_is_registered(){
+    let m=mesh(r#"anatomical_face_v3(#{res:0.0045, max_triangles:60000})"#);
+    assert!(m.f.len()>1000 && m.f.len()<=60000);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert_eq!(m.grp()[0].name,"anatomical_face_v3");
+    assert!(eval_mesh(r#"anatomical_face_v3(#{res:0})"#).is_err());
+    let mut e=rhai::Engine::new();crate::api::register(&mut e);
+    assert!(e.eval::<bool>(r#"
+        let o=#{};
+        let l=anatomical_face_v3_landmarks(o);
+        let f=anatomical_face_field(o);
+        f.eval(l.nose_tip).abs()<0.000001
+    "#).unwrap());
+}
+#[test]
+fn anatomical_face_v3_example_executes(){
+    let m=run_model(include_str!("../../../examples/mesh_modifiers/anatomical_face_v3.rhai"),None).unwrap().mesh;
+    assert!(!m.f.is_empty());
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert!(m.f.len()<=120000);
+}

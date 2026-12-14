@@ -892,3 +892,57 @@ Gaussian nose and mouth volumes and facial topology remain in use.
 General multi-view image fitting, statistical face models, a global
 constrained optimizer and anatomically complete nose/lip/ear reconstruction
 are not included in this version.
+
+## Anatomical facial engine V3 (experimental)
+
+V3 is a separate procedural approach, not a replacement for facial_surface.
+It avoids rectangular eye/mouth patches by extracting a single scalar field
+with a monotone cubic Hermite cranial loft (13 horizontal anatomical
+sections), region-varying superellipse cross sections and continuous front
+relief for the brow, orbital hollow, cheek, jaw, nasal bridge/tip/ala,
+philtrum, lips and chin. The external ear is blended with the field and its
+concha is carved with smooth CSG.
+
+### Rhai API
+
+- anatomical_face_v3(options): extract one connected, closed, smooth-shaded
+  head using the bounded VolumeGrid, or return an error.
+- anatomical_face_field(options): return the metric scalar field for custom
+  procedural composition. It is not a true Euclidean SDF.
+- anatomical_face_v3_landmarks(options): solve surface points at authored
+  anterior anatomical X/Y anchors. Not vertex indices or a medical model.
+
+| Option | Default | Range |
+| --- | --- | --- |
+| height | 0.28 m | 0.10..0.50 m |
+| width | 0.202 m | 0.60..0.84 times height |
+| depth | 0.224 m | 0.62..0.94 times height |
+| jaw, cheek, brow, nose, lip | 1.0 | 0.65..1.35 |
+| eye_open | 0.65 | 0.35..1 |
+| eye_gap_ratio | 1.0 | 0.85..1.15 |
+| eye_tilt_deg | 6 | -5..12 |
+| ears | true | boolean |
+| res | 0.0032 m | 0.008..0.04 times height; grid limits also apply |
+| max_triangles | 120000 | 1000..500000 |
+| color | neutral gray | RGB |
+
+Reference width and depth control scale, not exact bounding-box dimensions.
+The default is a clay sculpt, with eyelid and ocular relief integrated in the
+surface rather than separate eyeballs or open eye and mouth cavities. Nostril
+depressions are relief, not through-holes. No rig, skin weights, separate
+facial muscle meshes, anatomical optimizer or general retopology solver yet.
+
+The engine rejects invalid or disconnected output and obeys the existing
+2M grid sample limit and explicit triangle budget. Lower res means more
+resolution and greater CPU/memory cost. It does not silently decimate.
+Some lattice configurations may be ambiguous; the engine tries deterministic
+origin shifts for such cases, then fails if unresolved.
+
+From the repository root in PowerShell:
+```powershell
+cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/anatomical_face_v3.rhai --out out/face_v3
+```
+
+Use neutral material and inspect front, profile and three-quarter views.
+The preset is an experimental artistic approximation, not a claim of
+perfect anatomy. Do not infer artistic quality from manifoldness alone.

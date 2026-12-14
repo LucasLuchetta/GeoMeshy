@@ -1853,6 +1853,30 @@ fn register_face_surfaces(e:&mut Engine){
 
 fn register_facial(e:&mut Engine){
     use geomeshy_mesh::facial::{self,FaceOptions};
+    fn anatomical_options(m:Map)->Res<sdf::AnatomicalFaceOptions>{
+        let mut o=sdf::AnatomicalFaceOptions::default();
+        for (k,v) in &m {match k.as_str(){
+            "height"=>o.height=num(v)?,"width"=>o.width=num(v)?,"depth"=>o.depth=num(v)?,
+            "jaw"=>o.jaw=num(v)?,"cheek"=>o.cheek=num(v)?,"brow"=>o.brow=num(v)?,
+            "nose"=>o.nose=num(v)?,"lip"=>o.lip=num(v)?,"eye_open"=>o.eye_open=num(v)?,
+            "eye_gap_ratio"=>o.eye_gap_ratio=num(v)?,"eye_tilt_deg"=>o.eye_tilt_deg=num(v)?,
+            "ears"=>o.ears=v.as_bool().map_err(|_|->Box<EvalAltResult>{"ears must be boolean".into()})?,
+            "res"=>o.res=num(v)?,"max_triangles"=>o.max_triangles=count(v,"max triangles")?,
+            "color"=>o.color=rgb(v)?,
+            other=>return err(format!("anatomical face: unknown option '{other}'")),
+        }}
+        Ok(o)
+    }
+    e.register_fn("anatomical_face_v3",|o:Map|->Res<Mesh>{
+        serr(sdf::anatomical_face_v3(anatomical_options(o)?))
+    });
+    e.register_fn("anatomical_face_field",|o:Map|->Res<Sdf>{
+        serr(sdf::anatomical_face_field(anatomical_options(o)?))
+    });
+    e.register_fn("anatomical_face_v3_landmarks",|o:Map|->Res<Map>{
+        Ok(serr(sdf::anatomical_face_v3_landmarks(anatomical_options(o)?))?
+            .into_iter().map(|(k,v)|(k.into(),Dynamic::from(v))).collect())
+    });
     fn opts(m:Map)->Res<FaceOptions>{
         let mut o=FaceOptions::default();
         for (k,v) in &m{match k.as_str(){
