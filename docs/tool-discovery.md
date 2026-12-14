@@ -31,6 +31,7 @@ example to determine overloads, options, return types and constraints.
 
 | User intent / search terms | Prefer existing native tools | Start from |
 | --- | --- | --- |
+| Direct full-body level-zero topographic A-pose, planar anatomy | `topographic_human_body` | [planar body](../examples/skeleton/topographic_human_body.rhai), [smooth body](../examples/skeleton/topographic_human_body_smooth.rhai), [contracts](mesh-modifiers.md#topographic-human-body-study) |
 | Human body, continuous anatomy, hand, low-poly | `skeleton_graph`, `skin_wrap` (configurable `max_cells` / `sampling_budget`), `skin_field`, `decimate_qem`, `sdf::muscle_volume` | [HQ body](../examples/skeleton/organic_humanoid_hq.rhai), [organic body](../examples/skeleton/organic_humanoid.rhai), [2000 triangle study](../examples/skeleton/organic_humanoid_lowpoly.rhai), [arm and hand](../examples/skeleton/arm_and_hand.rhai) |
 | Direct level-zero head, primary planes, symmetric low-poly cage | `primary_face_cage` | [primary cage study](../examples/mesh_modifiers/primary_face_cage.rhai), [contracts](mesh-modifiers.md#direct-primary-face-cage) |
 | Face, head, eyes, nose, lips, ears / rosto, cabeça | `facial_surface`, `cranial_surface`, `facial_landmarks`, `eyelid_surface`, `nasal_surface`, `lip_surface`, `ear_surface` | [facial study](../examples/mesh_modifiers/facial_surface_study.rhai), [resolution study](../examples/mesh_modifiers/facial_resolution_study.rhai), [facial docs](mesh-modifiers.md#parametric-craniofacial-geometry) |

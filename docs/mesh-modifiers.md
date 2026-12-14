@@ -1348,3 +1348,44 @@ and profile references while keeping the primary geometry clean.
 ```powershell
 cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/topographic_face_study.rhai --out out/topographic_face
 ```
+
+## Topographic human body study
+
+`topographic_human_body(height, build, color, smooth)` generates an
+original full-body primary-form A-pose study. Height is 1.2..2.4 meters;
+build is 0.85..1.15 (relative torso/limb mass), not an anthropometrically
+calibrated body-fat or muscle index. Color is RGB; smooth controls shading
+only, not positions or topology.
+
+The body uses explicit anatomical cross-section control coordinates at
+the pelvis, waist, ribs, pectorals, clavicle, neck, deltoids, upper/lower
+arms, thighs, knees, calves, ankles and feet. Shoulder openings and the
+shared sagittal crotch seam connect the limb loops to the torso without
+overlapping independent primitive meshes. The existing topographic head
+has its bottom fan removed and is stitched to the neck. A monotone loop
+zipper, face orientation propagation, unused-vertex compaction and
+vertex-link validation maintain one closed, orientable indexed surface
+with Euler characteristic two.
+
+The neutral construction has 866 vertices and 1728 triangles. The hard
+cap is 2000 triangles. An independent numerical reconstruction of the
+neutral coordinates/connectivity yielded 2592 edges, zero invalid edge
+incidences or winding conflicts, one connected face component, and
+positive absolute volume of approximately 0.06923 cubic meters at 1.8 m.
+This is not execution of the Rust code or an artistic quality assessment.
+No global self-intersection check, rig, UV map, fingers, detailed ears
+or genital anatomy. The stylized mitten hands and planar feet are
+deliberately primary-form placeholders. The reference head is retained,
+not an idealized replacement. Coordinates are authored geometric
+hypotheses, not population measurements. Do not claim animation-ready
+edge loops or exact symmetry of triangulation.
+
+PowerShell from repository root:
+
+```powershell
+cargo build --locked --release -p geomeshy-cli --bin geomeshy
+.\target\release\geomeshy.exe build examples/skeleton/topographic_human_body.rhai --out out/topographic_body
+.\target\release\geomeshy.exe build examples/skeleton/topographic_human_body_smooth.rhai --out out/topographic_body_smooth
+```
+
+Inspect front, side and rear anatomy before adding secondary features.
