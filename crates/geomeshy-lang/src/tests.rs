@@ -774,3 +774,32 @@ fn anatomical_face_v5_example_executes(){
     assert!(m.boundary_loops().unwrap().is_empty());
     assert!(m.grp().iter().any(|g|g.name=="anatomical_face_v5_skin"));
 }
+
+#[test]
+fn facial_multiview_rhai_projection_and_fit(){
+    let mut e=rhai::Engine::new();crate::api::register(&mut e);
+    assert!(e.eval::<bool>(r#"
+        let p=facial_preset_v5("neutral");
+        let target=p.face;
+        target.eye_gap_ratio=1.1;
+        target.nose=1.24;
+        let a=#{yaw:0,scale:1000,cx:400,cy:400};
+        let b=#{yaw:90,scale:1000,cx:400,cy:400};
+        let x=project_facial_landmarks(target,p.detail,a);
+        let y=project_facial_landmarks(target,p.detail,b);
+        let q=triangulate_facial_point([#{camera:a,point:x.nose_tip},#{camera:b,point:y.nose_tip}]);
+        let l=anatomical_face_v5_landmarks(target,p.detail);
+        let fit=fit_facial_multiview(p.face,p.detail,[
+            #{camera:a,normalization:280,landmarks:x},
+            #{camera:b,normalization:280,landmarks:y}
+        ],#{passes:6,regularization:0.0});
+        (q.z-l.nose_tip.z).abs()<0.000001 && fit.final_loss<fit.initial_loss
+    "#).unwrap());
+}
+#[test]
+fn facial_multiview_study_executes(){
+    let m=run_model(include_str!("../../../examples/mesh_modifiers/facial_multiview_study.rhai"),None).unwrap().mesh;
+    assert!(m.f.len()<=250000);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert!(m.grp().iter().any(|g|g.name=="anatomical_face_v5_skin"));
+}

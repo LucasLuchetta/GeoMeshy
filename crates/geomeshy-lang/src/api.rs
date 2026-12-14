@@ -1900,6 +1900,77 @@ fn register_facial(e:&mut Engine){
             ("muscle_definition",d.muscle_definition)]{m.insert(k.into(),Dynamic::from_float(v));}
         m.insert("nostrils".into(),Dynamic::from(d.nostrils));m
     }
+    fn mv_camera(m:&Map)->Res<sdf::FacialCamera>{
+        let mut c=sdf::FacialCamera{yaw_deg:0.,pitch_deg:0.,roll_deg:0.,
+            scale:1000.,cx:400.,cy:400.,distance:None,pivot:Vec3::new(0.,0.14,0.)};
+        for(k,v)in m{match k.as_str(){
+            "yaw"=>c.yaw_deg=num(v)?,"pitch"=>c.pitch_deg=num(v)?,"roll"=>c.roll_deg=num(v)?,
+            "scale"=>c.scale=num(v)?,"cx"=>c.cx=num(v)?,"cy"=>c.cy=num(v)?,
+            "distance"=>c.distance=Some(num(v)?),"pivot"=>c.pivot=pt(v)?,
+            other=>return err(format!("facial camera: unknown option '{other}'")),
+        }}
+        Ok(c)
+    }
+    fn mv_map(v:&Dynamic)->Res<Map>{
+        v.clone().try_cast::<Map>().ok_or_else(||"facial multiview: expected map".into())
+    }
+    fn mv_observation(v:&Dynamic)->Res<sdf::FacialObservation>{
+        let a=v.read_lock::<Array>().ok_or("facial multiview: expected [u,v] or [u,v,confidence]")?;
+        if a.len()!=2&&a.len()!=3{return err("facial multiview: expected [u,v] or [u,v,confidence]");}
+        Ok(sdf::FacialObservation{pixel:[num(&a[0])?,num(&a[1])?],
+            weight:if a.len()==3{num(&a[2])?}else{1.}})
+    }
+    fn mv_views(a:Array)->Res<Vec<sdf::FacialView>>{
+        if !(2..=8).contains(&a.len()){return err("facial multiview: 2..8 views required");}
+        let mut out=Vec::new();
+        for v in a{
+            let m=mv_map(&v)?;
+            if m.keys().any(|k|!matches!(k.as_str(),"camera"|"normalization"|"weight"|"landmarks")){
+                return err("facial multiview: unknown view option");
+            }
+            let camera=mv_camera(&mv_map(m.get("camera").ok_or("facial multiview: camera required")?)?)?;
+            let normalization=num(m.get("normalization").ok_or("facial multiview: normalization required")?)?;
+            let weight=m.get("weight").map(num).transpose()?.unwrap_or(1.);
+            let l=mv_map(m.get("landmarks").ok_or("facial multiview: landmarks required")?)?;
+            if l.is_empty()||l.len()>25{return err("facial multiview: 1..25 landmarks per view required");}
+            let mut landmarks=std::collections::BTreeMap::new();
+            for(k,v)in &l{landmarks.insert(k.to_string(),mv_observation(v)?);}
+            out.push(sdf::FacialView{camera,normalization,weight,landmarks});
+        }
+        Ok(out)
+    }
+    e.register_fn("project_facial_landmarks",|o:Map,d:Map,camera:Map|->Res<Map>{
+        Ok(serr(sdf::project_facial_landmarks(anatomical_options(o)?,detail_options(d)?,mv_camera(&camera)?))?
+            .into_iter().map(|(k,p)|(k.into(),Dynamic::from_array(p.into_iter().map(Dynamic::from_float).collect()))).collect())
+    });
+    e.register_fn("triangulate_facial_point",|views:Array|->Res<Vec3>{
+        if !(2..=8).contains(&views.len()){return err("facial triangulation: 2..8 views required");}
+        let mut rays=Vec::new();
+        for v in views{
+            let m=mv_map(&v)?;
+            if m.keys().any(|k|!matches!(k.as_str(),"camera"|"point")){return err("facial triangulation: unknown option");}
+            rays.push((mv_camera(&mv_map(m.get("camera").ok_or("facial triangulation: camera required")?)?)?,
+                mv_observation(m.get("point").ok_or("facial triangulation: point required")?)?));
+        }
+        serr(sdf::triangulate_facial_point(&rays))
+    });
+    e.register_fn("fit_facial_multiview",|o:Map,d:Map,views:Array,cfg:Map|->Res<Map>{
+        let mut c=sdf::MultiviewFitOptions::default();
+        for(k,v)in &cfg{match k.as_str(){
+            "passes"=>c.passes=count(v,"fit passes")?,
+            "huber"=>c.huber=num(v)?,"regularization"=>c.regularization=num(v)?,
+            other=>return err(format!("facial multiview: unknown fitting option '{other}'")),
+        }}
+        let fit=serr(sdf::fit_facial_multiview(anatomical_options(o)?,detail_options(d)?,&mv_views(views)?,c))?;
+        let mut m=Map::new();
+        m.insert("face".into(),Dynamic::from_map(face_map(fit.face)));
+        m.insert("detail".into(),Dynamic::from_map(detail_map(fit.detail)));
+        for(k,v)in [("initial_loss",fit.initial_loss),("final_loss",fit.final_loss),
+            ("initial_rms",fit.initial_rms),("final_rms",fit.final_rms)]{m.insert(k.into(),Dynamic::from_float(v));}
+        m.insert("per_view_rms".into(),Dynamic::from_array(fit.per_view_rms.into_iter().map(Dynamic::from_float).collect()));
+        m.insert("evaluations".into(),Dynamic::from(fit.evaluations as INT));
+        m.insert("accepted_steps".into(),Dynamic::from(fit.accepted_steps as INT));Ok(m)
+    });
     e.register_fn("anatomical_face_v5",|o:Map,d:Map,passes:Dynamic|->Res<Mesh>{
         let o=anatomical_options(o)?;
         serr(sdf::anatomical_face_v5(o,detail_options(d)?,count(&passes,"polish iterations")?,o.color,None))

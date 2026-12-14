@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GeoMeshy facial reference annotator</title>
+<style>
+*{box-sizing:border-box}body{font:14px system-ui;background:#171a20;color:#e7ecf2;margin:0;padding:24px}
+main{max-width:1280px;margin:auto}h1{font-size:24px;margin:0 0 8px}p{color:#b3bdc9;line-height:1.55}
+.layout{display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1fr);gap:20px}
+.panel{background:#232832;border:1px solid #414b5a;border-radius:10px;padding:16px}
+label{display:block;margin:9px 0;color:#c9d2de}input,select,button,textarea{font:inherit;color:inherit;background:#171a20;border:1px solid #586575;border-radius:5px;padding:8px}
+input[type=number],select,textarea{width:100%}button{cursor:pointer;margin:3px 2px}button.primary{background:#245c78}
+canvas{width:100%;height:auto;display:block;background:#101318;cursor:crosshair}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px}
+textarea{min-height:230px;font-family:monospace}#status{white-space:pre-wrap;color:#a8d9ec}#marks{max-height:155px;overflow:auto}
+@media(max-width:850px){.layout{grid-template-columns:1fr}}
+</style>
+<main><h1>Facial reference annotator</h1>
+<p>Load aligned front/profile/three-quarter references locally, calibrate each camera, then mark only visible named landmarks. Images are not uploaded or persisted. Coordinates are original-image pixels; camera calibration is manual, not inferred.</p>
+<div class="layout"><section class="panel">
+<label>Reference view <select id="view"></select></label>
+<button id="add">Add view</button><button id="remove">Remove view</button>
+<label>Local image <input id="image" type="file" accept="image/*"></label>
+<div class="fields">
+<label>Yaw °<input id="yaw" type="number" step="1"></label>
+<label>Pitch °<input id="pitch" type="number" step="1"></label>
+<label>Roll °<input id="roll" type="number" step="1"></label>
+<label>Scale (px/m or px)<input id="scale" type="number" min="1"></label>
+<label>Center X (px)<input id="cx" type="number"></label>
+<label>Center Y (px)<input id="cy" type="number"></label>
+<label>Head height (px)<input id="normalization" type="number" min="1"></label>
+<label>Perspective distance (m; blank = ortho)<input id="distance" type="number" step=".01" min=".05"></label>
+<label>Pivot Y (m)<input id="pivot" type="number" step=".01"></label>
+<label>View weight<input id="weight" type="number" min="0" max="100" step=".1"></label>
+</div>
+<p>Yaw 0 = front (+Z); +90 = view from +X, nose points screen left. For ortho, scale = measured image head height / model head height (0.28 m by default). Center corresponds to pivot, not necessarily the image center.</p>
+<label>Landmark <select id="landmark"></select></label>
+<label>Confidence <input id="confidence" type="number" min="0" max="1" step=".1" value="1"></label>
+<button id="undo">Undo last mark</button><button id="clear">Clear selected landmark</button>
+<div id="marks"></div>
+</section><section class="panel"><canvas id="canvas" width="800" height="600"></canvas><p>Click to place or replace the selected landmark. Left/right are model axes: L = negative X, R = positive X, regardless of view.</p></section></div>
+<section class="panel" style="margin-top:20px">
+<label>Initial preset <select id="preset"><option>neutral</option><option>angular</option><option>anime</option><option>soft</option><option>heroic</option><option>elder</option></select></label>
+<button class="primary" id="generate">Generate Rhai script</button><button id="save">Save .rhai</button>
+<p id="status" role="status"></p><textarea id="output" spellcheck="false" readonly aria-label="Generated Rhai script"></textarea></section></main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), canvas=$("canvas"),ctx=canvas.getContext("2d");
+const names=["chin","nose_tip","nose_bridge","columella","ala_L","ala_R","philtrum","mouth_center","upper_lip","lower_lip","cheek_L","cheek_R","jaw_L","jaw_R","brow_L","brow_R","forehead","temple_L","temple_R","mouth_L","mouth_R","eye_L_inner","eye_L_outer","eye_R_inner","eye_R_outer"];
+const keys=["yaw","pitch","roll","scale","cx","cy","normalization","distance","pivot","weight"];
+const defaults=yaw=>({yaw,pitch:0,roll:0,scale:1800,cx:400,cy:300,normalization:504,distance:"",pivot:.14,weight:1,image:null,marks:{},history:[]});
+let views=[defaults(0),defaults(90)],index=0;
+function cur(){return views[index]}
+function options(){const prev=index;$("view").replaceChildren(...views.map((v,i)=>new Option("View "+(i+1)+" ("+v.yaw+"°)",i)));$("view").value=String(prev)}
+$("landmark").replaceChildren(...names.map(n=>new Option(n,n)));
+function draw(){
+ const v=cur();canvas.width=v.image?v.image.naturalWidth:800;canvas.height=v.image?v.image.naturalHeight:600;
+ ctx.fillStyle="#101318";ctx.fillRect(0,0,canvas.width,canvas.height);
+ if(v.image)ctx.drawImage(v.image,0,0);
+ const r=Math.max(3,canvas.width/220);ctx.font=Math.max(12,canvas.width/65)+"px system-ui";
+ for(const [name,[x,y,w]] of Object.entries(v.marks)){
+  ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle=name===$("landmark").value?"#ffc857":"#59d4ff";ctx.fill();ctx.strokeStyle="#141414";ctx.stroke();
+  ctx.strokeStyle="#111";ctx.lineWidth=3;ctx.strokeText(name,x+r+4,y);ctx.fillStyle="#fff";ctx.fillText(name,x+r+4,y);
+ }
+ const items=Object.entries(v.marks).map(([n,p])=>{const div=document.createElement("div");div.textContent=n+": "+p.map(x=>x.toFixed(2)).join(", ");return div});
+ $("marks").replaceChildren(...items);
+}
+function load(){for(const k of keys)$(k).value=cur()[k];$("image").value="";options();draw()}
+function invalidate(){$("output").value="";$("status").textContent=""}
+for(const k of keys)$(k).addEventListener("input",()=>{cur()[k]=$(k).value===""?"":Number($(k).value);if(k==="yaw")options();invalidate()});
+$("view").onchange=()=>{index=Number($("view").value);load()};
+$("add").onclick=()=>{if(views.length>=8)return;views.push(defaults(45));index=views.length-1;load();invalidate()};
+$("remove").onclick=()=>{if(views.length<=2)return;views.splice(index,1);index=Math.min(index,views.length-1);load();invalidate()};
+$("image").onchange=()=>{
+ const file=$("image").files[0];if(!file)return;
+ const v=cur(),url=URL.createObjectURL(file),img=new Image();
+ img.onload=()=>{URL.revokeObjectURL(url);if(img.naturalWidth>8192||img.naturalHeight>8192){$("status").textContent="Image too large (max 8192 per axis).";return}
+  v.image=img;v.marks={};v.history=[];v.cx=img.naturalWidth/2;v.cy=img.naturalHeight/2;
+  if(cur()===v)load();invalidate()};
+ img.onerror=()=>{URL.revokeObjectURL(url);$("status").textContent="Image could not be decoded."};img.src=url;
+};
+canvas.onclick=e=>{const v=cur();if(!v.image)return;const r=canvas.getBoundingClientRect();
+ const n=$("landmark").value,w=Number($("confidence").value);if(!Number.isFinite(w)||w<0||w>1)return;
+ v.history.push([n,v.marks[n]]);v.marks[n]=[(e.clientX-r.left)*canvas.width/r.width,(e.clientY-r.top)*canvas.height/r.height,w];draw();invalidate()};
+$("landmark").onchange=draw;
+$("undo").onclick=()=>{const h=cur().history.pop();if(!h)return;if(h[1])cur().marks[h[0]]=h[1];else delete cur().marks[h[0]];draw();invalidate()};
+$("clear").onclick=()=>{const n=$("landmark").value,v=cur();if(v.marks[n])v.history.push([n,v.marks[n]]);delete v.marks[n];draw();invalidate()};
+$("preset").onchange=invalidate;
+function num(n){if(typeof n!=="number"||!Number.isFinite(n))throw Error("Complete every required camera field.");return n.toFixed(6)}
+function generate(){
+ const active=views.filter(v=>v.weight>0);
+ if(active.length<2)throw Error("Provide at least two active views.");
+ const unique=new Set();
+ const rows=active.map(v=>{
+  if(!v.image)throw Error("Load an image for every active view.");
+  if(v.scale<1||v.scale>1e6||v.normalization<1||v.normalization>1e6||v.weight>100||
+     Math.abs(v.yaw)>180||Math.abs(v.pitch)>85||Math.abs(v.roll)>180||Math.abs(v.pivot)>10||
+     (v.distance!==""&&(v.distance<.05||v.distance>100)))throw Error("Camera fields out of range.");
+  const l=Object.entries(v.marks).filter(([,p])=>p[2]>0);
+  if(!l.length)throw Error("Mark at least one visible landmark per view.");
+  for(const [n] of l)unique.add(n);
+  const fields=["yaw","pitch","roll","scale","cx","cy"].map(k=>k+":"+num(v[k]));
+  fields.push("pivot:[0.0,"+num(v.pivot)+",0.0]");
+  if(v.distance!=="")fields.push("distance:"+num(v.distance));
+  return "#{camera:#{"+fields.join(",")+"},normalization:"+num(v.normalization)+",weight:"+num(v.weight)+",landmarks:#{"+l.map(([n,p])=>n+":["+p.map(num).join(",")+"]").join(",")+"}}";
+ });
+ if(unique.size<4)throw Error("Mark at least four distinct landmarks across views.");
+ return 'const TITLE = "Calibrated facial fit";\nconst STYLE = "toon";\nfn build(){\n    let p=facial_preset_v5("'+$("preset").value+'");\n    let views=[\n        '+rows.join(",\n        ")+'\n    ];\n    let fit=fit_facial_multiview(p.face,p.detail,views,#{passes:12,huber:0.025,regularization:0.0001});\n    anatomical_face_v5(fit.face,fit.detail,2)\n}\n';
+}
+$("generate").onclick=()=>{try{$("output").value=generate();$("status").textContent="Generated. Verify calibration and visible anchors before running."}catch(e){$("output").value="";$("status").textContent=e.message}};
+$("save").onclick=()=>{try{const text=generate();$("output").value=text;const url=URL.createObjectURL(new Blob([text],{type:"text/plain"}));const a=document.createElement("a");a.href=url;a.download="facial_reference_fit.rhai";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){$("status").textContent=e.message}};
+load();
+</script></html>

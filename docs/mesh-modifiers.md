@@ -1071,3 +1071,74 @@ The initial V5 angular example uses 3.2 mm sampling and an explicit total
 explicit experimental preset choice, not automatic coarsening. To compare
 at identical sampling, change res to 0.0028; the cap still applies and the
 build may reject it. The six presets have not been visually calibrated.
+
+## Calibrated multi-view facial fitting
+
+Fit the V5 procedural shape to manually supplied 2D landmarks. Each view
+has a fixed calibrated camera; the model minimizes a confidence-weighted
+Huber loss over normalized reprojection residuals, with optional shape
+regularization. Cameras are not optimized and no images or external meshes
+are loaded by the Rust engine.
+
+Camera map fields:
+
+| Field | Meaning |
+| --- | --- |
+| yaw | degrees; 0 front (+Z), +90 looks from +X |
+| pitch, roll | degrees, default 0 |
+| scale | pixels per meter for orthographic, focal length in pixels for perspective |
+| cx, cy | pixel location of projected pivot |
+| pivot | metric point; default [0,0.14,0] |
+| distance | camera distance from pivot in meters; omit for orthographic |
+
+Coordinates are original image pixels, origin top-left, Y downward.
+Landmark L means negative model X, R positive model X. Use only visible
+anchors. The 25 V5 landmarks are analytic pre-cut anchors, not measured
+vertices of the final eyelids or nostrils. Camera calibration and alignment
+must match the supplied reference; orthographic scale can be estimated as
+pixel head height divided by head height in meters.
+
+Rhai functions:
+
+- project_facial_landmarks(face, detail, camera) -> map of named [u,v].
+- triangulate_facial_point([{camera,point}, ...]) -> metric Vec3.
+  Point is [u,v] or [u,v,confidence]. Uses weighted ray least squares,
+  rejects parallel or ill-conditioned geometry; does not reject every
+  possible noisy correspondence.
+- fit_facial_multiview(face, detail, views, config) -> map. Each view
+  has camera, normalization (reference head height in pixels), optional
+  weight (default 1), and landmarks (name -> [u,v] or [u,v,confidence]).
+  Provide 2..8 views, at least two nonparallel active camera directions,
+  four distinct active anchors and at least one active anchor in each view.
+  Confidence is 0..1. Config: passes 1..16, huber 0.001..0.25,
+  regularization 0..0.1. Defaults: 8, 0.025, 0.0001.
+
+Fit returns face, detail, initial_loss, final_loss, initial_rms, final_rms,
+per_view_rms, evaluations and accepted_steps. The loss is nonincreasing
+by construction; unregularized RMS and individual view errors need not
+decrease on every accepted step. Shape dimensions, camera parameters,
+mesh resolution and budget are fixed. At most 26 trials per pass plus
+initial and final evaluations. No silhouette, image-feature or visibility
+inference, automatic camera calibration, or guarantee of unique recovery.
+
+### Reference annotation workflow
+
+Open tools/facial-reference-annotator.html in a browser locally. Load front
+and profile references, set the camera fields, click each visible landmark
+and export the generated .rhai file. Images stay in browser memory; no
+network calls or dependencies. The tool provides manual calibration and
+does not automatically detect landmarks. Use aligned references of the
+same identity/pose. Build the script with the normal CLI and inspect the
+actual mesh in multiple views.
+
+Synthetic example (PowerShell):
+
+```powershell
+cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/facial_multiview_study.rhai --out out/face_multiview
+Start-Process .\tools\facial-reference-annotator.html
+```
+
+This is a calibrated landmark fitting foundation, not an end-to-end neural
+image-to-3D reconstruction system. The V5 mesh validation still applies
+after fitting; a low fitting error does not guarantee a valid or attractive
+mesh.
