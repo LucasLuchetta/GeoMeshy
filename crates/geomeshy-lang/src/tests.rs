@@ -874,3 +874,14 @@ fn topographic_face_study_example(){
     assert_eq!(m.v.len(),274);
     assert!(m.boundary_loops().unwrap().is_empty());
 }
+
+#[test]
+fn topographic_human_body_example_is_closed_and_budgeted(){
+    let m=run_model(include_str!("../../../examples/skeleton/topographic_human_body.rhai"),None).unwrap().mesh;
+    let s=run_model(include_str!("../../../examples/skeleton/topographic_human_body_smooth.rhai"),None).unwrap().mesh;
+    assert_eq!(m.f.len(),1728);
+    assert_eq!(m.v.len(),866);
+    assert_eq!(m.v,s.v);assert_eq!(m.f,s.f);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert!(m.volume()>0.);
+}
