@@ -836,3 +836,23 @@ fn facial_contour_fit_rhai_returns_diagnostics(){
         fit.final_loss<=fit.initial_loss && fit.final_metrics.len()==2 && fit.evaluations<=18
     "#).unwrap());
 }
+
+#[test]
+fn level_zero_curvature_and_base_mesh_rhai(){
+    let m=mesh(r#"
+        let source=icosphere(1.0,3,0x999999);
+        let r=source.build_base_mesh(#{target_triangles:400,samples:512,
+            max_sample_error:0.08,max_rms_error:0.04,max_bounds_error:0.06});
+        r.mesh
+    "#);
+    assert!(m.f.len()<=400);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    let e=engine(None);
+    assert!(e.eval::<bool>(r#"
+        let m=icosphere(2.0,3,0x999999);
+        let r=m.curvature_report(#{});
+        let mask=m.curvature_mask(0.1,0.9,#{});
+        r.reliable>0 && r.mean_signed_curvature>0.0 && mask.mask_stats().affected>0
+    "#).unwrap());
+    assert!(eval_mesh("icosphere(1,2,0x999999).build_base_mesh(#{target_triangles:0}).mesh").is_err());
+}
