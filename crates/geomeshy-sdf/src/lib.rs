@@ -8,7 +8,7 @@ mod anatomy;
 mod anatomical_face;
 mod implicit_polish;
 pub use implicit_polish::implicit_surface_polish;
-pub use anatomical_face::{AnatomicalFaceOptions, anatomical_face_field, anatomical_face_v3, anatomical_face_v3_landmarks, anatomical_face_v4, anatomical_face_v4_field, FacialDetailOptions, FacialFitResult, anatomical_face_v5, anatomical_face_v5_field, anatomical_face_v5_landmarks, facial_preset_v5, fit_facial_landmarks_v5, FacialCamera, FacialObservation, FacialView, MultiviewFitOptions, MultiviewFitResult, project_facial_landmarks, triangulate_facial_point, fit_facial_multiview};
+pub use anatomical_face::{AnatomicalFaceOptions, anatomical_face_field, anatomical_face_v3, anatomical_face_v3_landmarks, anatomical_face_v4, anatomical_face_v4_field, FacialDetailOptions, FacialFitResult, anatomical_face_v5, anatomical_face_v5_field, anatomical_face_v5_landmarks, facial_preset_v5, fit_facial_landmarks_v5, FacialCamera, FacialObservation, FacialView, MultiviewFitOptions, MultiviewFitResult, project_facial_landmarks, triangulate_facial_point, fit_facial_multiview, FacialCalibration, calibrate_facial_orthographic, SilhouetteRaster, FacialSilhouette, SilhouetteMetrics, silhouette_from_rows, render_facial_silhouette, compare_facial_silhouettes, FacialContourView, ContourFitOptions, ContourFitResult, fit_facial_contours};
 mod grid;
 mod volume;
 pub use volume::*;
