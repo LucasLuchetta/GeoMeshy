@@ -30,7 +30,7 @@ impl Default for AnatomicalFaceOptions {
             height:0.28, width:0.202, depth:0.224,
             jaw:1.0, cheek:1.0, brow:1.0, nose:1.0, lip:1.0,
             eye_open:0.65, eye_gap_ratio:1.0, eye_tilt_deg:6.0,
-            ears:true, res:0.0032, max_triangles:120_000, color:[0.55;3],
+            ears:true, res:0.0032, max_triangles:200_000, color:[0.55;3],
         }
     }
 }
@@ -224,7 +224,8 @@ fn one_component(m:&Mesh)->bool {
 
 /// Sample a single scalar field on the existing bounded VolumeGrid.
 /// Reject open or disconnected outputs; retry only ambiguous lattice
-/// configurations with a deterministic small origin shift.
+/// configurations with a deterministic small origin shift, then use a
+/// conforming tetrahedral fallback at the same grid resolution.
 pub fn anatomical_face_v3(o:AnatomicalFaceOptions)->Result<Mesh,String> {
     let f=anatomical_face_field(o)?;
     let s=o.scale();
