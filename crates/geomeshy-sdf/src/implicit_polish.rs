@@ -26,6 +26,7 @@ pub fn implicit_surface_polish(m:&Mesh,f:&Sdf,step:f64,iterations:usize,strength
         }
     }
     for n in &mut adj {n.sort_unstable();n.dedup();}
+    let original_cross:Vec<_>=(0..m.f.len()).map(|i|m.face_cross(i)).collect();
     let mut out=m.clone();
     let h=step*0.15;
     let cap=|d:Vec3,r:f64|{
@@ -46,7 +47,7 @@ pub fn implicit_surface_polish(m:&Mesh,f:&Sdf,step:f64,iterations:usize,strength
             let g=gradient(f,p,h);
             let g2=g.dot(g);
             if !old.is_finite()||!finite(g){return Err("implicit polish: nonfinite field".into());}
-            if g2<1e-14 {continue;}
+            if !g2.is_finite()||g2<1e-14 {continue;}
             let mean=adj[i].iter().fold(Vec3::ZERO,|s,&j|s+snapshot[j])/adj[i].len() as f64;
             let d=mean-p;
             let shortest=adj[i].iter().map(|&j|(out.v[j]-p).length()).fold(f64::INFINITY,f64::min);
@@ -57,7 +58,7 @@ pub fn implicit_surface_polish(m:&Mesh,f:&Sdf,step:f64,iterations:usize,strength
             for _ in 0..2 {
                 let v=f.eval(q);let n=gradient(f,q,h);let n2=n.dot(n);
                 if !v.is_finite()||!finite(n){return Err("implicit polish: nonfinite projection".into());}
-                if n2<1e-14{break;}
+                if !n2.is_finite()||n2<1e-14{break;}
                 q=p+cap(q-p-cap(n*(v/n2),limit),limit);
             }
             for retry in 0..5{
@@ -73,7 +74,9 @@ pub fn implicit_surface_polish(m:&Mesh,f:&Sdf,step:f64,iterations:usize,strength
                     let [x,y,z]=t.map(|v|if v as usize==i{candidate}else{out.v[v as usize]});
                     let before=(b-a).cross(c-a);let after=(y-x).cross(z-x);
                     let (u,v)=(before.length(),after.length());
+                    let rest=original_cross[fi];let r=rest.length();
                     v.is_finite()&&v>1e-20&&v>u*0.15&&before.dot(after)>0.35*u*v
+                        &&v>r*1e-6&&rest.dot(after)>0.05*r*v
                 });
                 if good{out.v[i]=candidate;break;}
             }
