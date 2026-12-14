@@ -845,3 +845,50 @@ for evaluation; self-intersection checks are separate. The layer operator is
 position-only blending, not a multiresolution hierarchy. UV/tangent-space
 normal-map baking, automatic physical wrinkles and autonomous aesthetic
 scoring are follow-up work, not provided by this API.
+
+## Mathematical craniofacial V2
+
+The existing facial_surface, facial_skin, cranial_surface and facial_landmarks
+accept an opt-in mathematical:true option. Legacy behavior remains the
+default. Geometry is authored procedurally, not imported.
+
+| Option | Default | Allowed | Meaning |
+| --- | --- | --- | --- |
+| mathematical | false | boolean | Enable the V2 style |
+| skull_exponent | 2.4 | 2..3 | Front Lame section exponent |
+| jaw_exponent | 3.6 | 2..4.5 | Lower-face section exponent |
+| plane_strength | 0.35 | 0..0.8 | Jaw and cheek plane influence |
+| eye_gap_ratio | 1.0 | 0.8..1.4 | Inner canthus gap / projected canthus width |
+| eye_scale | 1.12 | 0.95..1.25 | Relative eyeball radius |
+| eye_tilt_deg | 6 | -10..12 | Mirrored outer canthus tilt in degrees |
+| mouth_width_ratio | 0.36 | 0.30..0.42 | Inner lip corner width / reference head width |
+
+The head uses a smoothly varying Lame front cross section, analytically
+weighted cheek/jaw planes, and an odd angular warp near the nose. The eye
+center is solved by bounded bisection on the head envelope. Independent
+cubic Bezier upper/lower lid profiles are rotated and projected onto the
+same eyeball sphere. These targets refer to analytic canthi, not rendered
+pixel distances or the maximum horizontal aperture extent.
+
+facial_proportions(options) returns measured analytic eye_gap_ratio,
+eye_gap_m, eye_width_m, mouth_width_ratio, head_width_ratio, head_depth_ratio
+and jaw_landmark_width_ratio. Head width/depth ratios use reference
+dimensions, not measured mesh bounding boxes. The extended landmark set
+includes sampled eyelid/lip loops, jawline, lateral head and cranial anchors;
+they are not detected mesh vertices or medical landmarks.
+
+Example:
+[mathematical_face_v2.rhai](../examples/mesh_modifiers/mathematical_face_v2.rhai).
+
+From a Windows PowerShell session at the repository root:
+```powershell
+cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/mathematical_face_v2.rhai --out out/face_v2
+```
+
+This is an artistic starting point, not an objective attractiveness score.
+Extreme combinations can require adjustment; inspect front/profile/three-
+quarter views and check mesh contacts before accepting a model. Existing
+Gaussian nose and mouth volumes and facial topology remain in use.
+General multi-view image fitting, statistical face models, a global
+constrained optimizer and anatomically complete nose/lip/ear reconstruction
+are not included in this version.
