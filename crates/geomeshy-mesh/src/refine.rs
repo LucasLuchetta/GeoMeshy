@@ -1,6 +1,8 @@
 //! Feature-aware CPU geometry refinement. Works on indexed triangles,
 //! preserving indices and layers. No implicit weld or global collision test.
 mod masks;
+mod continuity;
+pub use continuity::{ContinuityOptions,ContinuityReport};
 mod curvature;
 mod base_mesh;
 pub use curvature::CurvatureSample;
