@@ -1308,3 +1308,43 @@ building secondary features.
 ```powershell
 cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/primary_face_cage.rhai --out out/primary_face_cage
 ```
+
+## Topographic face research study
+
+`topographic_face_study(width,height,depth,color,smooth)` generates an
+original 274-vertex, 544-triangle closed face prototype. Width, height and
+depth are metric scaling parameters. The model uses authored midline,
+lateral contour and anatomical feature nodes, a fixed front triangulation
+computed from their 2D positions, bilateral reflection and a connected
+posterior cap. It has no external geometry dependency. Flat shading
+(default in the example) exposes planes. Passing true enables smooth
+shading without changing the geometry.
+
+Research foundations:
+- DeCarlo, Metaxas and Stone (1998), [An Anthropometric Face Model using Variational Techniques](https://doi.org/10.1145/280814.280823).
+  The paper motivates anthropometric constraints and reference-relative
+  variational fairing over a parametric surface.
+- Wisetchat, Stevens and Frost (2024), [Facial modeling and measurement based upon homologous topographical features](https://doi.org/10.1371/journal.pone.0304561).
+  The paper motivates independent anatomically meaningful topographic
+  attributes on a subdivision control mesh.
+- Li, Ma and Feng (2017), [Facial conformation modeling](https://doi.org/10.1080/16864360.2016.1273583).
+  Hierarchical measurements and localized radial-basis deformation
+  motivate later fitting controls.
+
+This prototype is not a replication of the complete scientific methods.
+The coordinates are original artistic hypotheses, not measured human
+population means or a copied research template. It does not implement
+the full variational solver, constrained feature-edge triangulation,
+B-splines, separate globes, ears, neck or animation-ready edge loops.
+The initial Python numerical prototype produced 274 vertices, 544
+triangles and 816 edges with consistent two-face incidence and winding.
+This is an independent check, not a Rust build or aesthetic validation.
+
+Next research stages: explicitly tag anatomical ridge curves, encode
+target measurements and plane normals, implement reference-relative
+bending/stretching regularization, then fit against calibrated front
+and profile references while keeping the primary geometry clean.
+
+```powershell
+cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/topographic_face_study.rhai --out out/topographic_face
+```
