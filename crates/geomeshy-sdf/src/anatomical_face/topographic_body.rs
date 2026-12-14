@@ -6,6 +6,9 @@ use geomeshy_core::{Rgb,Vec3};
 use geomeshy_mesh::{Mesh,weld::validate_vertex_links};
 use std::{collections::{BTreeMap,VecDeque},f64::consts::TAU};
 
+mod v2;
+pub use v2::{TopographicBodyOptions,topographic_human_body_v2,topographic_body_landmarks};
+
 type Tri=[u32;3];
 #[derive(Default)]
 struct Cage{v:Vec<Vec3>,f:Vec<Tri>}
@@ -185,7 +188,10 @@ fn leg(c:&mut Cage,root:&[u32],sign:f64,build:f64){
     c.cap(&last,Vec3::new(sign*0.119,0.,0.051));
 }
 fn open_head(c:&mut Cage,neck:&[u32])->Result<(),String>{
-    let head=topographic_face_study(0.180,0.25,0.195,[0.6;3],false)?;
+    open_head_at(c,neck,0.180,0.25,0.195,Vec3::new(0.,1.55,-0.012))
+}
+fn open_head_at(c:&mut Cage,neck:&[u32],width:f64,height:f64,depth:f64,offset_position:Vec3)->Result<(),String>{
+    let head=topographic_face_study(width,height,depth,[0.6;3],false)?;
     // The previous study's bottom pole is vertex zero. Remove its fan
     // and attach the resulting single boundary to the body neck.
     let mut neighbors=BTreeMap::<u32,Vec<u32>>::new();
@@ -208,7 +214,7 @@ fn open_head(c:&mut Cage,neck:&[u32])->Result<(),String>{
     }
     if ring.len()!=neighbors.len(){return Err("topographic body: multiple head loops".into());}
     let offset=c.v.len() as u32-1;
-    for &p in &head.v[1..]{c.vertex(p+Vec3::new(0.,1.55,-0.012));}
+    for &p in &head.v[1..]{c.vertex(p+offset_position);}
     c.f.extend(head.f.iter().filter(|f|!f.contains(&0)).map(|f|f.map(|i|i+offset)));
     let ring:Vec<_>=ring.into_iter().map(|i|i+offset).collect();
     c.bridge(neck,&ring);Ok(())
