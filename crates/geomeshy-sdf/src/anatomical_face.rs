@@ -7,6 +7,8 @@ use geomeshy_mesh::Mesh;
 use std::collections::BTreeMap;
 mod orbital;
 mod topographic;
+mod topographic_body;
+pub use topographic_body::topographic_human_body;
 pub use topographic::topographic_face_study;
 mod primary_cage;
 pub use primary_cage::primary_face_cage;
