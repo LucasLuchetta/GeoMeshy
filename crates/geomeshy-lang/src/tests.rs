@@ -675,3 +675,28 @@ fn mesh_repair_study_executes(){
         r.filled==1 && r.mesh.boundary_info().len()==0
     "#).unwrap());
 }
+
+#[test]
+fn artistic_refinement_is_registered(){
+    let m=mesh(r#"
+        let a=icosphere(1,2,0xaaaaaa);
+        let o=#{feature_angle:180,iterations:3,max_displacement:0.02};
+        let mask=a.spatial_mask([[0,0,1]],0.5);
+        let b=a.sculpt_clay(mask,0.01,o);
+        let b=a.sculpt_layer(b,mask,0.5,o);
+        let mask=mask.mask_rebind(b);
+        let b=b.sculpt_grooves(mask,[0,0,0],[1,0,0],0.2,0.01,o);
+        let mask=mask.mask_rebind(b);
+        b.subdivide_detail(mask,0.1,0.05,400,o)
+    "#);
+    assert!(m.f.len()>320 && m.f.len()<=400);
+    assert!(m.boundary_loops().unwrap().is_empty());
+    assert!(eval_mesh(r#"let a=icosphere(1,2,0xaaaaaa); let m=a.spatial_mask([[0,0,1]],0.5); a.sculpt_grooves(m,[0,0,0],[0,0,0],0.2,0.01,#{})"#).is_err());
+}
+
+#[test]
+fn artistic_refinement_study_executes(){
+    let m=run_model(include_str!("../../../examples/mesh_modifiers/artistic_refinement_study.rhai"),None).unwrap().mesh;
+    assert!(m.grp().iter().any(|g|g.name=="directional_grooves"));
+    assert!(m.grp().iter().any(|g|g.name=="planar"));
+}

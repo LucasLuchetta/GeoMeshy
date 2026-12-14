@@ -1,6 +1,8 @@
 //! Feature-aware CPU geometry refinement. Works on indexed triangles,
 //! preserving indices and layers. No implicit weld or global collision test.
 mod masks;
+mod artistic;
+pub use artistic::ArtisticBrush;
 mod normal_filter;
 mod multiscale;
 mod report;

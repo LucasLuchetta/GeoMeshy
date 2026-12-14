@@ -793,3 +793,55 @@ contact diagnostics before another repair. No automatic deletion of one
 side of an intersection; the caller chooses what to remove.
 Example: `examples/mesh_modifiers/mesh_repair_study.rhai` demonstrates
 a removed cap, a guarded repaired cap and colored contact diagnostics.
+
+## Advanced artistic refinement
+
+Artist-directed CPU operators build on the existing feature-aware refinement
+engine. A mask is bound to exact rest positions and connectivity. Create one
+using spatial_mask, geodesic_mask or refine_mask, and explicitly rebind it
+after position-only edits. Recreate it after subdivision.
+
+| Rhai call on a mesh | Meaning |
+| --- | --- |
+| sculpt_clay(mask, amount, options) | Signed normal relief, in meters |
+| sculpt_flatten(mask, point, normal, options) | Target an explicit plane |
+| sculpt_scrape(mask, point, normal, options) | Remove only the positive side of a plane |
+| sculpt_pinch(mask, point, axis, options) | Tangentially pull toward an authored line |
+| sculpt_sharpen(mask, gain, options) | Amplify local normal residual; gain 0..2 |
+| sculpt_grooves(mask, origin, across, wavelength, depth, options) | Periodic directional troughs; negative depth produces ribs |
+| sculpt_layer(edited, mask, gain, options) | Blend an independently saved same-topology edit, gain 0..1 |
+| subdivide_detail(mask, min_weight, max_edge, max_triangles, options) | One conforming indexed edge-split pass, longest eligible edges first |
+| material_boundary_mask(threshold, include_layers, options) | Detect shared indexed edges with RGB or group discontinuities |
+| paint_masked_hard(mask, color, cutoff, options) | Recolor selected faces by mean mask weight without diffusion |
+
+Use existing options: layers selects exact group names, feature_angle locks
+sharp indexed edges for sculpting, protect_layers and color_seam lock
+material boundaries, max_displacement caps movement, and strength and
+iterations control convergence. Brush targets are frozen in rest space, so
+iterations converge rather than accumulating the requested displacement.
+Clay, planes, grooves and other geometry edits preserve indices and metadata;
+local step caps/backtracking can reduce the requested movement.
+
+Subdivision keeps original piecewise-linear geometry, propagates face
+colors and groups, splits shared indexed edges consistently and respects
+the explicit triangle budget (250k maximum). It does not infer new curvature
+or repair geometric seams between disconnected indexed components. The edge
+length is a selection threshold, not a guaranteed post-pass maximum. Sculpt
+or project after increasing resolution. A new mask is necessary because
+connectivity and vertex indices change.
+
+For hair, use the strand engine to form locks, then author a local mask and
+directional grooves. For clothing, combine cloth draping with directional
+ribs or troughs near compression regions. These periodic details are not
+a physical wrinkle solver. For eyes/jaw, use facial landmarks and explicitly
+authored masks/planes; there is no automatic anatomical classifier.
+Hard painting changes face colors; renderers may still interpolate colors
+on smooth layers. Use separate garment/trim groups where a truly crisp
+material break is required.
+
+Example: [artistic_refinement_study.rhai](../examples/mesh_modifiers/artistic_refinement_study.rhai).
+Use refinement_report, surface_deviation, repair_audit and fixed-view renders
+for evaluation; self-intersection checks are separate. The layer operator is
+position-only blending, not a multiresolution hierarchy. UV/tangent-space
+normal-map baking, automatic physical wrinkles and autonomous aesthetic
+scoring are follow-up work, not provided by this API.
