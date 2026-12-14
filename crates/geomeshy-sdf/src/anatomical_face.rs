@@ -110,8 +110,8 @@ fn eye_line(o:AnatomicalFaceOptions,x:f64)->(f64,f64,f64) {
     let y=0.555+(x-eye_center(o))*o.eye_tilt_deg.to_radians().tan();
     let a=(1.-u*u).max(0.);
     // Distinct cubic Bezier-like profiles with shared canthi.
-    let upper=y+0.026*o.eye_open*a*(1.-0.13*u.clamp(-1.,1.));
-    let lower=y-0.017*o.eye_open*a*(1.+0.10*u.clamp(-1.,1.));
+    let upper=y+0.045*o.eye_open*a*(1.-0.13*u.clamp(-1.,1.));
+    let lower=y-0.031*o.eye_open*a*(1.+0.10*u.clamp(-1.,1.));
     (u,upper,lower)
 }
 fn relief(o:AnatomicalFaceOptions,x:f64,y:f64)->f64 {
@@ -133,15 +133,17 @@ fn relief(o:AnatomicalFaceOptions,x:f64,y:f64)->f64 {
         let cy=(upper+lower)*0.5;
         let h=((upper-lower)*0.5).max(0.005);
         let mound=(1.-((y-cy)/h).powi(2)).clamp(0.,1.);
-        d+=edge*(0.016*mound*mound
-            +0.012*(-0.5*((y-upper)/0.009).powi(2)).exp()
-            +0.008*(-0.5*((y-lower)/0.008).powi(2)).exp()
-            -0.009*(-0.5*((y-upper-0.015)/0.007).powi(2)).exp());
+        d+=edge*(0.027*mound*mound
+            -0.009*(-0.5*((y-upper)/0.007).powi(2)).exp()
+            -0.006*(-0.5*((y-lower)/0.006).powi(2)).exp()
+            +0.006*(-0.5*((y-upper-0.011)/0.009).powi(2)).exp()
+            +0.004*(-0.5*((y-lower+0.010)/0.010).powi(2)).exp()
+            -0.005*(-0.5*((y-upper-0.027)/0.009).powi(2)).exp());
     }
     // Nasal bridge, tip, ala and columella; depressions represent nostril
     // shadows geometrically without creating internal disconnected cavities.
     d+=o.nose*(0.070*g(0.,0.510,0.037,0.090)
-        +0.083*g(0.,0.407,0.040,0.037)
+        +0.073*g(0.,0.407,0.040,0.037)
         +0.045*g(0.045,0.396,0.023,0.023)
         +0.023*g(0.,0.375,0.014,0.025)
         -0.025*g(0.035,0.373,0.015,0.009));
@@ -151,13 +153,13 @@ fn relief(o:AnatomicalFaceOptions,x:f64,y:f64)->f64 {
         -0.006*g(0.,0.325,0.013,0.027)
         -0.012*g(0.,0.177,0.085,0.018);
     let u=x/0.126;
-    let taper=(1.-u*u).max(0.).powi(2);
+    let taper=smoothstep((1.-u.abs())/0.32);
     if taper>0. {
         let line=0.235+0.006*u*u;
         let cupid=0.006*(-0.5*((x-0.034)/0.016).powi(2)).exp();
-        d+=o.lip*taper*(0.019*(-0.5*((y-line-0.013-cupid)/0.012).powi(2)).exp()
-            +0.024*(-0.5*((y-line+0.018)/0.015).powi(2)).exp()
-            -0.019*(-0.5*((y-line)/0.006).powi(2)).exp());
+        d+=o.lip*taper*(0.013*(-0.5*((y-line-0.013-cupid)/0.012).powi(2)).exp()
+            +0.018*(-0.5*((y-line+0.018)/0.015).powi(2)).exp()
+            -0.014*(-0.5*((y-line)/0.006).powi(2)).exp());
     }
     d
 }
