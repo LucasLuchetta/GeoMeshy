@@ -34,6 +34,29 @@ A terrain block with soil strata and a river that becomes a waterfall where the
 plateau ends. Props are chosen by biome, with spring, autumn, winter and desert
 entry points in the Rhai example.
 
+### Ember Scout — procedural character experiment
+
+![Ember Scout in a stylized desert camp at sunset](docs/img/ember-scout.webp)
+
+An experiment in creating a stylized low-poly RPG character through a regular
+ChatGPT conversation. The assistant authored Rhai code, and GeoMeshy built the
+actual 3D geometry locally, without Blender, neural 3D generation or Codex.
+
+The local character build reported **11,144 triangles, 56 parts, zero open
+edges**, and passing configured checks. Hair, facial features, clothing,
+boots and accessories are constructed procedurally.
+
+The gallery preview is a still from the separate Three.js cinematic experiment
+with desert scenery, toon shading, a campfire and particle effects. The command
+below reproduces the character geometry and standard GeoMeshy exports, not the
+cinematic presentation.
+
+```bash
+cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/ember_scout/ember_scout.rhai --out out/ember_scout
+```
+
+[Character source](examples/ember_scout/ember_scout.rhai)
+
 ### Paladin of the Order
 
 ![Paladin](docs/img/paladin.png)
@@ -92,6 +115,7 @@ Start from an example close to the requested asset:
 | terrain and islands | [`examples/island/island.rhai`](examples/island/island.rhai) |
 | four biome diorama | [`examples/diorama/`](examples/diorama/) |
 | dark fantasy isometric RPG | [`examples/dark_fantasy/`](examples/dark_fantasy/) |
+| stylized low-poly scout | [`examples/ember_scout/ember_scout.rhai`](examples/ember_scout/ember_scout.rhai) |
 | stylized hero and swappable gear | [`examples/paladin/`](examples/paladin/) |
 | building | [`examples/pagoda/pagoda.rhai`](examples/pagoda/pagoda.rhai) |
 | organic guardian | [`examples/guardian/guardiao.rhai`](examples/guardian/guardiao.rhai) |
