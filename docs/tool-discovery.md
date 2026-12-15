@@ -4,6 +4,10 @@
 refinement, repair, topology, CSG, rigging, hair and cloth engines. Do not
 default to primitive assemblies just because they are easier to remember.
 
+For illustrated characters, cel shading, cartoon outlines and ink, use the CPU
+renderer `render --style toon-advanced` (see [Toon Advanced](toon-advanced.md)).
+This is a presentation pass, not a geometry operator or a shader export.
+
 ## Search by intent
 
 CLI (from the repository root):

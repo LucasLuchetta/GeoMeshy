@@ -102,6 +102,20 @@ silhouette, materials and details. A passing size check does not prove visual
 quality. The [modeling method](METHOD.md) and [agent checklist](SKILL.md)
 describe the review loop.
 
+## Advanced toon rendering
+
+Use the opt-in CPU style for illustrated characters: three cel bands, selective
+silhouette/occlusion/crease ink and material-tinted internal strokes. Smooth
+named parts receive interpolated normals before cel quantization. Geometry and
+GLB materials are unchanged. The interactive viewer still uses its original
+materials.
+
+```sh
+geomeshy render examples/dark_fantasy/ash_knight.rhai -o knight.png --style toon-advanced --line 2 --ink 0.95 --size 512 --view three_quarter
+```
+
+See [Toon Advanced](docs/toon-advanced.md) for controls and review steps.
+
 ## CLI
 
 ```text
