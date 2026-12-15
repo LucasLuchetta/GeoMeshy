@@ -38,6 +38,8 @@ pub enum Style {
     Studio,
     /// 3 flat tones, cool shadows, thick ink line around every named part.
     Toon,
+    /// Selective ink, smooth cel bands on organic surfaces, warm highlights.
+    ToonAdvanced,
 }
 
 impl Style {
@@ -45,6 +47,7 @@ impl Style {
         match s {
             "studio" => Some(Style::Studio),
             "toon" => Some(Style::Toon),
+            "toon-advanced" => Some(Style::ToonAdvanced),
             _ => None,
         }
     }
@@ -103,6 +106,49 @@ fn clamp01(c: Rgb) -> Rgb {
 
 fn scale_rgb(c: Rgb, s: f64) -> Rgb {
     c.map(|x| x * s)
+}
+
+/// Three discrete bands. Quantize after interpolating normals on smooth parts,
+/// not before; this prevents triangular shading patches on organic surfaces.
+fn advanced_cel(c: Rgb, light: f64) -> Rgb {
+    if light >= 0.67 {
+        clamp01([c[0] * 1.08 + 0.035, c[1] * 1.04 + 0.025, c[2] * 0.99 + 0.02])
+    } else if light >= 0.28 {
+        scale_rgb(c, 0.87)
+    } else {
+        [c[0] * 0.48 + 0.055, c[1] * 0.48 + 0.035, c[2] * 0.53 + 0.075]
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum InkEdge {
+    None,
+    Silhouette,
+    Occlusion,
+    Detail,
+}
+
+/// Only compare two visible fragments for internal strokes. The depth
+/// threshold is expressed in world units; flat triangulation isn't an edge.
+fn advanced_edge(
+    covered: (bool, bool),
+    same_face: bool,
+    depth_gap: f64,
+    depth_limit: f64,
+    normal_dot: f64,
+    part_boundary: bool,
+    color_gap: f64,
+    both_smooth: bool,
+) -> InkEdge {
+    match covered {
+        (false, false) => InkEdge::None,
+        (true, false) | (false, true) => InkEdge::Silhouette,
+        (true, true) if same_face => InkEdge::None,
+        (true, true) if depth_gap > depth_limit => InkEdge::Occlusion,
+        (true, true) if part_boundary && (color_gap > 0.08 || normal_dot < 0.94) => InkEdge::Detail,
+        (true, true) if !both_smooth && normal_dot < 0.72 => InkEdge::Detail,
+        _ => InkEdge::None,
+    }
 }
 
 /// Z-buffer rasterizer over screen-space vertices. Larger z = closer.
@@ -285,10 +331,13 @@ pub fn render(m: &Mesh, o: &RenderOptions) -> Image {
     };
 
     let mut pid = vec![0usize; m.f.len()];
-    if o.style == Style::Toon {
+    let advanced = o.style == Style::ToonAdvanced;
+    if o.style == Style::Toon || advanced {
         let cool = [0.22, 0.18, 0.36];
         for (i, c) in m.c.iter().enumerate() {
-            shade_rgb[i] = if lam[i] > 0.62 {
+            shade_rgb[i] = if advanced {
+                advanced_cel(*c, lam[i])
+            } else if lam[i] > 0.62 {
                 clamp01(c.map(|x| x * 1.07 + 0.03))
             } else if lam[i] > 0.22 {
                 scale_rgb(*c, 0.84)
@@ -328,17 +377,18 @@ pub fn render(m: &Mesh, o: &RenderOptions) -> Image {
     let (zbuf, fid) = raster(&sx, &sy, &sz, &m.f, wd, ht, Some(&front));
     let cover: Vec<bool> = fid.iter().map(|&f| f >= 0).collect();
     let mut smooth_faces = vec![false; m.f.len()];
-    if o.style == Style::Studio && !m.smooth.is_empty() {
+    if (o.style == Style::Studio || advanced) && !m.smooth.is_empty() {
         for group in m.grp() {
             if m.smooth.contains(&group.name) {
                 smooth_faces[group.start..group.end].fill(true);
             }
         }
     }
+    let advanced_metal = if advanced { layer_mask(m, &m.metal) } else { Vec::new() };
     let mut vertex_normals = vec![Vec3::ZERO; m.v.len()];
     if smooth_faces.iter().any(|&v| v) {
         for (fi, tri) in m.f.iter().enumerate() {
-            if smooth_faces[fi] {
+            if smooth_faces[fi] && (!advanced || (!advanced_metal[fi] && !glow_f[fi])) {
                 let raw = (vv[tri[1] as usize] - vv[tri[0] as usize])
                     .cross(vv[tri[2] as usize] - vv[tri[0] as usize]);
                 for &vi in tri {
@@ -378,7 +428,15 @@ pub fn render(m: &Mesh, o: &RenderOptions) -> Image {
                             + 0.12 * normal.dot(Vec3::new(0.6, 0.1, 0.4).normalize()).max(0.0)
                             + 0.08 * normal.y.max(0.0)
                     };
-                    img[i] = clamp01(scale_rgb(m.c[fi], factor));
+                    img[i] = if advanced {
+                        let light = sun.map_or_else(
+                            || normal.dot(key),
+                            |l| rt.mul_vec(normal).dot(l),
+                        );
+                        advanced_cel(m.c[fi], light.clamp(0.0, 1.0))
+                    } else {
+                        clamp01(scale_rgb(m.c[fi], factor))
+                    };
                 }
             }
         }
@@ -451,7 +509,66 @@ pub fn render(m: &Mesh, o: &RenderOptions) -> Image {
         .collect();
 
     let at = |x: usize, y: usize| y * wd + x;
-    if o.outline && o.style == Style::Toon {
+    if o.outline && advanced {
+        // Separate masks avoid applying silhouette width to every detail.
+        let mut silhouette = vec![false; wd * ht];
+        let mut occlusion = vec![false; wd * ht];
+        let mut detail = vec![false; wd * ht];
+        let depth_limit = (half * 0.018).max(3.0 / scale);
+        for (dy, dx) in [(0usize, 1usize), (1, 0)] {
+            for y in 0..ht - dy {
+                for x in 0..wd - dx {
+                    let (a, b) = (at(x, y), at(x + dx, y + dy));
+                    if !cover[a] && !cover[b] {
+                        continue;
+                    }
+                    if cover[a] != cover[b] {
+                        silhouette[a] = true;
+                        silhouette[b] = true;
+                        continue;
+                    }
+                    let (fa, fb) = (fid[a] as usize, fid[b] as usize);
+                    let color_gap = (0..3)
+                        .map(|k| (m.c[fa][k] - m.c[fb][k]).abs())
+                        .fold(0.0_f64, f64::max);
+                    match advanced_edge(
+                        (true, true), fa == fb, (zbuf[a] - zbuf[b]).abs(),
+                        depth_limit, n[fa].dot(n[fb]), pid[fa] != pid[fb],
+                        color_gap, smooth_faces[fa] && smooth_faces[fb],
+                    ) {
+                        InkEdge::Occlusion => {
+                            // Mark the near fragment; don't darken both sides
+                            // of the depth discontinuity at full thickness.
+                            occlusion[if zbuf[a] >= zbuf[b] { a } else { b }] = true;
+                        }
+                        InkEdge::Detail => detail[a] = true,
+                        _ => {}
+                    }
+                }
+            }
+        }
+        let width = if o.line.is_finite() { o.line.clamp(0.0, 4.0) } else { 1.6 };
+        let ink = if o.ink.is_finite() { o.ink.clamp(0.0, 1.0) } else { 0.75 };
+        if width > 0.0 && ink > 0.0 {
+            let radius = |ratio: f64| (width * ss as f64 * ratio).round() as i64;
+            let silhouette = dilate(&silhouette, wd, ht, radius(0.5));
+            let occlusion = dilate(&occlusion, wd, ht, radius(0.25));
+            let detail = dilate(&detail, wd, ht, radius(0.12));
+            for i in 0..wd * ht {
+                if silhouette[i] {
+                    out[i] = [0, 1, 2].map(|k| out[i][k] * (1.0 - ink) + [0.07, 0.045, 0.065][k] * ink);
+                } else if cover[i] && (occlusion[i] || detail[i]) {
+                    let strength = ink * if occlusion[i] { 0.9 } else { 0.62 };
+                    // Tint the internal ink by the material under the stroke.
+                    let color = m.c[fid[i] as usize];
+                    out[i] = [0, 1, 2].map(|k| {
+                        let tinted = color[k] * 0.21 + [0.045, 0.025, 0.04][k];
+                        out[i][k] * (1.0 - strength) + tinted * strength
+                    });
+                }
+            }
+        }
+    } else if o.outline && o.style == Style::Toon {
         // comic convention: thick outer silhouette, thinner lines between parts
         let pp: Vec<usize> = (0..wd * ht)
             .map(|i| if cover[i] { pid[fid[i] as usize] } else { 0 })
@@ -779,7 +896,7 @@ mod tests {
     #[test]
     fn renders_every_style() {
         let m = sample();
-        for style in [Style::Studio, Style::Toon] {
+        for style in [Style::Studio, Style::Toon, Style::ToonAdvanced] {
             let im = render(
                 &m,
                 &RenderOptions {
@@ -811,6 +928,43 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(render(&m, &o).encode_png(), render(&m, &o).encode_png());
+    }
+
+    #[test]
+    fn advanced_ink_classifies_edges_without_wireframe() {
+        assert_eq!(advanced_edge((true, false), false, 0.0, 0.1, 1.0, false, 0.0, false), InkEdge::Silhouette);
+        assert_eq!(advanced_edge((false, false), false, 1.0, 0.1, 0.0, true, 1.0, false), InkEdge::None);
+        assert_eq!(advanced_edge((true, true), false, 0.2, 0.1, 1.0, false, 0.0, false), InkEdge::Occlusion);
+        assert_eq!(advanced_edge((true, true), false, 0.0, 0.1, 0.5, false, 0.0, false), InkEdge::Detail);
+        assert_eq!(advanced_edge((true, true), false, 0.0, 0.1, 0.5, false, 0.0, true), InkEdge::None);
+        assert_eq!(advanced_edge((true, true), false, 0.0, 0.1, 1.0, true, 0.2, true), InkEdge::Detail);
+        assert_eq!(advanced_edge((true, true), false, 0.0, 0.1, 1.0, false, 0.0, false), InkEdge::None);
+        assert_eq!(advanced_edge((true, true), true, 1.0, 0.1, 0.0, true, 1.0, false), InkEdge::None);
+    }
+
+    #[test]
+    fn advanced_bands_and_render_controls() {
+        let color = [0.8, 0.4, 0.2];
+        assert_eq!(advanced_cel(color, 0.1), advanced_cel(color, 0.2));
+        assert_ne!(advanced_cel(color, 0.1), advanced_cel(color, 0.5));
+        assert_ne!(advanced_cel(color, 0.5), advanced_cel(color, 0.9));
+        assert_eq!(Style::parse("toon-advanced"), Some(Style::ToonAdvanced));
+        let m = sample();
+        let o = RenderOptions {
+            size: (96, 96),
+            style: Style::ToonAdvanced,
+            line: 2.0,
+            ink: 1.0,
+            ..Default::default()
+        };
+        let a = render(&m, &o).encode_png();
+        assert_eq!(a, render(&m, &o).encode_png());
+        let without = RenderOptions { outline: false, ..o.clone() };
+        let disabled = RenderOptions { ink: 0.0, ..o.clone() };
+        let zero_width = RenderOptions { line: 0.0, ..o };
+        assert_ne!(a, render(&m, &without).encode_png());
+        assert_eq!(render(&m, &without).encode_png(), render(&m, &disabled).encode_png());
+        assert_eq!(render(&m, &without).encode_png(), render(&m, &zero_width).encode_png());
     }
 
     #[test]

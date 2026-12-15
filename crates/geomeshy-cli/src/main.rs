@@ -18,7 +18,8 @@ USAGE
   geomeshy eval <expression> -o <file.glb|obj|stl> [--png FILE]
       Evaluate a one-off expression, e.g. 'box(1, 0.6, 0.08).named(\"plate\")'.
   geomeshy render <model.geo|model.rhai> -o <file.png> [--view NAME|YAW,PITCH] [--size W[xH]]
-                  [--style studio|toon] [--sun X,Y,Z] [--bg R,G,B]
+                  [--style studio|toon|toon-advanced] [--sun X,Y,Z] [--bg R,G,B]
+                  [--line 0..4] [--ink 0..1] (toon-advanced controls)
                   [--preset dark-fantasy] [--pixel-scale 1..8]
   geomeshy showcase <actor.geo|rhai> <scene.geo|rhai> -o <file.png> [--pixel-scale 1..8]
       One horizontal strip: front, side, back, three-quarter and game view.
@@ -191,7 +192,7 @@ fn load(path: &str) -> Result<geomeshy_lang::Model, String> {
 }
 
 fn cmd_render(a: &Args) -> Result<ExitCode, String> {
-    a.check(&["out", "view", "size", "style", "sun", "bg", "ss", "preset", "pixel-scale"])?;
+    a.check(&["out", "view", "size", "style", "sun", "bg", "ss", "preset", "pixel-scale", "line", "ink"])?;
     let m = load(a.pos.first().ok_or("render: give a model file")?)?;
     let mut o = match a.one("preset") {
         None => RenderOptions::default(),
@@ -214,7 +215,18 @@ fn cmd_render(a: &Args) -> Result<ExitCode, String> {
         .one("style")
         .or(if a.has("preset") { None } else { m.meta.style.as_deref() });
     if let Some(style) = style {
-        o.style = Style::parse(style).ok_or("--style: studio or toon")?;
+        o.style = Style::parse(style).ok_or("--style: studio, toon or toon-advanced")?;
+    }
+    for (flag, target, max) in [("line", &mut o.line, 4.0), ("ink", &mut o.ink, 1.0)] {
+        if a.has(flag) {
+            if o.style != Style::ToonAdvanced {
+                return Err(format!("--{flag}: requires --style toon-advanced"));
+            }
+            *target = a.one(flag)
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|v| v.is_finite() && (0.0..=max).contains(v))
+                .ok_or_else(|| format!("--{flag}: expected a finite number from 0 to {max}"))?;
+        }
     }
     if let Some(s) = a.one("sun") {
         let f = floats(s, 3, "--sun")?;

@@ -80,7 +80,7 @@ pub fn write_outputs(
     let style = match &meta.style {
         None => Style::Studio,
         Some(s) => Style::parse(s)
-            .ok_or_else(|| format!("STYLE must be \"studio\" or \"toon\", not \"{s}\""))?,
+            .ok_or_else(|| format!("STYLE must be \"studio\", \"toon\" or \"toon-advanced\", not \"{s}\""))?,
     };
     let mut so = SheetOptions {
         title: title.clone(),
