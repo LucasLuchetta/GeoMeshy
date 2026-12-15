@@ -1455,3 +1455,65 @@ cargo build --locked --release -p geomeshy-cli --bin geomeshy
 
 Compare fixed front, side and rear views against V1 and inspect shoulder,
 neck and hip junctions before judging the anatomy or adding secondary detail.
+
+## Anatomical junction continuity
+
+V3 is a position-only post-process of V2, not a replacement for its
+underlying anatomy. It preserves indexed triangles and all color/layer
+attributes. The neutral single-body example retains 970 vertices and
+1936 triangles. The comparison scene deliberately contains three copies
+(5808 triangles total), not a single game asset.
+
+Generic operators:
+- `mesh.landmark_distance_mask(centers, inner, outer)`: 1..64 spatial
+  centers, metric radii with 0 <= inner < outer, C1 smooth falloff, max
+  union. This is not a geodesic mask.
+- `mesh.constrained_joint_fairing(mask, anchors, continuity_options, refine_options)`:
+  matching rest geometry; anchors are explicit vertex indices. Positive
+  cumulative max_displacement required. Reuses feature and layer locks,
+  clamped cotangent weights and local checked backtracking. Options:
+  normal_fraction 0..1 (default .65), rest_screen 0..2 (default .12),
+  guard_contacts bool (default true), contact_tolerance 0..0.01 meters
+  (default 1e-9). At most 16 iterations, or 8 and 20k faces with guard.
+  Returns mesh, accepted_steps, rejected_trials, active_vertices,
+  energy_before/after, max_displacement, contacts_before/after (unit
+  if guard disabled).
+
+The objective is the rest-edge-length weighted mean of 1-dot(n1,n2)
+over edges touching movable vertices, with fixed original mask weights.
+Trial displacements blend normal and tangent components and include a
+rest-position spring. A candidate must not increase measured energy
+(beyond 1e-12 numerical tolerance), must pass local and original-face
+checks, and, with the guard, must introduce no new detected nonadjacent
+face pairs. A full truncated/error contact scan fails explicitly.
+Existing intersections may remain; shared-index face pairs are excluded
+by the contact detector. No continuous collision detection, global
+intersection-free certificate, exact volume constraint, plane constraint
+or general variational optimizer. Energy improvement is not an aesthetic
+score. If no candidate passes, the original or last accepted geometry
+is returned, with explicit counts in the report.
+
+Body operators:
+- `topographic_human_body_v3(body_options, intensity)`: intensity 0..1.
+- `topographic_body_continuity(body_options, intensity)`: report map.
+- `mesh.body_continuity_mask(body_options)`: uses V2 skeleton reference
+  positions in the mesh's original world coordinates. Apply to an
+  untransformed V2 of matching options. It is a spatial selection,
+  not a validation that the mesh represents that body.
+
+V3 combines shoulder, hip, knee, elbow, wrist, ankle and neck masks,
+excludes the face and sole regions and most palm vertices, and uses
+a cumulative displacement limit of 28 mm at 1.8 m stature. Intensity
+zero leaves V2 positions unchanged (the contact audit still runs).
+The defaults allow changes across sharp joint edges; the outside-mask
+vertices are unchanged. Hands and feet are not reconstructed.
+
+Examples:
+```powershell
+cargo build --locked --release -p geomeshy-cli --bin geomeshy
+.\target\release\geomeshy.exe build examples/skeleton/topographic_human_body_v3.rhai --out out/body_v3
+.\target\release\geomeshy.exe build examples/skeleton/topographic_human_body_v3_comparison.rhai --out out/body_v3_comparison
+```
+Inspect original, refined and blue/orange mask preview in the comparison.
+If no steps were accepted, or contacts persist, diagnose the original
+shoulder/pelvis connectivity before increasing the intensity.

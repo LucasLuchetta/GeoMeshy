@@ -31,6 +31,7 @@ example to determine overloads, options, return types and constraints.
 
 | User intent / search terms | Prefer existing native tools | Start from |
 | --- | --- | --- |
+| Anatomical junction continuity, local fairing and contact diagnostics | `topographic_human_body_v3`, `topographic_body_continuity`, `body_continuity_mask`, `landmark_distance_mask`, `constrained_joint_fairing` | [V3 comparison](../examples/skeleton/topographic_human_body_v3_comparison.rhai), [contracts](mesh-modifiers.md#anatomical-junction-continuity) |
 | Full body V2, skeletal landmarks, directional muscle envelopes and primary anatomy | `topographic_human_body_v2`, `topographic_body_landmarks` | [V2 study](../examples/skeleton/topographic_human_body_v2.rhai), [V2 contracts](mesh-modifiers.md#topographic-human-body-v2) |
 | Direct full-body level-zero topographic A-pose, planar anatomy | `topographic_human_body` | [planar body](../examples/skeleton/topographic_human_body.rhai), [smooth body](../examples/skeleton/topographic_human_body_smooth.rhai), [contracts](mesh-modifiers.md#topographic-human-body-study) |
 | Human body, continuous anatomy, hand, low-poly | `skeleton_graph`, `skin_wrap` (configurable `max_cells` / `sampling_budget`), `skin_field`, `decimate_qem`, `sdf::muscle_volume` | [HQ body](../examples/skeleton/organic_humanoid_hq.rhai), [organic body](../examples/skeleton/organic_humanoid.rhai), [2000 triangle study](../examples/skeleton/organic_humanoid_lowpoly.rhai), [arm and hand](../examples/skeleton/arm_and_hand.rhai) |
