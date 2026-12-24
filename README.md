@@ -132,6 +132,22 @@ silhouette, materials and details. A passing size check does not prove visual
 quality. The [modeling method](METHOD.md) and [agent checklist](SKILL.md)
 describe the review loop.
 
+## Advanced toon rendering
+
+![Paladin, Ember Scout and forge crab with the advanced toon style](docs/img/toon-advanced.jpg)
+
+Use the opt-in CPU style for illustrated characters: three cel bands, selective
+silhouette/occlusion/crease ink and material-tinted internal strokes. Smooth
+named parts receive interpolated normals before cel quantization. Geometry and
+GLB materials are unchanged. The interactive viewer still uses its original
+materials.
+
+```sh
+geomeshy render examples/paladin/iter_02_paladin.rhai -o paladin.png --style toon-advanced --size 800x1000 --view 25,-6
+```
+
+See [Toon Advanced](docs/toon-advanced.md) for controls and review steps.
+
 ## CLI
 
 ```text
