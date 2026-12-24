@@ -14,6 +14,8 @@ use serde_json::{json, Map, Value};
 use crate::Image;
 
 const PAGE: &str = include_str!("../web/beauty.html");
+const SCENE_PAGE: &str = include_str!("../web/scene.html");
+const SCENE_JS: &str = include_str!("../web/scene.js");
 const THREE: &str = include_str!("../web/vendor/three/three.module.js");
 const GLTF: &str = include_str!("../web/vendor/three/addons/loaders/GLTFLoader.js");
 const BGU: &str = include_str!("../web/vendor/three/addons/utils/BufferGeometryUtils.js");
@@ -65,6 +67,10 @@ pub struct Shot {
     /// Extra job fields passed to the page: dist, target, fov, sun, sky, fog, exposure,
     /// hemi, sunPower, shadowRadius, shadowCenter.
     pub extra: Map<String, Value>,
+    /// The model's `const SCENE`: switches to the scene renderer (docs/scene.md).
+    pub scene: Option<Value>,
+    /// Use the machine's GPU instead of the reproducible software rasterizer.
+    pub gpu: bool,
 }
 
 impl Default for Shot {
@@ -75,6 +81,8 @@ impl Default for Shot {
             size: (1600, 900),
             budget_ms: 60_000,
             extra: Map::new(),
+            scene: None,
+            gpu: false,
         }
     }
 }
@@ -89,6 +97,9 @@ pub fn shot(m: &Mesh, out: &Path, s: &Shot) -> Result<PathBuf, String> {
             job[k] = v.clone();
         }
     }
+    if let Some(scene) = &s.scene {
+        job["scene"] = scene.clone();
+    }
     job["glb"] = json!(base64(&to_glb(m)));
 
     let tmp = std::env::temp_dir().join(format!(
@@ -101,7 +112,12 @@ pub fn shot(m: &Mesh, out: &Path, s: &Shot) -> Result<PathBuf, String> {
         let vendor = tmp.join("vendor/three");
         std::fs::create_dir_all(vendor.join("addons/loaders")).map_err(io)?;
         std::fs::create_dir_all(vendor.join("addons/utils")).map_err(io)?;
-        std::fs::write(tmp.join("beauty.html"), PAGE).map_err(io)?;
+        std::fs::write(
+            tmp.join("beauty.html"),
+            if s.scene.is_some() { SCENE_PAGE } else { PAGE },
+        )
+        .map_err(io)?;
+        std::fs::write(tmp.join("scene.js"), SCENE_JS).map_err(io)?;
         std::fs::write(vendor.join("three.module.js"), THREE).map_err(io)?;
         std::fs::write(vendor.join("LICENSE.txt"), THREE_LICENSE).map_err(io)?;
         std::fs::write(vendor.join("addons/loaders/GLTFLoader.js"), GLTF).map_err(io)?;
@@ -123,10 +139,13 @@ pub fn shot(m: &Mesh, out: &Path, s: &Shot) -> Result<PathBuf, String> {
             .args([
                 "--headless=new",
                 "--allow-file-access-from-files",
-                "--use-angle=swiftshader",
-                "--enable-unsafe-swiftshader",
                 "--hide-scrollbars",
             ])
+            .args(if s.gpu {
+                &["--ignore-gpu-blocklist"][..]
+            } else {
+                &["--use-angle=swiftshader", "--enable-unsafe-swiftshader"][..]
+            })
             .arg(format!(
                 "--window-size={},{}",
                 s.size.0 + 200,

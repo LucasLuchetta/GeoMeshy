@@ -35,6 +35,7 @@ result carries its `signatures`; read the linked example for constraints.
 
 | User intent / search terms | Prefer existing native tools | Start from |
 | --- | --- | --- |
+| Recreate a picture as a full scene: camera, ground, lights | `camera_fit`, `on_ground`, `const SCENE` | [castle](../examples/castle/castle.rhai), [scenes](scene.md) |
 | Game asset objects, bevel, named materials, Blender-style scripts, Godot/Unity/Unreal | `object`, `box`, `lathe`, `tube`, `plate`, `grid`, `blob`, `finish` | [supply airship](../examples/game_assets/supply_airship.rhai), [game assets](game-assets.md) |
 | Anatomical junction continuity, local fairing and contact diagnostics | `topographic_human_body_v3`, `topographic_body_continuity`, `body_continuity_mask`, `landmark_distance_mask`, `constrained_joint_fairing` | [V3 comparison](../examples/skeleton/topographic_human_body_v3_comparison.rhai), [contracts](mesh-modifiers.md#anatomical-junction-continuity) |
 | Full body V2, skeletal landmarks, directional muscle envelopes and primary anatomy | `topographic_human_body_v2`, `topographic_body_landmarks` | [V2 study](../examples/skeleton/topographic_human_body_v2.rhai), [V2 contracts](mesh-modifiers.md#topographic-human-body-v2) |

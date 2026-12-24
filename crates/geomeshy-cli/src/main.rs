@@ -24,7 +24,7 @@ USAGE
                   [--preset dark-fantasy] [--pixel-scale 1..8]
   geomeshy showcase <actor.geo|rhai> <scene.geo|rhai> -o <file.png> [--pixel-scale 1..8]
       One horizontal strip: front, side, back, three-quarter and game view.
-  geomeshy beauty <model.geo|model.rhai> -o <file.png> [--yaw D] [--pitch D] [--size WxH]
+  geomeshy beauty <model.geo|model.rhai> -o <file.png> [--yaw D] [--pitch D] [--size WxH] [--device cpu|gpu]
       PBR presentation shot via headless Chrome/Edge (GEOMESHY_BROWSER).
   geomeshy run <dir> init <plan.json>
   geomeshy run <dir> candidate <model.geo|model.rhai> [--change PART]... [--remove PART]...
@@ -521,9 +521,21 @@ fn cmd_showcase(a: &Args) -> Result<ExitCode, String> {
 }
 
 fn cmd_beauty(a: &Args) -> Result<ExitCode, String> {
-    a.check(&["out", "yaw", "pitch", "size", "fov", "dist"])?;
+    a.check(&["out", "yaw", "pitch", "size", "fov", "dist", "device"])?;
     let m = load(a.pos.first().ok_or("beauty: give a model file")?)?;
     let mut s = beauty::Shot::default();
+    s.scene = m.meta.scene.clone();
+    s.gpu = match a.one("device") {
+        None | Some("cpu") => false,
+        Some("gpu") => true,
+        Some(d) => return Err(format!("--device: cpu or gpu, not {d}")),
+    };
+    if let Some(size) = s.scene.as_ref().and_then(|v| v["size"].as_array()) {
+        match size.iter().map(|v| v.as_u64()).collect::<Vec<_>>().as_slice() {
+            [Some(w), Some(h)] if *w > 0 && *h > 0 => s.size = (*w as usize, *h as usize),
+            _ => return Err("SCENE.size must be [width, height]".into()),
+        }
+    }
     let f = |k: &str| {
         a.one(k)
             .map(|v| v.parse::<f64>().map_err(|_| format!("--{k}: number")))

@@ -25,6 +25,7 @@ Before authoring any geometry, read the [task-to-tool routing index](docs/tool-d
 | Hair, cloth, animation, CSG | [Native engine routing](docs/tool-discovery.md), examples/mesh_modifiers/ |
 | New mesh operations or topology changes | [Mesh modifiers](docs/mesh-modifiers.md), crates/geomeshy-lang/src/api.rs |
 | Retro isometric RPG assets | [Dark fantasy RPG workflow](docs/dark-fantasy-rpg.md), examples/dark_fantasy/ |
+| Recreate a picture as a full lit scene | [Scenes](docs/scene.md), examples/castle/ |
 | Buildings, terrain, vegetation | [Tool map: Rhai](docs/agent-tools.md#rhai-tool-map), examples/pagoda/, examples/island/, examples/diorama/ |
 | Iterative builds, comparison, MCP | [Agent pipeline](docs/agent-pipeline.md), [tool map](docs/agent-tools.md#cli-and-mcp) |
 | Engine contributions, export or validation | [Repository map](docs/agent-tools.md#repository-map) |
