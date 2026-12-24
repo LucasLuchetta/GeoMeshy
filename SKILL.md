@@ -7,12 +7,19 @@ description: Build 3D models with GeoMeshy's Rust engine, using compact .geo dec
 
 Write static assemblies in the compact `.geo` language and computed models in
 `.rhai`; build through the Rust CLI, inspect the fixed-view render and report,
-then improve one visible issue at a time. Read `METHOD.md` once for the
+then fix everything the image shows in the next pass. Read `METHOD.md` once for the
 reasoning behind the loop.
 
 ## Choose a workflow first
 
 Read [AGENTS.md](AGENTS.md) and [task-to-tool routing](docs/tool-discovery.md) before writing geometry. Search `geomeshy tools --query "your task"` or MCP `discover_tools` for existing native engines; read the relevant example and exact API registration. Do not recreate a face from primitive parts when the native facial engine fits, or invent a smoothing algorithm when native refinement covers the task. Build human and stylized characters procedurally, like every other model: no imported base meshes.
+
+## Game assets with named materials
+
+For props, ships, buildings and rocks that go to an engine, use the
+[asset kit](docs/game-assets.md): `object`, `box` with bevel, `lathe`, `tube`,
+`plate`, `grid`, `blob`, `finish`. Write the whole model, then `geomeshy look`
+(or MCP `preview_model`, which returns the image) and `--focus` for close-ups.
 
 ## Compact declarative models
 

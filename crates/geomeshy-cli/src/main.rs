@@ -31,6 +31,15 @@ USAGE
   geomeshy compare <before.json> <after.json> [--allow-change P]... [--allow-removal P]...
                    [--min-triangle-ratio R] [--out FILE]
   geomeshy critic <reference.png> <candidate.png> [--view NAME] [--landmarks FILE]
+  geomeshy look <model.geo|model.rhai> -o <file.png> [--views A,B] [--angle YAW,PITCH]... [--focus PART] [--size N]
+      Fast contact sheet without exports. --focus zooms on matching parts.
+  geomeshy photo <model.geo|model.rhai> -o <file.png> [--yaw D] [--pitch D] [--size WxH] [--samples N]
+                 [--zoom K] [--fov D] [--bg R,G,B] [--sun X,Y,Z] [--exposure K] [--object NAME] [--focus PART] [--no-floor]
+      Presentation render on the CPU: soft shadows, sky light, metals, glow.
+  geomeshy turntable <model.geo|model.rhai> -o <file.gif> [--frames N] [--seconds S] [photo options]
+      Looping GIF of the model turning.
+  geomeshy api [TEXT]
+      Exact signatures of the script API, all of it or what matches TEXT.
   geomeshy tools [--query TEXT]
       Discover native Rhai capabilities, source locations and example recipes.
   geomeshy mcp --workspace <dir> [--allow-build]
@@ -246,6 +255,98 @@ fn cmd_render(a: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn cmd_look(a: &Args) -> Result<ExitCode, String> {
+    a.check(&["out", "views", "angle", "focus", "size"])?;
+    let m = load(a.pos.first().ok_or("look: give a model file")?)?;
+    let mut o = geomeshy_render::SheetOptions {
+        title: m.meta.title.clone().unwrap_or_default(),
+        focus: a.one("focus").map(String::from),
+        ..Default::default()
+    };
+    if let Some(s) = &m.meta.style {
+        o.style = Style::parse(s).ok_or("STYLE must be \"studio\" or \"toon\"")?;
+    }
+    if let Some(v) = &m.meta.views {
+        o.views = v.clone();
+    }
+    if a.has("views") || a.has("angle") {
+        o.views = a.one("views").into_iter().flat_map(|v| v.split(',')).map(|s| s.trim().to_string()).collect();
+        o.views.extend(a.many("angle"));
+    }
+    if let Some(s) = a.one("size") {
+        o.size = size(s)?.0;
+    }
+    let out = a.one("out").ok_or("look: give -o <file.png>")?;
+    geomeshy_workflow::sheet_of(&m, &o)?
+        .save(Path::new(out))
+        .map_err(|e| format!("{out}: {e}"))?;
+    println!("{out}: {} triangles", m.mesh.f.len());
+    for w in m.asset.iter().flat_map(|a| a.report().1) {
+        println!("  WARNING {w}");
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_photo(a: &Args, turn: bool) -> Result<ExitCode, String> {
+    use geomeshy_render::photo::{gif, photo, PhotoOptions};
+    let shared = ["out", "yaw", "pitch", "size", "samples", "zoom", "fov", "bg", "sun", "exposure", "object", "focus", "no-floor"];
+    let extra: &[&str] = if turn { &["frames", "seconds"] } else { &[] };
+    a.check(&[&shared, extra].concat())?;
+    let m = load(a.pos.first().ok_or("give a model file")?)?;
+    let out = a.one("out").ok_or("give -o <file>")?;
+    let mut o = PhotoOptions::default();
+    if turn {
+        (o.size, o.samples) = ((480, 480), 24);
+    }
+    let number = |k: &str, d: f64| match a.one(k) {
+        None => Ok(d),
+        Some(v) => v.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or(format!("--{k}: expected a number")),
+    };
+    o.yaw = number("yaw", o.yaw)?;
+    o.pitch = number("pitch", o.pitch)?;
+    o.zoom = number("zoom", o.zoom)?.max(0.01);
+    o.fov = number("fov", o.fov)?.clamp(2.0, 120.0);
+    o.exposure = number("exposure", o.exposure)?;
+    o.samples = number("samples", o.samples as f64)? as usize;
+    o.floor = !a.has("no-floor");
+    if let Some(s) = a.one("size") {
+        o.size = size(s)?;
+    }
+    if let Some(b) = a.one("bg") {
+        let f = floats(b, 3, "--bg")?;
+        o.background = [f[0], f[1], f[2]];
+    }
+    if let Some(s) = a.one("sun") {
+        let f = floats(s, 3, "--sun")?;
+        o.sun = geomeshy_core::Vec3::new(f[0], f[1], f[2]);
+    }
+    if let Some(f) = a.one("focus") {
+        o.frame = Some(geomeshy_render::focus_frame(&m.mesh, f)?);
+    }
+    let mut scene = geomeshy_workflow::photo_scene(&m, a.one("object"))?;
+    let bytes = if turn {
+        let n = (number("frames", 36.0)? as usize).clamp(2, 240);
+        let seconds = number("seconds", 4.0)?;
+        let mut frames = Vec::with_capacity(n);
+        for i in 0..n {
+            o.spin = i as f64 * 360.0 / n as f64;
+            frames.push(photo(&mut scene, &o)?);
+        }
+        gif(&frames, seconds)?
+    } else {
+        photo(&mut scene, &o)?.encode_png()
+    };
+    std::fs::write(out, bytes).map_err(|e| format!("{out}: {e}"))?;
+    println!("{out}");
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_api(a: &Args) -> Result<ExitCode, String> {
+    a.check(&[])?;
+    print!("{}", geomeshy_lang::help::reference(&a.pos.join(" ")));
+    Ok(ExitCode::SUCCESS)
+}
+
 fn cmd_showcase(a: &Args) -> Result<ExitCode, String> {
     a.check(&["out", "pixel-scale"])?;
     let [actor, scene] = a.pos.as_slice() else {
@@ -417,7 +518,11 @@ fn main() -> ExitCode {
             Ok(ExitCode::SUCCESS)
         }
         _ => {
-            let switches: &[&str] = if cmd == "mcp" { &["allow-build"] } else { &[] };
+            let switches: &[&str] = match cmd.as_str() {
+                "mcp" => &["allow-build"],
+                "photo" | "turntable" => &["no-floor"],
+                _ => &[],
+            };
             Args::parse(rest, switches).and_then(|a| match cmd.as_str() {
                 "build" => cmd_build(&a),
                 "eval" => cmd_eval(&a),
@@ -428,6 +533,10 @@ fn main() -> ExitCode {
                 "run" => cmd_run(&a),
                 "compare" => cmd_compare(&a),
                 "critic" => cmd_critic(&a),
+                "look" => cmd_look(&a),
+                "photo" => cmd_photo(&a, false),
+                "turntable" => cmd_photo(&a, true),
+                "api" => cmd_api(&a),
                 "tools" => cmd_tools(&a),
                 "mcp" => cmd_mcp(&a),
                 _ => Err(format!("unknown command {cmd}; see geomeshy --help")),

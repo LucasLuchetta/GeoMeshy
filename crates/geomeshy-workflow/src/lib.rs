@@ -8,7 +8,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use geomeshy_lang::Model;
-use geomeshy_render::{sheet, SheetOptions, Style};
+use geomeshy_render::photo::{Look, Scene};
+use geomeshy_render::{sheet, Image, SheetOptions, Style};
 use geomeshy_validation::{check, quality};
 use serde_json::{json, Value};
 
@@ -59,7 +60,9 @@ pub fn write_outputs(
     std::fs::create_dir_all(out).map_err(io(out))?;
     let m = &model.mesh;
     let meta = &model.meta;
-    let glb = if meta.materials.is_some() || meta.rig.is_some() {
+    let glb = if let Some(a) = &model.asset {
+        Some(a.glb())
+    } else if meta.materials.is_some() || meta.rig.is_some() {
         Some(
             geomeshy_export::enrich_glb(m, meta.materials.as_ref(), meta.rig.as_ref())
                 .map_err(|e| e.to_string())?,
@@ -92,7 +95,7 @@ pub fn write_outputs(
     if let Some(v) = &meta.views {
         so.views = v.clone();
     }
-    sheet(m, &so)?
+    sheet_of(model, &so)?
         .save(&file("png"))
         .map_err(io(&file("png")))?;
 
@@ -131,6 +134,14 @@ pub fn write_outputs(
         }
     }
     rep["quality"] = q;
+    if let Some(a) = &model.asset {
+        let (objects, warnings) = a.report();
+        rep["objects"] = objects;
+        rep["warnings"] = json!(warnings);
+    }
+    if let Some(d) = &model.data {
+        write_json(&file("data.json"), d)?;
+    }
     let mut exports = serde_json::Map::new();
     for (level, lod) in &model.lods {
         let f = format!("{name}_lod{level}.glb");
@@ -152,6 +163,87 @@ pub fn write_outputs(
     rep["build_seconds"] = json!((build_seconds * 100.0).round() / 100.0);
     write_json(&file("json"), &rep)?;
     Ok((model.clone(), rep))
+}
+
+/// Scene for presentation renders, using the materials the model declares.
+pub fn photo_scene(model: &Model, only: Option<&str>) -> Result<Scene, String> {
+    let mut scene = Scene::new();
+    if let Some(a) = &model.asset {
+        let keep: Vec<_> = a.objects.iter().filter(|o| only.is_none_or(|n| o.name == n)).collect();
+        if keep.is_empty() {
+            let names: Vec<_> = a.objects.iter().map(|o| o.name.as_str()).collect();
+            return Err(format!("no object named \"{}\"; objects: {}", only.unwrap_or(""), names.join(", ")));
+        }
+        for o in keep {
+            let looks: Vec<u32> = o
+                .mats
+                .iter()
+                .map(|name| {
+                    let m = a.materials.iter().find(|m| &m.name == name);
+                    scene.look(m.map_or(Look::default(), |m| Look {
+                        tint: m.color.map(|x| x.powf(2.2)),
+                        metallic: m.metallic,
+                        roughness: m.roughness,
+                        glow: m.glow,
+                    }))
+                })
+                .collect();
+            for (t, tri) in o.f.iter().enumerate() {
+                scene.push(
+                    tri.map(|i| o.v[i as usize] + o.place),
+                    o.n[t],
+                    tri.map(|i| o.c[i as usize]),
+                    looks[o.mat[t] as usize],
+                );
+            }
+        }
+        return Ok(scene);
+    }
+    if only.is_some() {
+        return Err("--object needs a model that returns objects".into());
+    }
+    let mats = model.meta.materials.as_ref();
+    scene.add_mesh(&model.mesh, |part| {
+        let m = mats?.get(part)?;
+        let f = |k: &str, d: f64| m.get(k).and_then(Value::as_f64).unwrap_or(d);
+        let rgb = |k: &str| -> Option<Vec<f64>> { m.get(k)?.as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()) };
+        let tint = rgb("base_color").filter(|c| c.len() >= 3).map_or([1.0; 3], |c| [c[0], c[1], c[2]]);
+        let glow = rgb("emissive").map_or(0.0, |c| c.iter().copied().fold(0.0, f64::max));
+        Some(Look {
+            tint,
+            metallic: f("metallic", 0.0),
+            roughness: f("roughness", 0.85),
+            glow: if model.mesh.glow.contains(part) { glow.max(1.0) } else { glow },
+        })
+    });
+    Ok(scene)
+}
+
+/// Contact sheet of a model. An asset with a few objects gets one row for each.
+pub fn sheet_of(model: &Model, o: &SheetOptions) -> Result<Image, String> {
+    let rows = match &model.asset {
+        Some(a) if (2..=6).contains(&a.objects.len()) => a.previews(),
+        _ => return sheet(&model.mesh, o),
+    };
+    let mut images = Vec::new();
+    for (name, mesh) in &rows {
+        // A focused layer may exist in only some of the objects.
+        if o.focus.as_ref().is_some_and(|f| !geomeshy_render::has_layer(mesh, f)) {
+            continue;
+        }
+        let title = if o.title.is_empty() { name.clone() } else { format!("{} · {name}", o.title) };
+        images.push(sheet(mesh, &SheetOptions { title, ..o.clone() })?);
+    }
+    if images.is_empty() {
+        return sheet(&model.mesh, o);
+    }
+    let mut out = Image::new(images[0].w, images.iter().map(|i| i.h).sum(), [0.0; 3]);
+    let mut y = 0;
+    for im in &images {
+        out.paste(im, 0, y as i64);
+        y += im.h;
+    }
+    Ok(out)
 }
 
 /// Pretty JSON with a trailing newline, written atomically.
@@ -191,6 +283,9 @@ pub fn summary(path: &Path, rep: &Value, out: &Path) -> String {
         if ok { "OK" } else { "FAIL" },
         out.display()
     );
+    for w in rep["warnings"].as_array().into_iter().flatten() {
+        s += &format!("\n  WARNING {}", w.as_str().unwrap_or_default());
+    }
     if let Some(extra) = rep["extra"].as_object() {
         for (k, v) in extra {
             s += &format!("\n  {k}: {v}");

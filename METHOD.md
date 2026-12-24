@@ -1,8 +1,8 @@
 # The GeoMeshy method
 
 How an AI agent builds a 3D model it cannot see the way we do: by writing
-geometry as code, looking at its own renders, measuring, and fixing one thing
-at a time without breaking what already works.
+geometry as code, looking at its own renders, measuring, and fixing what
+the picture shows without breaking what already works.
 
 GeoMeshy implements this loop with its Rust geometry engine, compact `.geo`
 language for static assemblies and Rhai API for computed models. The method

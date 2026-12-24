@@ -4,7 +4,7 @@ GeoMeshy is a local, code-driven 3D asset toolkit. The Rust workspace is the geo
 
 ## Discover existing geometry engines first
 
-Before authoring any geometry, read the [task-to-tool routing index](docs/tool-discovery.md). Prefer native engines over recreating them from primitives. Use `geomeshy tools --query "your task"` (or MCP `discover_tools`) to locate current registrations, examples and documentation. If execution is unavailable, use the linked static table and API source directly. Check exact signatures before using a function; discovery does not execute a model.
+Before authoring any geometry, read the [task-to-tool routing index](docs/tool-discovery.md). Prefer native engines over recreating them from primitives. Use `geomeshy tools --query "your task"` (or MCP `discover_tools`) to locate current registrations, examples and documentation. If execution is unavailable, use the linked static table and API source directly. Results include the exact signatures (`geomeshy api TEXT` prints only those); discovery does not execute a model.
 
 ## Start here (progressive disclosure)
 
@@ -15,6 +15,7 @@ Before authoring any geometry, read the [task-to-tool routing index](docs/tool-d
 
 | Task | Read first |
 | --- | --- |
+| Game prop, ship, building, rock; materials bound by name in an engine | [Game assets](docs/game-assets.md), examples/game_assets/ |
 | Static prop, mechanical asset | [Geo language](docs/geo-language.md), examples/robot_arm/robot_detail.geo |
 | Procedural geometry, clothing, organic creature | [Tool map: Rhai](docs/agent-tools.md#rhai-tool-map), examples/paladin/, examples/guardian/ |
 | Human or stylized character | [Anatomy and facial routing](docs/tool-discovery.md#task-to-tool-routing-works-without-a-binary-or-mcp), examples/skeleton/organic_humanoid.rhai, examples/mesh_modifiers/facial_surface_study.rhai |

@@ -137,6 +137,10 @@ geomeshy eval <expression> -o <file.glb|obj|stl>
 geomeshy run <dir> init|candidate|accept|reject|finish|studio ...
 geomeshy compare <before.json> <after.json> [--allow-change PART]
 geomeshy critic <reference.png> <candidate.png> [--view NAME]
+geomeshy look <model> -o <file.png> [--views A,B] [--focus PART] [--angle YAW,PITCH]
+geomeshy photo <model> -o <file.png> [--yaw D] [--pitch D] [--size WxH] [--samples N]
+geomeshy turntable <model> -o <file.gif> [--frames N] [--seconds S]
+geomeshy api [TEXT]
 geomeshy tools [--query TEXT]
 geomeshy mcp --workspace <dir> [--allow-build]
 ```

@@ -725,7 +725,7 @@ fn anatomical_face_v3_is_registered(){
         let o=#{};
         let l=anatomical_face_v3_landmarks(o);
         let f=anatomical_face_field(o);
-        f.eval(l.nose_tip).abs()<0.000001
+        f.distance(l.nose_tip).abs()<0.000001
     "#).unwrap());
 }
 #[test]

@@ -3,8 +3,7 @@
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
-const API: &str = include_str!("api.rs");
-const SOURCE: &str = "crates/geomeshy-lang/src/api.rs";
+use crate::help::{signatures, Signature};
 
 struct Route {
     title: &'static str,
@@ -15,6 +14,7 @@ struct Route {
 
 fn route(group: &str) -> Route {
     let (title, keywords, docs, examples): (_, _, _, &[&str]) = match group {
+        "asset" => ("Game asset objects with named materials", "asset prop objeto game jogo godot unity unreal blender material materiais named glb export box caixa bevel chanfro lathe tube tubo plate chapa extrude crystal cristal feather pena leaf blob ship navio chest bau island ilha mirror cut instance kitbash vertex color occlusion", "docs/game-assets.md", &["examples/game_assets/supply_airship.rhai", "examples/game_assets/sky_rock.rhai"]),
         "math" => ("Math, vectors, noise and seeded random", "matematica vetor cor ruido random seed", "docs/agent-tools.md#rhai-tool-map", &["examples/island/island.rhai"]),
         "prims" => ("Primitives and raw mesh", "primitive primitiva sphere esfera box cubo cylinder cilindro blockout", "docs/agent-tools.md#rhai-tool-map", &["examples/robot_arm/robot_detail.rhai"]),
         "mesh" => ("Mesh assembly and topology", "topology retopology retopologia triangulos triangles low poly lowpoly simplify decimation stitch weld quad quadrangular bridge bevel extrude", "docs/mesh-modifiers.md#advanced-topology-tools", &["examples/mesh_modifiers/topology.rhai", "examples/mesh_modifiers/isotropic_remesh.rhai"]),
@@ -53,56 +53,10 @@ fn normalized(s: &str) -> String {
     }).collect::<String>().split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-#[derive(Debug)]
-struct Entry {
-    name: String,
-    line: usize,
-}
-
-// Read literal registrations, including the reg! macro and static modules.
-// Preserve overload locations. Dynamic or computed registrations are not
-// introspected; this index must not be treated as proof of a callable signature.
-fn inventory() -> BTreeMap<String, Vec<Entry>> {
-    let mut groups = BTreeMap::<String, Vec<Entry>>::new();
-    let mut group = "";
-    let mut offset = 0;
-    for (index, chunk) in API.split_inclusive('\n').enumerate() {
-        let line = chunk.trim_end_matches(['\r', '\n']);
-        if let Some(name) = line.strip_prefix("fn register_").and_then(|x| x.split_once('(')) {
-            group = name.0;
-        } else if line.starts_with("fn ") || line.starts_with("pub fn ") {
-            group = "";
-        }
-        let tail = &API[offset..];
-        offset += chunk.len(); // handles LF and CRLF checkouts
-        if group.is_empty() || line.trim_start().starts_with("//") {
-            continue;
-        }
-        let found = if let Some((_, _)) = line.split_once(".register_fn(") {
-            tail.split_once(".register_fn(").map(|(_, rest)| ("", rest))
-        } else if let Some((_, _)) = line.split_once("reg!(") {
-            tail.split_once("reg!(").and_then(|(_, rest)| rest.split_once(',')).map(|(_, rest)| ("", rest))
-        } else if let Some((before, _)) = line.split_once(".set_native_fn(") {
-            let module = match (group, before.trim()) {
-                ("sdf", "m") => "sdf::",
-                ("procedural", "s") => "scenery::",
-                ("procedural", "a") => "arch::",
-                _ => "",
-            };
-            tail.split_once(".set_native_fn(").map(|(_, rest)| (module, rest))
-        } else {
-            None
-        };
-        if let Some((prefix, rest)) = found {
-            if let Some((name, _)) = rest.trim_start().strip_prefix('"').and_then(|s| s.split_once('"')) {
-                if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
-                    groups.entry(group.to_string()).or_default().push(Entry {
-                        name: format!("{prefix}{name}"),
-                        line: index + 1,
-                    });
-                }
-            }
-        }
+fn inventory() -> BTreeMap<String, Vec<&'static Signature>> {
+    let mut groups = BTreeMap::<String, Vec<&Signature>>::new();
+    for s in signatures() {
+        groups.entry(s.group.clone()).or_default().push(s);
     }
     groups
 }
@@ -131,7 +85,7 @@ pub fn discover(query: &str) -> Value {
         if query.is_empty() || group_score > 0 || exact {
             let mut item = json!({
                 "id": group, "purpose": info.title, "function_count": names.len(),
-                "docs": info.docs, "examples": info.examples, "source": SOURCE
+                "docs": info.docs, "examples": info.examples, "source": entries[0].source
             });
             if !query.is_empty() {
                 item["functions"] = json!(names);
@@ -143,8 +97,11 @@ pub fn discover(query: &str) -> Value {
                 let n = normalized(name);
                 let s = score(&tokens, name) * 10 + if n == norm { 1000 } else { 0 };
                 if s > 0 {
-                    let lines: Vec<_> = entries.iter().filter(|e| e.name == name).map(|e| e.line).collect();
-                    matches.push((s, json!({"name":name,"category":group,"source":SOURCE,"lines":lines})));
+                    let forms: Vec<_> = entries.iter().filter(|e| e.name == name).collect();
+                    let lines: Vec<_> = forms.iter().map(|e| e.line).collect();
+                    let mut calls: Vec<_> = forms.iter().map(|e| e.to_string()).collect();
+                    calls.dedup();
+                    matches.push((s, json!({"name":name,"signatures":calls,"category":group,"source":forms[0].source,"lines":lines})));
                 }
             }
         }
@@ -156,13 +113,13 @@ pub fn discover(query: &str) -> Value {
     let category_limit = if query.is_empty() { usize::MAX } else { 6 };
     json!({
         "query": query, "kind": "rhai_registration_source_index",
-        "note": "Names and source lines, not callable schemas. Read the linked docs, example and registration for exact arguments, supported input types and limits. Rust-only, CLI-only and experimental tools are not inferred.",
+        "note": "Signatures come from the registration source of this build. Parameters without a type accept numbers, points or colors as named; see the linked docs and example for limits.",
         "categories": categories.into_iter().take(category_limit).map(|(_,v)|v).collect::<Vec<_>>(),
         "matches": matches.into_iter().take(24).map(|(_,v)|v).collect::<Vec<_>>(),
         "category_total": category_total, "match_total": match_total,
         "truncated": category_total > category_limit || match_total > 24,
         "guides": ["docs/tool-discovery.md", "docs/agent-tools.md", "docs/mesh-modifiers.md"],
-        "cli": ["geomeshy --help", "geomeshy tools", "geomeshy tools --query facial_surface"]
+        "cli": ["geomeshy --help", "geomeshy tools", "geomeshy tools --query facial_surface", "geomeshy api"]
     })
 }
 
@@ -176,7 +133,7 @@ mod tests {
         for (query, expected) in [
             ("rosto", "facial"), ("remover pontas", "refinement"),
             ("buracos", "repair"), ("cabelo", "strands"), ("tecido", "cloth"),
-            ("mesh_union", "sdf"), ("sdf::sphere", "sdf"), ("morph_target", "facial_edit"),
+            ("mesh_union", "sdf"), ("navio com material", "asset"), ("sdf::sphere", "sdf"), ("morph_target", "facial_edit"),
         ] {
             let result = discover(query);
             assert!(result["categories"].as_array().unwrap().iter().any(|v| v["id"] == expected), "{query}: {result}");
