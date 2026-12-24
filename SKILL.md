@@ -111,6 +111,15 @@ Native mesh modifiers include `twist`, `taper`, `bend`, `mirror_at`, `align`,
 Use meshes and SDFs for structural forms. Keep trims, emblems and small color
 areas on the surface when they do not change the silhouette.
 
+## Full scenes without Blender
+
+To recreate a scene from a picture, declare `const SCENE` in the `.rhai` file and
+render it with `geomeshy beauty scene.rhai -o out/scene.png --device gpu`. It covers
+the camera, a painted ground, plants, materials, lights and grading. Recover the
+camera with `camera_fit` and place props with `on_ground` instead of guessing.
+Start from [`examples/castle/castle.rhai`](examples/castle/castle.rhai); the fields
+are in [`docs/scene.md`](docs/scene.md). `build` and `render` ignore `SCENE`.
+
 ## Known Rhai module caveat
 
 Do not define a top-level function with the same name and argument count as a

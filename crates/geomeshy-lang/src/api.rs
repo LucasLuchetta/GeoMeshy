@@ -6,7 +6,7 @@ use std::f64::consts::PI;
 
 use rhai::{Array, Dynamic, Engine, EvalAltResult, FnPtr, Map, Module, NativeCallContext, INT};
 
-use geomeshy_core::{hx, mix, noise, Axis, Rgb, Rng, Vec3};
+use geomeshy_core::{camera, hx, mix, noise, Axis, Rgb, Rng, Vec3};
 use geomeshy_mesh::{prims, Mesh, DEFAULT_COLOR};
 use geomeshy_procedural::{arch, scenery};
 use geomeshy_sdf::{self as sdf, MeshOptions, Part, Scene, Sdf};
@@ -126,6 +126,71 @@ macro_rules! reg {
     ($e:ident, $name:expr, |$($a:ident),*| $body:expr) => {
         $e.register_fn($name, move |$($a: Dynamic),*| -> Res<_> { $body });
     };
+}
+
+fn register_scene(e: &mut Engine) {
+    // reference camera: camera_fit([[x, y, z, px, py], ...], [width, height])
+    reg!(e, "camera_fit", |marks, size| {
+        let marks = marks
+            .read_lock::<Array>()
+            .ok_or("camera_fit: expected a list of marks")?;
+        let pts = marks
+            .iter()
+            .map(|m| match nums(m)?.as_slice() {
+                [x, y, z, u, v] => Ok(([*x, *y, *z], [*u, *v])),
+                _ => err("camera_fit: each mark is [x, y, z, pixel_x, pixel_y]"),
+            })
+            .collect::<Res<Vec<_>>>()?;
+        let size = match nums(&size)?.as_slice() {
+            [w, h] => [*w, *h],
+            _ => return err("camera_fit: the size is [width, height]"),
+        };
+        let (cam, error) = camera::fit(&pts, size).map_err(|x| x.to_string())?;
+        let list =
+            |v: &[f64]| Dynamic::from_array(v.iter().map(|x| Dynamic::from_float(*x)).collect());
+        let mut m = Map::new();
+        m.insert("pos".into(), list(&cam.pos));
+        m.insert("center".into(), list(&cam.center));
+        m.insert("image".into(), list(&size));
+        for (k, v) in [
+            ("yaw", cam.yaw),
+            ("pitch", cam.pitch),
+            ("roll", cam.roll),
+            ("focal", cam.focal),
+            ("error", error),
+        ] {
+            m.insert(k.into(), Dynamic::from_float(v));
+        }
+        Ok(m)
+    });
+    // pixels of the reference -> [[x, z], ...] on the ground
+    reg!(e, "on_ground", |cam, pixels| {
+        let m = cam
+            .read_lock::<Map>()
+            .ok_or("on_ground: first argument is a camera")?;
+        let field = |k: &str| get(&m, k).ok_or_else(|| format!("on_ground: camera has no {k}"));
+        let (pos, center) = (pt(&field("pos")?)?, nums(&field("center")?)?);
+        if center.len() != 2 {
+            return err("on_ground: camera center is [x, y]");
+        }
+        let c = camera::Camera {
+            pos: pos.to_array(),
+            yaw: num(&field("yaw")?)?,
+            pitch: num(&field("pitch")?)?,
+            roll: num(&field("roll")?)?,
+            focal: num(&field("focal")?)?,
+            center: [center[0], center[1]],
+        };
+        pair_list(&pixels)?
+            .into_iter()
+            .map(|(x, y)| {
+                let g = c.ground(x, y)?;
+                Ok(Dynamic::from_array(
+                    g.iter().map(|v| Dynamic::from_float(*v)).collect(),
+                ))
+            })
+            .collect::<Res<Array>>()
+    });
 }
 
 fn register_math(e: &mut Engine) {
@@ -1264,6 +1329,7 @@ fn register_checks(e: &mut Engine) {
 /// Register the whole GeoMeshy API on an engine.
 pub fn register(e: &mut Engine) {
     register_math(e);
+    register_scene(e);
     register_prims(e);
     register_mesh(e);
     register_sdf(e);

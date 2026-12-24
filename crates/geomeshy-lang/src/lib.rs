@@ -53,6 +53,8 @@ pub struct Meta {
     pub views: Option<Vec<String>>,
     pub materials: Option<Value>,
     pub rig: Option<Value>,
+    /// Camera, ground, lights and materials for `geomeshy beauty` (docs/scene.md).
+    pub scene: Option<Value>,
 }
 
 /// A built model.
@@ -152,6 +154,9 @@ fn read_meta(scope: &Scope) -> Result<Meta, String> {
             .map(|d| to_json(&d))
             .transpose()?,
         rig: scope_value(scope, "RIG").map(|d| to_json(&d)).transpose()?,
+        scene: scope_value(scope, "SCENE")
+            .map(|d| to_json(&d))
+            .transpose()?,
     })
 }
 

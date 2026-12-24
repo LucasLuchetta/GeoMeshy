@@ -55,6 +55,14 @@ geomeshy turntable examples/crab/iter_05_forge_crab.rhai -o crab.gif --pitch -20
 
 Three cliff terraces, a lighthouse, nine houses, a stream with two waterfalls, piers and boats.
 
+### Castle at dusk
+
+![Castle at dusk](docs/img/castle.jpg)
+
+A whole scene in one `.rhai` file: camera recovered from a screenshot, 3,600 parts,
+painted ground, grass, torches and dusk light. Rendered by `geomeshy beauty`, without
+Blender. See [docs/scene.md](docs/scene.md).
+
 ### Four seasons
 
 ![Spring, autumn, winter and desert blocks](docs/img/seasons.jpg)
@@ -119,6 +127,7 @@ Start from an example close to the requested asset:
 | --- | --- |
 | game asset with named materials | [`examples/game_assets/`](examples/game_assets/) |
 | terrain and islands | [`examples/island/`](examples/island/) |
+| full scene from a picture, with ground and lights | [`examples/castle/castle.rhai`](examples/castle/castle.rhai) |
 | four biome diorama | [`examples/diorama/`](examples/diorama/) |
 | dark fantasy isometric RPG | [`examples/dark_fantasy/`](examples/dark_fantasy/) |
 | stylized character with face and hair | [`examples/ember_scout/`](examples/ember_scout/) |

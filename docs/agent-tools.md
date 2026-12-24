@@ -40,7 +40,7 @@ From the repository root, run `cargo run --locked -p geomeshy-cli --bin geomeshy
 | `tools [--query TEXT]` | Search native Rhai registrations, docs and examples |
 | `build MODEL --out out/candidate` | Build .geo or .rhai; writes model-stem PNG, JSON, GLB, OBJ, STL and HTML |
 | `render MODEL -o out/front.png --view front` | Single fixed view; also supports size, style, sun, background |
-| `beauty MODEL -o out/beauty.png` | Browser-based PBR shot (Chrome/Edge, GEOMESHY_BROWSER) |
+| `beauty MODEL -o out/beauty.png` | Browser-based PBR shot (Chrome/Edge, GEOMESHY_BROWSER); draws the full scene when the model declares `SCENE` ([scenes](scene.md)) |
 | `eval 'box(1, 1, 1)' -o out/cube.glb` | Quick Rhai expression; optional --png FILE |
 | `compare BEFORE.json AFTER.json --allow-change PART` | Part regression; repeat allow-change or use allow-removal explicitly |
 | `critic REFERENCE.png CANDIDATE.png --view front` | Image diagnostics; use aligned images; optional --landmarks FILE |

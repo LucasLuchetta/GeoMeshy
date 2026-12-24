@@ -945,3 +945,23 @@ fn closed_sdf_meshes_can_always_be_decimated() {
     assert!(m.f.len() <= 300 && m.f.len() > 100, "{}", m.f.len());
     assert!(eval_mesh("sdf::mesh(sdf::sphere([0, 0.5, 0], 0.1), #{ closed: 1 })").unwrap_err().contains("closed"));
 }
+
+#[test]
+fn scene_and_camera_reach_the_model() {
+    let m = run_model(
+        r#"
+        const CAM = camera_fit([[-16,0,-12,672,112],[16,0,-12,1205,112],[-16,0,12,683,508],
+            [16,0,12,1500,508],[0,0,0,995,285],[0,14,0,1040,62]], [1582,560]);
+        const AT = on_ground(CAM, [[995,285]]);
+        const SCENE = #{ size: [640, 270], camera: CAM };
+        fn build() { box(1, 1, 1).move(global::AT[0][0], 0.5, global::AT[0][1]).named("a") }
+        "#,
+        None,
+    )
+    .unwrap();
+    let scene = m.meta.scene.unwrap();
+    assert_eq!(scene["size"][0], 640);
+    assert!(scene["camera"]["error"].as_f64().unwrap() < 15.0);
+    let c = m.mesh.v.iter().fold(0.0, |a, p| a + p.x) / m.mesh.v.len() as f64;
+    assert!(c.abs() < 1.5, "{c}");
+}

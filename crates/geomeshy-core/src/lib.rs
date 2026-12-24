@@ -3,6 +3,8 @@
 //! Conventions (shared with the Python engine): Y is up, models face +Z, units are meters.
 //! The crate has no dependencies so results are reproducible on every platform.
 
+pub mod camera;
+
 use std::ops::{Add, AddAssign, Div, Mul, Neg, Sub};
 
 /// A 3D vector in double precision.
