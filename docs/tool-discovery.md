@@ -23,14 +23,15 @@ and links to existing examples. Narrow the query when results are truncated.
 The index reads literal registrations embedded from the same Rhai API source
 at compile time, including `reg!`, `register_fn`, and the existing static
 modules. It is not runtime reflection: dynamic registrations, properties,
-built-in Rhai functions, and Rust-only operations are not enumerated. Names
-and locations are not full callable signatures. Read the relevant source and
-example to determine overloads, options, return types and constraints.
+built-in Rhai functions, and Rust-only operations are not enumerated. Each
+result carries its `signatures`; read the linked example for constraints.
+`geomeshy api TEXT` and MCP `api_reference` print signatures alone.
 
 ## Task-to-tool routing (works without a binary or MCP)
 
 | User intent / search terms | Prefer existing native tools | Start from |
 | --- | --- | --- |
+| Game asset objects, bevel, named materials, Blender-style scripts, Godot/Unity/Unreal | `object`, `box`, `lathe`, `tube`, `plate`, `grid`, `blob`, `finish` | [supply airship](../examples/game_assets/supply_airship.rhai), [game assets](game-assets.md) |
 | Anatomical junction continuity, local fairing and contact diagnostics | `topographic_human_body_v3`, `topographic_body_continuity`, `body_continuity_mask`, `landmark_distance_mask`, `constrained_joint_fairing` | [V3 comparison](../examples/skeleton/topographic_human_body_v3_comparison.rhai), [contracts](mesh-modifiers.md#anatomical-junction-continuity) |
 | Full body V2, skeletal landmarks, directional muscle envelopes and primary anatomy | `topographic_human_body_v2`, `topographic_body_landmarks` | [V2 study](../examples/skeleton/topographic_human_body_v2.rhai), [V2 contracts](mesh-modifiers.md#topographic-human-body-v2) |
 | Direct full-body level-zero topographic A-pose, planar anatomy | `topographic_human_body` | [planar body](../examples/skeleton/topographic_human_body.rhai), [smooth body](../examples/skeleton/topographic_human_body_smooth.rhai), [contracts](mesh-modifiers.md#topographic-human-body-study) |

@@ -11,6 +11,7 @@ use geomeshy_mesh::{rot, Axis, Mesh};
 
 pub mod beauty;
 pub mod image;
+pub mod photo;
 pub mod pixel;
 
 pub use image::Image;
@@ -25,8 +26,40 @@ pub const VIEWS: [(&str, f64, f64); 6] = [
     ("game", 35.0, -52.0), // RTS / action-RPG camera
 ];
 
+/// Angles of a named view, or of `"YAW,PITCH"` in degrees.
 pub fn view_angles(name: &str) -> Option<(f64, f64)> {
-    VIEWS.iter().find(|v| v.0 == name).map(|v| (v.1, v.2))
+    if let Some(v) = VIEWS.iter().find(|v| v.0 == name) {
+        return Some((v.1, v.2));
+    }
+    let (yaw, pitch) = name.split_once(',')?;
+    let p = |s: &str| s.trim().parse::<f64>().ok().filter(|x| x.is_finite());
+    Some((p(yaw)?, p(pitch)?))
+}
+
+fn layer_matches(layer: &str, want: &str) -> bool {
+    layer.to_lowercase().contains(&want.to_lowercase())
+}
+
+pub fn has_layer(m: &Mesh, want: &str) -> bool {
+    m.grp().iter().any(|g| layer_matches(&g.name, want))
+}
+
+/// Frame (center, half height) around the layers whose name contains `want`.
+pub fn focus_frame(m: &Mesh, want: &str) -> Result<(Vec3, f64), String> {
+    let (mut lo, mut hi) = (Vec3::splat(f64::INFINITY), Vec3::splat(f64::NEG_INFINITY));
+    for g in m.grp().iter().filter(|g| layer_matches(&g.name, want)) {
+        for i in m.f[g.start..g.end].iter().flatten() {
+            lo = lo.min(m.v[*i as usize]);
+            hi = hi.max(m.v[*i as usize]);
+        }
+    }
+    if lo.x > hi.x {
+        let mut names: Vec<String> = m.grp().into_iter().map(|g| g.name).collect();
+        names.sort();
+        names.dedup();
+        return Err(format!("no part matches \"{want}\"; parts: {}", names.join(", ")));
+    }
+    Ok(((lo + hi) * 0.5, ((hi - lo).length() / 2.0).max(1e-6) * 1.1))
 }
 
 const BG_TOP: Rgb = [0.93, 0.91, 0.86];
@@ -570,6 +603,8 @@ pub struct SheetOptions {
     /// Unit length in meters for tick marks (e.g. head height).
     pub ruler: Option<f64>,
     pub style: Style,
+    /// Zoom on the parts whose name contains this text.
+    pub focus: Option<String>,
 }
 
 impl Default for SheetOptions {
@@ -583,6 +618,7 @@ impl Default for SheetOptions {
             notes: Vec::new(),
             ruler: None,
             style: Style::Studio,
+            focus: None,
         }
     }
 }
@@ -620,9 +656,12 @@ pub fn sheet(m: &Mesh, o: &SheetOptions) -> Result<Image, String> {
         half = half.max(projected.x.max(projected.y) / 2.0);
     }
     let half = half.max(dims.x.max(dims.y).max(dims.z) / 2.0).max(1e-6) * 1.12;
+    let (center, half) = match &o.focus {
+        Some(name) => focus_frame(m, name)?,
+        None => (center, half),
+    };
     let size = o.size;
-    let mut tiles = Vec::new();
-    for v in &o.views {
+    let tile = &|v: &String| -> Result<Image, String> {
         let view = view_angles(v).ok_or_else(|| format!("unknown view: {v}"))?;
         let base = RenderOptions {
             view,
@@ -641,18 +680,24 @@ pub fn sheet(m: &Mesh, o: &SheetOptions) -> Result<Image, String> {
                     ..base
                 },
             );
-            tiles.push(small.resize(size, size));
-        } else {
-            tiles.push(render(
-                m,
-                &RenderOptions {
-                    size: (size, size),
-                    frame: Some((center, half)),
-                    ..base
-                },
-            ));
+            return Ok(small.resize(size, size));
         }
-    }
+        Ok(render(
+            m,
+            &RenderOptions {
+                size: (size, size),
+                frame: Some((center, half)),
+                ..base
+            },
+        ))
+    };
+    // One thread per view; each render is independent and deterministic.
+    let tiles: Vec<Image> = std::thread::scope(|s| {
+        let jobs: Vec<_> = o.views.iter().map(|v| s.spawn(move || tile(v))).collect();
+        jobs.into_iter()
+            .map(|j| j.join().map_err(|_| "render failed".to_string())?)
+            .collect::<Result<_, String>>()
+    })?;
     let (head, foot) = (46usize, 18 + 18 * o.notes.len());
     let mut s = Image::new(
         size * tiles.len().max(1),
@@ -694,7 +739,7 @@ pub fn sheet(m: &Mesh, o: &SheetOptions) -> Result<Image, String> {
             14.0,
             "la",
         );
-        if let Some(ruler) = o.ruler.filter(|r| *r > 0.0) {
+        if let Some(ruler) = o.ruler.filter(|r| *r > 0.0 && o.focus.is_none()) {
             if ["front", "side", "back"].contains(&v.as_str()) {
                 // ticks every `ruler` meters, from the ground
                 let px_per_m = (size as f64 / 2.0) / half;
