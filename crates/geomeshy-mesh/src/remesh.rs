@@ -94,6 +94,80 @@ pub(crate) fn valid_collapse(a:u32,b:u32,p:Vec3,ad:&Adjacency,faces:&[Option<[u3
     true
 }
 
+/// Flat adjacency for decimation rounds; same content as [`Adjacency`], without a tree
+/// or a heap allocation per vertex.
+struct Rings {
+    /// Edge, its first two faces and how many faces use it.
+    edges:Vec<(Edge,[u32;2],u32)>,
+    faces:(Vec<u32>,Vec<u32>),
+    neighbors:(Vec<u32>,Vec<u32>),
+    locked:Vec<bool>,
+}
+/// Compressed lists: `items[start[v]..start[v+1]]`, in input order.
+fn lists(n:usize,pairs:impl Iterator<Item=(u32,u32)>+Clone)->(Vec<u32>,Vec<u32>) {
+    let mut start=vec![0u32;n+1];
+    for (v,_) in pairs.clone() { start[v as usize+1]+=1; }
+    for i in 0..n { start[i+1]+=start[i]; }
+    let mut at=start.clone();
+    let mut items=vec![0u32;start[n] as usize];
+    for (v,x) in pairs { items[at[v as usize] as usize]=x; at[v as usize]+=1; }
+    (start,items)
+}
+impl Rings {
+    fn new(faces:&[Option<[u32;3]>],n:usize,owners:&[usize],colors:&[[f64;3]])->Rings {
+        let live=faces.iter().enumerate().filter_map(|(i,t)|t.map(|t|(i as u32,t)));
+        let mut uses:Vec<(Edge,u32)>=live.clone().flat_map(|(i,[a,b,c])|[(key(a,b),i),(key(b,c),i),(key(c,a),i)]).collect();
+        uses.sort_unstable();
+        let edges:Vec<_>=uses.chunk_by(|a,b|a.0==b.0)
+            .map(|e|(e[0].0,[e[0].1,e[e.len().min(2)-1].1],e.len() as u32)).collect();
+        let mut locked=vec![false;n];
+        for &((a,b),[f,g],count) in &edges {
+            let (f,g)=(f as usize,g as usize);
+            if count!=2 || owners[f]!=owners[g] || colors[f]!=colors[g] {
+                locked[a as usize]=true; locked[b as usize]=true;
+            }
+        }
+        let neighbors=lists(n,edges.iter().flat_map(|e|[(e.0.0,e.0.1),(e.0.1,e.0.0)]));
+        Rings{faces:lists(n,live.flat_map(|(i,t)|t.map(|v|(v,i)))),edges,neighbors,locked}
+    }
+    fn near(&self,v:u32)->&[u32] {
+        &self.neighbors.1[self.neighbors.0[v as usize] as usize..self.neighbors.0[v as usize+1] as usize]
+    }
+    fn around(&self,v:u32)->&[u32] {
+        &self.faces.1[self.faces.0[v as usize] as usize..self.faces.0[v as usize+1] as usize]
+    }
+    /// Same rules as [`valid_collapse`].
+    fn can_collapse(&self,a:u32,b:u32,p:Vec3,shared:[u32;2],faces:&[Option<[u32;3]>],verts:&[Vec3])->bool {
+        let opposite=shared.map(|i|faces[i as usize].unwrap().into_iter().find(|&v|v!=a&&v!=b).unwrap());
+        let nb=self.near(b);
+        let mut common=0;
+        for v in self.near(a) {
+            if nb.contains(v) {
+                if !opposite.contains(v) { return false; }
+                common+=1;
+            }
+        }
+        if common!=2 || opposite[0]==opposite[1] { return false; }
+        let mut seen:Vec<[u32;3]>=Vec::with_capacity(16);
+        for &i in self.around(a).iter().chain(self.around(b)) {
+            let t=faces[i as usize].unwrap();
+            if t.contains(&a)&&t.contains(&b) { continue; }
+            let nt=t.map(|v|if v==b {a}else{v});
+            let id=sorted(nt);
+            if seen.contains(&id) { return false; }
+            seen.push(id);
+            let [x,y,z]=t.map(|v|verts[v as usize]);
+            let old=(y-x).cross(z-x);
+            let [x,y,z]=nt.map(|v|if v==a{p}else{verts[v as usize]});
+            let new=(y-x).cross(z-x);
+            let lengths=old.length()*new.length();
+            if !lengths.is_finite() || new.length()<=old.length()*1e-6
+                || old.dot(new)<=0.2*lengths { return false; }
+        }
+        true
+    }
+}
+
 impl Mesh {
     /// Reduce indexed triangles to at most target. The operation fails if it
     /// cannot meet the target without crossing its conservative constraints.
@@ -123,33 +197,34 @@ impl Mesh {
         // Bound the number of native rounds even for pathological scripts.
         for _ in 0..128 {
             if remaining<=target { break; }
-            let ad=adjacency(&faces,verts.len(),&owners,&self.c);
+            let ad=Rings::new(&faces,verts.len(),&owners,&self.c);
             let mut candidates=Vec::new();
-            for (&(a,b),f) in &ad.edges {
+            for &((a,b),f,n) in &ad.edges {
                 let (ai,bi)=(a as usize,b as usize);
-                if f.len()!=2 || ad.locked[ai] || ad.locked[bi] { continue; }
+                if n!=2 || ad.locked[ai] || ad.locked[bi] { continue; }
                 let q=sum(quadrics[ai],quadrics[bi]);
                 let (p,cost)=best(&q,verts[ai],verts[bi]);
                 if cost.is_finite() && p.x.is_finite() && p.y.is_finite() && p.z.is_finite() {
-                    candidates.push((cost,a,b,p));
+                    candidates.push((cost,a,b,p,f));
                 }
             }
-            candidates.sort_by(|a,b|a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+            candidates.sort_unstable_by(|a,b|a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
             let mut touched=vec![false;verts.len()];
             let mut changed=0;
-            for (_,a,b,p) in candidates {
+            for (_,a,b,p,shared) in candidates {
                 if remaining<=target { break; }
                 let (ai,bi)=(a as usize,b as usize);
                 if touched[ai]||touched[bi]
-                    || ad.neighbors[ai].iter().chain(&ad.neighbors[bi]).any(|&v|touched[v as usize]) {
+                    || ad.near(a).iter().chain(ad.near(b)).any(|&v|touched[v as usize]) {
                     continue;
                 }
-                if !valid_collapse(a,b,p,&ad,&faces,&verts) { continue; }
+                if !ad.can_collapse(a,b,p,shared,&faces,&verts) { continue; }
                 touched[ai]=true; touched[bi]=true;
-                for &v in ad.neighbors[ai].iter().chain(&ad.neighbors[bi]) { touched[v as usize]=true; }
+                for &v in ad.near(a).iter().chain(ad.near(b)) { touched[v as usize]=true; }
                 verts[ai]=p;
                 quadrics[ai]=sum(quadrics[ai],quadrics[bi]);
-                for &i in &ad.faces[bi] {
+                for &i in ad.around(b) {
+                    let i=i as usize;
                     let t=faces[i].unwrap();
                     if t.contains(&a) {
                         faces[i]=None;
@@ -172,6 +247,32 @@ impl Mesh {
 mod tests {
     use super::*;
     use crate::prims;
+    #[test]
+    fn flat_rings_agree_with_the_reference_rules() {
+        // Partly decimated, with removed faces, two owners and an open border.
+        let m=prims::icosphere(1.0,3,[0.5;3]).decimate_qem(700).unwrap();
+        let faces:Vec<_>=m.f.iter().enumerate().map(|(i,&t)|(i%97!=0).then_some(t)).collect();
+        let owners:Vec<_>=(0..faces.len()).map(|i|(i>500) as usize).collect();
+        let (old,new)=(adjacency(&faces,m.v.len(),&owners,&m.c),Rings::new(&faces,m.v.len(),&owners,&m.c));
+        assert_eq!(old.locked,new.locked);
+        assert_eq!(old.edges.len(),new.edges.len());
+        let mut allowed=0;
+        for ((&(a,b),f),e) in old.edges.iter().zip(&new.edges) {
+            assert_eq!(((a,b),f.len() as u32),(e.0,e.2));
+            for v in [a,b] {
+                assert_eq!(old.neighbors[v as usize].iter().copied().collect::<Vec<_>>(),new.near(v));
+                assert!(old.faces[v as usize].iter().map(|&i|i as u32).eq(new.around(v).iter().copied()));
+            }
+            if f.len()!=2 {continue;}
+            for t in [0.0,0.5,3.0] {
+                let p=m.v[a as usize]+(m.v[b as usize]-m.v[a as usize])*t;
+                let ok=valid_collapse(a,b,p,&old,&faces,&m.v);
+                assert_eq!(ok,new.can_collapse(a,b,p,e.1,&faces,&m.v));
+                allowed+=ok as usize;
+            }
+        }
+        assert!(allowed>100);
+    }
     #[test]
     fn sphere_reduces_and_stays_closed() {
         let m=prims::icosphere(1.0,3,[0.5;3]).named("body").shade_smooth();

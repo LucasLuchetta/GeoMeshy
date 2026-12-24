@@ -60,8 +60,43 @@ fn edges(m: &Mesh) -> Result<BTreeMap<Edge, Vec<Use>>> {
     Ok(result)
 }
 
+/// Same verdict as building the edge map: each directed edge may appear only once.
 pub(crate) fn validate_indexed(m: &Mesh) -> Result<()> {
-    edges(m).map(|_| ())
+    if directed_edges_unique(m) {
+        Ok(())
+    } else {
+        edges(m).map(|_| ())
+    }
+}
+
+fn directed_edges_unique(m: &Mesh) -> bool {
+    let n = m.v.len();
+    if m.f.is_empty() || m.f.len() != m.c.len() || n > LIMIT || m.f.len() > LIMIT || m.v.iter().any(|&p| !finite(p)) {
+        return false;
+    }
+    let mut next = 0;
+    for g in m.grp() {
+        if g.start != next || g.end < g.start || g.end > m.f.len() {
+            return false;
+        }
+        next = g.end;
+    }
+    if next != m.f.len() {
+        return false;
+    }
+    let mut keys = Vec::with_capacity(m.f.len() * 3);
+    for (face, &[a, b, c]) in m.f.iter().enumerate() {
+        if [a, b, c].iter().any(|&i| i as usize >= n) || a == b || b == c || a == c {
+            return false;
+        }
+        let area = m.face_cross(face).length();
+        if !area.is_finite() || area <= 1e-20 {
+            return false;
+        }
+        keys.extend([(a, b), (b, c), (c, a)].map(|(a, b)| (a as u64) << 32 | b as u64));
+    }
+    keys.sort_unstable();
+    keys.windows(2).all(|w| w[0] != w[1])
 }
 
 // Output faces are emitted in source face order so colors and layer ranges
@@ -110,7 +145,7 @@ pub(crate) fn rebuild(m: &Mesh, vertices: Vec<Vec3>, children: Vec<Vec<[u32; 3]>
     out.smooth.retain(|n| names.contains(n));
     out.metal.retain(|n| names.contains(n));
     out.glow.retain(|n| names.contains(n));
-    edges(&out)?;
+    validate_indexed(&out)?;
     Ok(out)
 }
 

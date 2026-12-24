@@ -184,6 +184,8 @@ fn radii(d: &Dynamic) -> Res<Vec<f64>> {
 }
 
 pub fn register_asset(e: &mut Engine) {
+    // `geomeshy vary` replaces this one to try other values.
+    e.register_fn("vary", |_name: &str, value: Dynamic| value);
     e.register_type_with_name::<Mat3>("Rot");
     e.register_fn("rot", |x: Dynamic, y: Dynamic, z: Dynamic| -> Res<Mat3> {
         Ok(asset::rot(num(&x)?, num(&y)?, num(&z)?))

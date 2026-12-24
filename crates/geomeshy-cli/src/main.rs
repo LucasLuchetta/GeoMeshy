@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use geomeshy_render::photo::{gif, photo, PhotoOptions};
 use geomeshy_render::{beauty, pixel, render, view_angles, RenderOptions, Style};
 use geomeshy_validation::{critic, quality};
 use geomeshy_workflow::{build, default_out, read_json, studio, summary, Run};
@@ -39,6 +40,9 @@ USAGE
       Presentation render on the CPU: soft shadows, sky light, metals, glow.
   geomeshy turntable <model.geo|model.rhai> -o <file.gif> [--frames N] [--seconds S] [photo options]
       Looping GIF of the model turning.
+  geomeshy vary <model.rhai> -o <sheet.png> --set NAME=A,B,C|LOW..HIGH ... [--count N] [photo options]
+      Build many versions at once and compare them on one sheet. The script marks
+      its knobs with vary(\"name\", default). Lists are combined; ranges are sampled.
   geomeshy api [TEXT]
       Exact signatures of the script API, all of it or what matches TEXT.
   geomeshy tools [--query TEXT]
@@ -87,6 +91,12 @@ impl Args {
             .filter(|f| f.0 == k)
             .filter_map(|f| f.1.clone())
             .collect()
+    }
+    fn number(&self, k: &str, default: f64) -> Result<f64, String> {
+        match self.one(k) {
+            None => Ok(default),
+            Some(v) => v.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or(format!("--{k}: expected a number")),
+        }
     }
     fn has(&self, k: &str) -> bool {
         self.flags.iter().any(|f| f.0 == k)
@@ -301,27 +311,16 @@ fn cmd_look(a: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-fn cmd_photo(a: &Args, turn: bool) -> Result<ExitCode, String> {
-    use geomeshy_render::photo::{gif, photo, PhotoOptions};
-    let shared = ["out", "yaw", "pitch", "size", "samples", "zoom", "fov", "bg", "sun", "exposure", "object", "focus", "no-floor"];
-    let extra: &[&str] = if turn { &["frames", "seconds"] } else { &[] };
-    a.check(&[&shared, extra].concat())?;
-    let m = load(a.pos.first().ok_or("give a model file")?)?;
-    let out = a.one("out").ok_or("give -o <file>")?;
-    let mut o = PhotoOptions::default();
-    if turn {
-        (o.size, o.samples, o.all_around) = ((480, 480), 24, true);
-    }
-    let number = |k: &str, d: f64| match a.one(k) {
-        None => Ok(d),
-        Some(v) => v.parse::<f64>().ok().filter(|x| x.is_finite()).ok_or(format!("--{k}: expected a number")),
-    };
-    o.yaw = number("yaw", o.yaw)?;
-    o.pitch = number("pitch", o.pitch)?;
-    o.zoom = number("zoom", o.zoom)?.max(0.01);
-    o.fov = number("fov", o.fov)?.clamp(2.0, 120.0);
-    o.exposure = number("exposure", o.exposure)?;
-    o.samples = number("samples", o.samples as f64)? as usize;
+const PHOTO_FLAGS: [&str; 13] = ["out", "yaw", "pitch", "size", "samples", "zoom", "fov", "bg", "sun", "exposure", "object", "focus", "no-floor"];
+
+/// Camera, light and quality flags shared by `photo`, `turntable` and `vary`.
+fn photo_options(a: &Args, mut o: PhotoOptions) -> Result<PhotoOptions, String> {
+    o.yaw = a.number("yaw", o.yaw)?;
+    o.pitch = a.number("pitch", o.pitch)?;
+    o.zoom = a.number("zoom", o.zoom)?.max(0.01);
+    o.fov = a.number("fov", o.fov)?.clamp(2.0, 120.0);
+    o.exposure = a.number("exposure", o.exposure)?;
+    o.samples = a.number("samples", o.samples as f64)? as usize;
     o.floor = !a.has("no-floor");
     if let Some(s) = a.one("size") {
         o.size = size(s)?;
@@ -334,16 +333,34 @@ fn cmd_photo(a: &Args, turn: bool) -> Result<ExitCode, String> {
         let f = floats(s, 3, "--sun")?;
         o.sun = geomeshy_core::Vec3::new(f[0], f[1], f[2]);
     }
+    Ok(o)
+}
+
+/// Apply `--focus` and collect the triangles to trace.
+fn photo_setup(a: &Args, m: &geomeshy_lang::Model, o: &mut PhotoOptions) -> Result<geomeshy_render::photo::Scene, String> {
     if let Some(f) = a.one("focus") {
         o.frame = Some(match &m.asset {
             Some(s) => geomeshy_render::focus_frame(&s.assembled(), f)?,
             None => geomeshy_render::focus_frame(&m.mesh, f)?,
         });
     }
-    let mut scene = geomeshy_workflow::photo_scene(&m, a.one("object"))?;
+    geomeshy_workflow::photo_scene(m, a.one("object"))
+}
+
+fn cmd_photo(a: &Args, turn: bool) -> Result<ExitCode, String> {
+    let extra: &[&str] = if turn { &["frames", "seconds"] } else { &[] };
+    a.check(&[&PHOTO_FLAGS, extra].concat())?;
+    let m = load(a.pos.first().ok_or("give a model file")?)?;
+    let out = a.one("out").ok_or("give -o <file>")?;
+    let mut o = PhotoOptions::default();
+    if turn {
+        (o.size, o.samples, o.all_around) = ((480, 480), 24, true);
+    }
+    let mut o = photo_options(a, o)?;
+    let mut scene = photo_setup(a, &m, &mut o)?;
     let bytes = if turn {
-        let n = (number("frames", 36.0)? as usize).clamp(2, 240);
-        let seconds = number("seconds", 4.0)?;
+        let n = (a.number("frames", 36.0)? as usize).clamp(2, 240);
+        let seconds = a.number("seconds", 4.0)?;
         let mut frames = Vec::with_capacity(n);
         for i in 0..n {
             o.spin = i as f64 * 360.0 / n as f64;
@@ -356,6 +373,129 @@ fn cmd_photo(a: &Args, turn: bool) -> Result<ExitCode, String> {
     std::fs::write(out, bytes).map_err(|e| format!("{out}: {e}"))?;
     println!("{out}");
     Ok(ExitCode::SUCCESS)
+}
+
+/// Every value set `vary` should try. `a,b,c` lists are combined with each other; as soon as
+/// one entry is a `lo..hi` range, `count` evenly spread samples are taken instead.
+fn variants(sets: &[String], count: Option<usize>) -> Result<Vec<Vec<(String, f64)>>, String> {
+    enum Values {
+        List(Vec<f64>),
+        Range(f64, f64),
+    }
+    let bad = |s: &str| format!("--set {s}: expected NAME=A,B,C or NAME=LOW..HIGH");
+    let num = |s: &str| s.trim().parse::<f64>().ok().filter(|x| x.is_finite());
+    let mut all = Vec::new();
+    for s in sets {
+        let (name, v) = s.split_once('=').ok_or_else(|| bad(s))?;
+        let v = match v.split_once("..") {
+            Some((a, b)) => Values::Range(num(a).ok_or_else(|| bad(s))?, num(b).ok_or_else(|| bad(s))?),
+            None => Values::List(v.split(',').map(num).collect::<Option<_>>().ok_or_else(|| bad(s))?),
+        };
+        all.push((name.trim().to_string(), v));
+    }
+    if all.is_empty() {
+        return Err("vary: give at least one --set NAME=A,B,C or NAME=LOW..HIGH".into());
+    }
+    let sampled = count.is_some() || all.iter().any(|v| matches!(v.1, Values::Range(..)));
+    let mut out = vec![Vec::new()];
+    if sampled {
+        // Additive recurrence: low-discrepancy and the same on every run.
+        let mut g = 1.5f64;
+        for _ in 0..40 {
+            g = (1.0 + g).powf(1.0 / (all.len() as f64 + 1.0));
+        }
+        out = (0..count.unwrap_or(12))
+            .map(|i| {
+                let at = |k: usize| (0.5 + (i + 1) as f64 * g.powi(-(k as i32 + 1))).fract();
+                all.iter()
+                    .enumerate()
+                    .map(|(k, (n, v))| {
+                        let x = match v {
+                            Values::Range(a, b) => a + (b - a) * at(k),
+                            Values::List(l) => l[(at(k) * l.len() as f64) as usize],
+                        };
+                        (n.clone(), (x * 1e5).round() / 1e5)
+                    })
+                    .collect()
+            })
+            .collect();
+    } else {
+        for (n, v) in &all {
+            let Values::List(l) = v else { continue };
+            out = out.iter().flat_map(|o| l.iter().map(|x| [o.clone(), vec![(n.clone(), *x)]].concat())).collect();
+            if out.len() > MAX_VARIANTS {
+                break;
+            }
+        }
+    }
+    if out.is_empty() || out.len() > MAX_VARIANTS {
+        return Err(format!("vary: 1 to {MAX_VARIANTS} variants at a time"));
+    }
+    Ok(out)
+}
+const MAX_VARIANTS: usize = 48;
+
+/// Build and photograph many versions of a model at once, on one numbered sheet.
+fn cmd_vary(a: &Args) -> Result<ExitCode, String> {
+    a.check(&[&PHOTO_FLAGS[..], &["set", "count"]].concat())?;
+    let path = Path::new(a.pos.first().ok_or("vary: give a model file")?);
+    let out = a.one("out").ok_or("vary: give -o <file.png>")?;
+    let count = a.one("count").map(|c| c.parse().map_err(|_| "--count: expected a whole number")).transpose()?;
+    let sets = variants(&a.many("set"), count)?;
+    let base = photo_options(a, PhotoOptions { size: (360, 360), samples: 12, ..Default::default() })?;
+    let one = |values: &[(String, f64)]| {
+        let m = geomeshy_lang::load_variant(path, Some(geomeshy_workflow::BUILD_LIMIT), values)?;
+        let mut o = base.clone();
+        photo(&mut photo_setup(a, &m, &mut o)?, &o)
+    };
+    // Scripts are single-threaded, shading is not: half the cores keeps both busy.
+    let workers = std::thread::available_parallelism().map_or(1, |n| n.get().div_ceil(2)).min(sets.len());
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let done = std::sync::Mutex::new(vec![None; sets.len()]);
+    std::thread::scope(|sc| -> Result<(), String> {
+        for _ in 0..workers {
+            std::thread::Builder::new()
+                .stack_size(64 << 20)
+                .spawn_scoped(sc, || loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(v) = sets.get(i) else { break };
+                    let r = one(v);
+                    if let Ok(mut d) = done.lock() {
+                        d[i] = Some(r);
+                    }
+                })
+                .map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    })?;
+    let shots = done.into_inner().map_err(|e| e.to_string())?;
+    let (w, h) = base.size;
+    let cols = (1..=sets.len()).find(|c| c * c * w >= sets.len() * h).unwrap_or(1).min(sets.len());
+    let bar = 22;
+    let mut sheet = geomeshy_render::Image::new(cols * w, sets.len().div_ceil(cols) * (h + bar), [0.10, 0.11, 0.14]);
+    let mut failed = 0;
+    for (i, (values, shot)) in sets.iter().zip(shots).enumerate() {
+        let (x, y) = ((i % cols * w) as i64, (i / cols * (h + bar)) as i64);
+        let text: Vec<_> = values.iter().map(|(n, v)| format!("{n} {v}")).collect();
+        let text = format!("{}  {}", i + 1, text.join("  "));
+        match shot.unwrap_or_else(|| Err("not built".into())) {
+            Ok(img) => {
+                sheet.paste(&img, x, y + bar as i64);
+                println!("{text}");
+            }
+            Err(e) => {
+                failed += 1;
+                println!("{text}  FAILED: {e}");
+            }
+        }
+        sheet.text(x as f64 + 6.0, y as f64 + 6.0, &text, [0.95, 0.95, 0.97], 11.0, "la");
+    }
+    if failed == sets.len() {
+        return Err("vary: no variant could be built".into());
+    }
+    sheet.save(Path::new(out)).map_err(|e| format!("{out}: {e}"))?;
+    println!("{out}");
+    Ok(if failed > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS })
 }
 
 fn cmd_api(a: &Args) -> Result<ExitCode, String> {
@@ -567,7 +707,7 @@ fn run() -> ExitCode {
         _ => {
             let switches: &[&str] = match cmd.as_str() {
                 "mcp" => &["allow-build"],
-                "photo" | "turntable" => &["no-floor"],
+                "photo" | "turntable" | "vary" => &["no-floor"],
                 _ => &[],
             };
             Args::parse(rest, switches).and_then(|a| match cmd.as_str() {
@@ -583,6 +723,7 @@ fn run() -> ExitCode {
                 "look" => cmd_look(&a),
                 "photo" => cmd_photo(&a, false),
                 "turntable" => cmd_photo(&a, true),
+                "vary" => cmd_vary(&a),
                 "api" => cmd_api(&a),
                 "tools" => cmd_tools(&a),
                 "mcp" => cmd_mcp(&a),
@@ -601,6 +742,19 @@ fn run() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn variants_combine_lists_and_sample_ranges() {
+        let set = |s: &[&str], n| super::variants(&s.iter().map(|s| s.to_string()).collect::<Vec<_>>(), n);
+        let v = set(&["a=1,2,3", "b=-0.5,4"], None).unwrap();
+        assert_eq!(v.len(), 6);
+        assert_eq!(v[1], [("a".to_string(), 1.0), ("b".to_string(), 4.0)]);
+        let v = set(&["a=-1..1", "b=5,6"], Some(20)).unwrap();
+        assert_eq!(v.len(), 20);
+        assert!(v.iter().all(|v| v[0].1.abs() <= 1.0 && [5.0, 6.0].contains(&v[1].1)));
+        assert!(v.iter().filter(|v| v[0].1 < 0.0).count().abs_diff(10) <= 1);
+        assert!(set(&["a=x"], None).is_err() && set(&[], None).is_err() && set(&["a=0..1"], Some(500)).is_err());
+    }
+
     #[test]
     fn views_keep_angle_pairs() {
         assert_eq!(super::split_views("front, 35,-20,back"), ["front", "35,-20", "back"]);

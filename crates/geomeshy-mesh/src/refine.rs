@@ -15,7 +15,7 @@ mod report;
 pub use report::{RefinementReport,SurfaceDeviation,Deviation};
 pub use multiscale::{DetailBand,DetailEnergy};
 pub use masks::{RefineMask,MaskStats};
-use std::collections::{BTreeMap,BTreeSet};
+use std::collections::BTreeMap;
 use crate::{Mesh,Vec3,deform::{check_input,checked_positions},weld::validate_vertex_links};
 
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
@@ -93,17 +93,18 @@ impl Topology{
             if !groups.iter().any(|g|g.name==*name){return Err(format!("refine: unknown layer '{name}'"));}
         }
         let selected:Vec<_>=owners.iter().map(|&i|o.layers.is_empty()||o.layers.contains(&groups[i].name)).collect();
-        let mut adj=vec![BTreeSet::new();m.v.len()];
+        let mut adj=vec![Vec::new();m.v.len()];
         let mut faces=vec![Vec::new();m.v.len()];
-        let mut edges=BTreeMap::<Edge,Vec<usize>>::new();
+        let mut uses=Vec::with_capacity(m.f.len()*3);
         for (fi,f) in m.f.iter().enumerate(){
             let [a,b,c]=f.map(|i|i as usize);
             for i in [a,b,c]{faces[i].push(fi);}
-            for (a,b) in [(a,b),(b,c),(c,a)]{
-                adj[a].insert(b);adj[b].insert(a);
-                edges.entry((a.min(b),a.max(b))).or_default().push(fi);
-            }
+            uses.extend([(a,b),(b,c),(c,a)].map(|(a,b)|((a.min(b),a.max(b)),fi)));
         }
+        uses.sort_unstable();
+        let edges:BTreeMap<Edge,Vec<usize>>=uses.chunk_by(|a,b|a.0==b.0).map(|e|(e[0].0,e.iter().map(|e|e.1).collect())).collect();
+        // Edges come in ascending order, so every neighbor list ends up sorted.
+        for &(a,b) in edges.keys(){adj[a].push(b);adj[b].push(a);}
         let normals:Vec<_>=(0..m.f.len()).map(|i|normal(m.face_cross(i))).collect();
         let mut locked:Vec<_>=faces.iter().map(|f|f.is_empty()||f.iter().any(|&i|!selected[i])).collect();
         let cutoff=o.feature_angle.to_radians().cos();
@@ -114,7 +115,7 @@ impl Topology{
                 locked[a]=true;locked[b]=true;
             }
         }
-        Ok(Self{adj:adj.into_iter().map(|s|s.into_iter().collect()).collect(),faces,edges,locked,owners,selected})
+        Ok(Self{adj,faces,edges,locked,owners,selected})
     }
     fn normals(&self,m:&Mesh)->Vec<Vec3>{
         let cross:Vec<_>=(0..m.f.len()).map(|i|m.face_cross(i)).collect();

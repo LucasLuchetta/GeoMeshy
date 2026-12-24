@@ -8,6 +8,7 @@ use crate::topology::{validate_indexed,rebuild};
 /// connected path (boundary). Detects bow-ties missed by edge-only checks.
 pub fn validate_vertex_links(m:&Mesh)->Result<(),String> {
     validate_indexed(m).map_err(str::to_owned)?;
+    if links_are_single_fans(m) { return Ok(()); }
     let mut links=vec![Vec::<(u32,u32)>::new();m.v.len()];
     for &[a,b,c] in &m.f {
         links[a as usize].push((b,c));
@@ -35,6 +36,34 @@ pub fn validate_vertex_links(m:&Mesh)->Result<(),String> {
         }
     }
     Ok(())
+}
+
+/// Walk the triangles around every vertex once; true when each vertex has one open or
+/// closed fan. Needs consistent winding, which `validate_indexed` has already checked.
+fn links_are_single_fans(m:&Mesh)->bool {
+    let mut start=vec![0u32;m.v.len()+1];
+    for &i in m.f.iter().flatten() { start[i as usize+1]+=1; }
+    for i in 0..m.v.len() { start[i+1]+=start[i]; }
+    let mut fill=start.clone();
+    let mut link=vec![(0u32,0u32);m.f.len()*3];
+    for &[a,b,c] in &m.f {
+        for (v,p) in [(a,(b,c)),(b,(c,a)),(c,(a,b))] {
+            link[fill[v as usize] as usize]=p;
+            fill[v as usize]+=1;
+        }
+    }
+    (0..m.v.len()).all(|i| {
+        let fan=&link[start[i] as usize..start[i+1] as usize];
+        let Some(&first)=fan.iter().find(|p|!fan.iter().any(|q|q.1==p.0)).or(fan.first()) else { return true; };
+        let (mut at,mut steps)=(first.1,1);
+        while at!=first.0 {
+            let Some(p)=fan.iter().find(|p|p.0==at) else { break; };
+            at=p.1;
+            steps+=1;
+            if steps>fan.len() { return false; }
+        }
+        steps==fan.len()
+    })
 }
 
 impl Mesh {
@@ -112,6 +141,17 @@ impl Mesh {
 mod tests {
     use super::*;
     use crate::prims;
+    #[test]
+    fn fan_walk_accepts_borders_and_rejects_bowties() {
+        let ball=crate::prims::icosphere(1.0,2,[0.5;3]);
+        assert!(links_are_single_fans(&ball));
+        let open=Mesh::new(ball.v.clone(),ball.f[7..].to_vec(),[0.5;3]);
+        assert_eq!(links_are_single_fans(&open),validate_vertex_links(&open).is_ok());
+        let v=[[0.,0.,0.],[1.,0.,0.],[0.,1.,0.],[-1.,0.,0.],[0.,-1.,0.]].map(|p|Vec3::new(p[0],p[1],p[2])).to_vec();
+        let bowtie=Mesh::new(v,vec![[0,1,2],[0,3,4]],[0.5;3]);
+        assert!(!links_are_single_fans(&bowtie));
+        assert!(validate_vertex_links(&bowtie).is_err());
+    }
     #[test]
     fn welds_split_cube_faces_and_preserves_volume() {
         let cube=prims::box_(1.,1.,1.,[0.5;3]);

@@ -31,11 +31,28 @@ geomeshy look model.rhai -o look.png                          # one row per obje
 geomeshy look model.rhai -o close.png --focus chest/iron      # frame one part
 geomeshy photo model.rhai -o photo.png --yaw 35 --pitch -18   # path-traced still
 geomeshy turntable model.rhai -o spin.gif                     # looping GIF
+geomeshy vary model.rhai -o sheet.png --set jaw=0.08..0.10 --set eye=0.9,1.0,1.1 --count 12
 geomeshy build model.rhai --out out                           # GLB, OBJ, STL, HTML, PNG, JSON
 ```
 
 Over MCP, `preview_model` takes the script inline and returns the image with the report.
 Write the whole model first, look at it, then fix everything the image shows in one pass.
+
+### Try many versions at once
+
+Wrap a number in `vary("name", default)` and it becomes a knob. The model builds as usual with
+the default; `geomeshy vary` builds other values side by side and photographs them on one
+numbered sheet, then prints the values of each number:
+
+```rust
+const JAW = vary("jaw", 0.088);
+```
+
+- `--set jaw=0.08,0.09 --set eye=1,1.1` tries every combination (4 here, 48 at most).
+- `--set jaw=0.08..0.10` samples a range; `--count 12` says how many versions to take.
+- Camera flags are those of `photo` (`--focus`, `--yaw`, `--size`, `--samples`).
+
+Choose by looking at the sheet, then write the winning numbers back as the defaults.
 
 ## From Blender
 

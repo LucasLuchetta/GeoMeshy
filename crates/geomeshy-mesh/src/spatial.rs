@@ -19,6 +19,7 @@ impl Bounds {
         let q=(self.lo-p).max(p-self.hi).max(Vec3::ZERO);
         q.dot(q)
     }
+    #[inline]
     fn ray_entry(self,o:Vec3,d:Vec3,max:f64)->Option<f64> {
         let (mut lo,mut hi)=(0.0f64,max);
         for i in 0..3 {
@@ -139,6 +140,23 @@ fn ray_triangle(t:&Triangle,o:Vec3,d:Vec3,max:f64,cull:bool)->Option<SurfaceHit>
     Some(SurfaceHit{face:t.face,point:o+d*distance,normal:t.normal,barycentric:bary,distance})
 }
 
+/// Distance part of [`ray_triangle`], both sides.
+#[inline]
+fn ray_distance(t:&Triangle,o:Vec3,d:Vec3,max:f64)->Option<f64> {
+    let (e1,e2)=(t.p[1]-t.p[0],t.p[2]-t.p[0]);
+    let h=d.cross(e2);
+    let det=e1.dot(h);
+    let s=o-t.p[0];
+    let u=s.dot(h)/det;
+    if !(-1e-12..=1.0+1e-12).contains(&u) {return None;}
+    let q=s.cross(e1);
+    let v=d.dot(q)/det;
+    if v< -1e-12||u+v>1.0+1e-12 {return None;}
+    let x=e2.dot(q)/det;
+    if !x.is_finite()||x<0.0||x>max||det.abs()<=e1.cross(e2).length()*1e-12 {return None;}
+    Some(x)
+}
+
 fn better(h:&SurfaceHit,best:&Option<SurfaceHit>)->bool {
     best.as_ref().map_or(true,|b|h.distance<b.distance||(h.distance==b.distance&&h.face<b.face))
 }
@@ -204,6 +222,37 @@ impl Bvh {
             }
         }
         Ok(best)
+    }
+
+    /// Distance of the closest hit from either side, for many short rays. `d` must be a
+    /// unit vector. Same triangles and distances as [`Bvh::raycast`], without its report.
+    pub fn first_hit(&self,o:Vec3,d:Vec3,max:f64)->Option<f64> {
+        let data=&self.0;
+        // The exact box test of `raycast`: rays that start on a touching surface are decided
+        // by the last bit, and shading must not depend on which query was used.
+        let enter=|i:u32,far:f64| data.nodes[i as usize].bounds().ray_entry(o,d,far).unwrap_or(f64::INFINITY);
+        let mut best=None;
+        let mut limit=max;
+        let mut stack=[(0u32,0.0f64);64];
+        stack[0]=(data.root as u32,enter(data.root as u32,max));
+        let mut top=1;
+        while top>0 {
+            top-=1;
+            let (i,near)=stack[top];
+            if near>limit {continue;}
+            match data.nodes[i as usize] {
+                Node::Leaf{start,end,..}=>for t in &data.triangles[start..end] {
+                    if let Some(x)=ray_distance(t,o,d,limit) {limit=x;best=Some(x);}
+                },
+                Node::Branch{left,right,..}=>{
+                    let (l,r)=((left as u32,enter(left as u32,limit)),(right as u32,enter(right as u32,limit)));
+                    for c in if l.1<=r.1 {[r,l]}else{[l,r]} {
+                        if c.1<f64::INFINITY {stack[top]=c;top+=1;}
+                    }
+                }
+            }
+        }
+        best
     }
 
     /// Closest nonnegative ray hit. Direction is normalized, so distance is
@@ -291,8 +340,33 @@ mod tests {
             let expected=b.0.triangles.iter().filter_map(|t|ray_triangle(t,p,direction,10.,false))
                 .min_by(|a,b|a.distance.total_cmp(&b.distance).then(a.face.cmp(&b.face)));
             assert_eq!(h.is_some(),expected.is_some());
+            assert_eq!(b.first_hit(p,direction/direction.length(),10.),h.map(|h|h.distance));
             if let (Some(a),Some(b))=(h,expected) {assert!((a.distance-b.distance).abs()<1e-10);}
         }
+    }
+    #[test]
+    fn first_hit_matches_raycast_on_axis_aligned_rays() {
+        // Grid-aligned boxes put many origins exactly on slab planes.
+        let mut m=Mesh::default();
+        for i in 0..60 {
+            let p=prims::box_(0.5,0.5,0.5,[0.5;3]);
+            let at=m.v.len() as u32;
+            m.v.extend(p.v.iter().map(|&v|v+Vec3::new((i%5) as f64,(i/5%4) as f64,(i/20) as f64)*0.75));
+            m.f.extend(p.f.iter().map(|f|f.map(|x|x+at)));
+        }
+        let m=Mesh::new(m.v,m.f,[0.5;3]);
+        let b=Bvh::new(&m).unwrap();
+        let mut hits=0;
+        for i in 0..2000 {
+            let o=Vec3::new((i%13) as f64,(i/13%11) as f64,(i/143) as f64)*0.25-Vec3::new(0.25,0.25,0.25);
+            for d in [Vec3::X,-Vec3::X,Vec3::Y,-Vec3::Z,Vec3::new(0.6,0.0,0.8),Vec3::new(0.48,-0.6,0.64)] {
+                let d=d/d.length();
+                let h=b.raycast(o,d,3.,false).unwrap().map(|h|h.distance);
+                assert_eq!(h,b.first_hit(o,d/d.length(),3.),"{o:?} {d:?}");
+                hits+=h.is_some() as usize;
+            }
+        }
+        assert!(hits>1000);
     }
     #[test]
     fn snapshot_and_invalid_input() {

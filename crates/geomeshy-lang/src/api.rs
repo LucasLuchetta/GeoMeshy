@@ -786,12 +786,13 @@ fn sdf_list(a: &Array) -> Res<Vec<Sdf>> {
     a.iter().map(sdf_of).collect()
 }
 
-fn mesh_options(o: &Map) -> Res<MeshOptions> {
+/// Options for `sdf::mesh`, and whether the result must be a closed manifold.
+fn mesh_options(o: &Map) -> Res<(MeshOptions, bool)> {
     let mut m = MeshOptions::default();
     for k in o.keys() {
-        if !["lo", "hi", "res", "color", "smooth_iter"].contains(&k.as_str()) {
+        if !["lo", "hi", "res", "color", "smooth_iter", "closed"].contains(&k.as_str()) {
             return err(format!(
-                "sdf::mesh: unknown option \"{k}\" (lo, hi, res, color, smooth_iter)"
+                "sdf::mesh: unknown option \"{k}\" (lo, hi, res, color, smooth_iter, closed)"
             ));
         }
     }
@@ -817,7 +818,11 @@ fn mesh_options(o: &Map) -> Res<MeshOptions> {
     if cells > 4e8 {
         return err("sdf::mesh: search box too large for this res; tighten lo/hi or raise res");
     }
-    Ok(m)
+    let closed = match get(o, "closed") {
+        None => false,
+        Some(v) => v.as_bool().map_err(|_| "sdf::mesh: closed must be true or false")?,
+    };
+    Ok((m, closed))
 }
 
 fn register_sdf(e: &mut Engine) {
@@ -1024,8 +1029,8 @@ fn register_sdf(e: &mut Engine) {
         }
     });
     // A surface reaching the search box would come out cut without any sign of it.
-    fn boxed(f: &Sdf, o: &MeshOptions) -> Mesh {
-        let m = sdf::mesh(f, o);
+    fn boxed(f: &Sdf, (o, closed): &(MeshOptions, bool)) -> Mesh {
+        let m = if *closed { sdf::mesh_closed(f, o) } else { sdf::mesh(f, o) };
         if !m.is_empty() {
             let (lo, hi) = m.bounds();
             let (lo, hi) = (lo - o.lo, o.hi - hi);
@@ -1039,9 +1044,10 @@ fn register_sdf(e: &mut Engine) {
         }
         m
     }
-    // searches [-1, -0.05, -1] to [1, 2.1, 1] with 1 cm cells; pass options for other sizes
+    // searches [-1, -0.05, -1] to [1, 2.1, 1] with 1 cm cells; pass options for other sizes.
+    // closed: true fills gaps thinner than a cell, so the result can always be decimated
     m.set_native_fn("mesh", |shape: Dynamic| {
-        Ok(boxed(&sdf_of(&shape)?, &MeshOptions::default()))
+        Ok(boxed(&sdf_of(&shape)?, &(MeshOptions::default(), false)))
     });
     m.set_native_fn("mesh", |f: Dynamic, o: Map| {
         Ok(boxed(&sdf_of(&f)?, &mesh_options(&o)?))

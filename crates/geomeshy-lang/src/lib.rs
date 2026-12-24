@@ -195,6 +195,11 @@ pub fn load_model(path: &Path) -> Result<Model, String> {
 
 /// [`load_model`] with a wall-clock limit for the script.
 pub fn load_model_limited(path: &Path, limit: Option<Duration>) -> Result<Model, String> {
+    load_variant(path, limit, &[])
+}
+
+/// Load a model with other values for its `vary("name", default)` calls.
+pub fn load_variant(path: &Path, limit: Option<Duration>, values: &[(String, f64)]) -> Result<Model, String> {
     let src = std::fs::read_to_string(path).map_err(|e| located(path, e))?;
     if path.extension().is_some_and(|ext| ext == "geo") {
         return declarative::run(&src).map_err(|e| located(path, e));
@@ -208,7 +213,7 @@ pub fn load_model_limited(path: &Path, limit: Option<Duration>) -> Result<Model,
     } else {
         dir
     };
-    run_model_limited(&src, Some(&dir), limit).map_err(|e| located(path, e))
+    run_variant(&src, Some(&dir), limit, values).map_err(|e| located(path, e))
 }
 
 /// Build a model from source. `base` is the folder for `import`; `None` disables imports.
@@ -221,7 +226,24 @@ pub fn run_model_limited(
     base: Option<&Path>,
     limit: Option<Duration>,
 ) -> Result<Model, String> {
-    let e = engine_limited(base, limit);
+    run_variant(src, base, limit, &[])
+}
+
+fn run_variant(
+    src: &str,
+    base: Option<&Path>,
+    limit: Option<Duration>,
+    values: &[(String, f64)],
+) -> Result<Model, String> {
+    let mut e = engine_limited(base, limit);
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(std::collections::BTreeSet::new()));
+    if !values.is_empty() {
+        let (values, asked) = (values.to_vec(), asked.clone());
+        e.register_fn("vary", move |name: &str, value: Dynamic| {
+            asked.borrow_mut().insert(name.to_string());
+            values.iter().find(|v| v.0 == name).map_or(value, |v| Dynamic::from_float(v.1))
+        });
+    }
     let ast = e
         .compile(src)
         .map_err(|err| help::explain(&err.to_string(), err.position(), src))?;
@@ -237,6 +259,13 @@ pub fn run_model_limited(
             .map_err(fmt_err)
     };
     let built = call(&mut scope, "build", vec![])?;
+    if let Some((name, _)) = values.iter().find(|v| !asked.borrow().contains(&v.0)) {
+        let known: Vec<_> = asked.borrow().iter().cloned().collect();
+        return Err(format!(
+            "the model never calls vary(\"{name}\", value); {}",
+            if known.is_empty() { "write it where the number is used".into() } else { format!("it has: {}", known.join(", ")) }
+        ));
+    }
     let asset = asset::objects(&built)
         .map(|o| asset::finish(o?, meta.materials.as_ref()))
         .transpose()?;

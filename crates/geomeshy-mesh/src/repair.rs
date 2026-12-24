@@ -3,7 +3,7 @@
 mod contact;
 pub use contact::{FaceContact,ContactReport,BoundaryInfo,FillOptions,FillReport};
 use crate::{Mesh,Vec3,Group};
-use std::collections::{BTreeMap,BTreeSet,VecDeque};
+use std::collections::{BTreeSet,HashSet,VecDeque};
 
 const LIMIT:usize=500_000;
 fn finite(p:Vec3)->bool{p.to_array().iter().all(|x|x.is_finite()&&x.abs()<=1e9)}
@@ -31,11 +31,20 @@ fn face_valid(m:&Mesh,f:[u32;3],min_area:f64)->bool{
     area.is_finite()&&area>min_area.max(5e-21)
 }
 type Edge=(u32,u32);
-type Uses=BTreeMap<Edge,Vec<(usize,bool)>>;
+/// Edge uses, grouped by a stable sort: ascending edges, faces in insertion order.
+#[derive(Default)]
+struct Uses(Vec<(Edge,(usize,bool))>);
+impl Uses{
+    fn new()->Self{Self::default()}
+    fn values(&mut self)->impl Iterator<Item=Vec<(usize,bool)>>+'_{
+        self.0.sort_by_key(|e|e.0);
+        self.0.chunk_by(|a,b|a.0==b.0).map(|e|e.iter().map(|e|e.1).collect())
+    }
+}
 fn add_edges(uses:&mut Uses,i:usize,f:[u32;3]){
     let [a,b,c]=f;
     for (a,b) in [(a,b),(b,c),(c,a)]{
-        uses.entry((a.min(b),a.max(b))).or_default().push((i,a<b));
+        uses.0.push(((a.min(b),a.max(b)),(i,a<b)));
     }
 }
 #[derive(Clone,Copy,Debug,Default)]
@@ -55,7 +64,7 @@ impl Mesh{
         if !min_area.is_finite()||min_area<0.{return Err("repair_audit: nonnegative finite area required".into());}
         let mut q=RepairAudit{vertices:self.v.len(),faces:self.f.len(),
             invalid_vertices:self.v.iter().filter(|&&p|!finite(p)).count(),..Default::default()};
-        let mut seen=BTreeSet::new();let mut used=vec![false;self.v.len()];let mut uses=Uses::new();
+        let mut seen=HashSet::new();let mut used=vec![false;self.v.len()];let mut uses=Uses::new();
         for (i,&f) in self.f.iter().enumerate(){
             if f.iter().any(|&v|self.v.get(v as usize).map_or(true,|&p|!finite(p))){
                 q.invalid_faces+=1;continue;

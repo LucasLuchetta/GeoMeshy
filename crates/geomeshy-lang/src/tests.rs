@@ -914,3 +914,34 @@ fn body_v3_continuity_api_preserves_topology_and_budget(){
         r.contacts_after<=r.contacts_before"#).unwrap());
     assert!(eval_mesh("topographic_human_body_v3(#{},2.0)").is_err());
 }
+
+#[test]
+fn vary_replaces_named_numbers() {
+    let dir = std::env::temp_dir().join(format!("geomeshy-vary-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("m.rhai");
+    std::fs::write(&path, "const W = vary(\"wide\", 1);\nfn build() { box(global::W, vary(\"tall\", 2.0), 1) }").unwrap();
+    let size = |v: &[(&str, f64)]| {
+        let v: Vec<_> = v.iter().map(|(n, x)| (n.to_string(), *x)).collect();
+        load_variant(&path, None, &v).map(|m| {
+            let (lo, hi) = m.mesh.bounds();
+            (hi.x - lo.x, hi.y - lo.y)
+        })
+    };
+    assert_eq!(size(&[]).unwrap(), (1.0, 2.0));
+    assert_eq!(size(&[("wide", 3.0), ("tall", 0.5)]).unwrap(), (3.0, 0.5));
+    let e = size(&[("deep", 1.0)]).unwrap_err();
+    assert!(e.contains("deep") && e.contains("tall, wide"), "{e}");
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn closed_sdf_meshes_can_always_be_decimated() {
+    // Two balls touching at a point pinch an ordinary surface net.
+    let src = |closed: bool| {
+        format!("sdf::mesh(sdf::union([sdf::sphere([0.0, 0.5, 0.0], 0.1), sdf::sphere([0.14, 0.64, 0.0], 0.1), sdf::sphere([0.0, 0.5, 0.203], 0.1)]), #{{ lo: [-0.2, 0.3, -0.2], hi: [0.35, 0.85, 0.4], res: 0.02, closed: {closed} }}).repair_winding(true).decimate_qem(300)")
+    };
+    let m = eval_mesh(&src(true)).unwrap();
+    assert!(m.f.len() <= 300 && m.f.len() > 100, "{}", m.f.len());
+    assert!(eval_mesh("sdf::mesh(sdf::sphere([0, 0.5, 0], 0.1), #{ closed: 1 })").unwrap_err().contains("closed"));
+}

@@ -131,11 +131,13 @@ fn occlude(o: &Object, f: &[[u32; 3]], mat: &[u16], vnrm: &[Vec3], c: &mut [Rgb]
     let s = &o.finish;
     let bvh = Bvh::new(&Mesh::new(o.v.clone(), f.to_vec(), [1.0; 3]))
         .map_err(|e| format!("object \"{}\": {e}", o.name))?;
-    let dirs: Vec<Vec3> = (0..s.rays)
+    // Direction for the cosine weight, and the same one normalized to the last bit.
+    let dirs: Vec<(Vec3, Vec3)> = (0..s.rays)
         .map(|i| {
             let y = 1.0 - 2.0 * (i as f64 + 0.5) / s.rays as f64;
             let (a, q) = (i as f64 * 2.399963, (1.0 - y * y).sqrt());
-            Vec3::new(a.cos() * q, y, a.sin() * q)
+            let d = Vec3::new(a.cos() * q, y, a.sin() * q);
+            (d, d / d.length())
         })
         .collect();
     let scale: Vec<f64> = o
@@ -155,14 +157,14 @@ fn occlude(o: &Object, f: &[[u32; 3]], mat: &[u16], vnrm: &[Vec3], c: &mut [Rgb]
         };
         let from = o.v[i] + n * (s.ao_distance * 0.012);
         let (mut hit, mut tot) = (0.0, 0.0);
-        for d in &dirs {
+        for (d, unit) in &dirs {
             let w = d.dot(n);
             if w <= 0.05 {
                 continue;
             }
             tot += w;
-            if let Ok(Some(h)) = bvh.raycast(from, *d, s.ao_distance, false) {
-                hit += w * (1.0 - h.distance / s.ao_distance);
+            if let Some(x) = bvh.first_hit(from, *unit, s.ao_distance) {
+                hit += w * (1.0 - x / s.ao_distance);
             } else if let Some(g) = s.ground {
                 if d.y < 0.0 && (from.y - g) / -d.y < s.ao_distance {
                     hit += w * 0.7;
@@ -172,13 +174,17 @@ fn occlude(o: &Object, f: &[[u32; 3]], mat: &[u16], vnrm: &[Vec3], c: &mut [Rgb]
         (1.0 - k * (hit / f64::max(tot, 1e-6) * 1.25).min(1.0)).max(0.0)
     };
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
-    let chunk = c.len().div_ceil(threads).max(256);
+    // Small chunks from a shared queue: dense areas cost far more than open ones.
+    const CHUNK: usize = 256;
+    let queue = std::sync::Mutex::new(c.chunks_mut(CHUNK).enumerate());
     std::thread::scope(|sc| {
-        for (j, part) in c.chunks_mut(chunk).enumerate() {
-            let shade = &shade;
-            sc.spawn(move || {
+        for _ in 0..threads {
+            sc.spawn(|| loop {
+                let Some((j, part)) = queue.lock().ok().and_then(|mut q| q.next()) else {
+                    break;
+                };
                 for (i, col) in part.iter_mut().enumerate() {
-                    let k = shade(j * chunk + i);
+                    let k = shade(j * CHUNK + i);
                     *col = col.map(|x| x * k);
                 }
             });
