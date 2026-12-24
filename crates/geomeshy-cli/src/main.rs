@@ -296,7 +296,7 @@ fn cmd_photo(a: &Args, turn: bool) -> Result<ExitCode, String> {
     let out = a.one("out").ok_or("give -o <file>")?;
     let mut o = PhotoOptions::default();
     if turn {
-        (o.size, o.samples) = ((480, 480), 24);
+        (o.size, o.samples, o.all_around) = ((480, 480), 24, true);
     }
     let number = |k: &str, d: f64| match a.one(k) {
         None => Ok(d),

@@ -356,8 +356,10 @@ pub struct PhotoOptions {
     pub fov: f64,
     /// Zoom factor on top of automatic framing.
     pub zoom: f64,
-    /// Center and radius to frame; `None` fits the scene.
+    /// Center and radius to frame; `None` fits the whole scene in the image.
     pub frame: Option<(Vec3, f64)>,
+    /// Fit every angle of a full turn, so a turntable does not zoom in and out.
+    pub all_around: bool,
     /// Turn the model around Y, keeping camera and light fixed (turntables).
     pub spin: f64,
     pub samples: usize,
@@ -379,6 +381,7 @@ impl Default for PhotoOptions {
             fov: 26.0,
             zoom: 1.0,
             frame: None,
+            all_around: false,
             spin: 0.0,
             samples: 48,
             background: [0.80, 0.84, 0.87],
@@ -592,7 +595,7 @@ pub fn photo(scene: &mut Scene, o: &PhotoOptions) -> Result<Image, String> {
     let scene = &*scene;
     let (lo, hi) = scene.bounds();
     let mid = (lo + hi) * 0.5;
-    let (center, radius) = match o.frame {
+    let (mut center, radius) = match o.frame {
         Some((c, r)) => (V::of(c), r as f32),
         None => (mid, scene.tris.iter().flat_map(|t| [t.p, t.p + t.e1, t.p + t.e2]).map(|p| (p - mid).len()).fold(1e-6, f32::max)),
     };
@@ -605,9 +608,29 @@ pub fn photo(scene: &mut Scene, o: &PhotoOptions) -> Result<Image, String> {
     let up = back.cross(right);
     let half = (o.fov as f32 / 2.0).to_radians().tan();
     let aspect = w as f32 / h as f32;
-    let fit = radius / (half * aspect.min(1.0)).atan().sin() / o.zoom as f32;
-    // Boxy scenes do not fill their bounding sphere.
-    let eye = center + back * (fit * if o.frame.is_some() { 1.0 } else { 0.86 });
+    let mut away = radius / (half * aspect.min(1.0)).atan().sin();
+    if o.frame.is_none() {
+        // Smallest distance and shift that keep every vertex inside the frustum, with a margin.
+        let turns = if o.all_around { 24 } else { 1 };
+        let (tx, ty) = (half * aspect * 0.92, half * 0.92);
+        let mut far = [f32::MIN; 4];
+        for t in &scene.tris {
+            for p in [t.p, t.p + t.e1, t.p + t.e2] {
+                let q = p - mid;
+                for k in 0..turns {
+                    let (s, c) = (k as f32 * std::f32::consts::TAU / turns as f32).sin_cos();
+                    let q = V(q.0 * c + q.2 * s, q.1, q.2 * c - q.0 * s);
+                    let (x, y, z) = (q.dot(right), q.dot(up), q.dot(back));
+                    for (f, v) in far.iter_mut().zip([x + z * tx, z * tx - x, y + z * ty, z * ty - y]) {
+                        *f = f.max(v);
+                    }
+                }
+            }
+        }
+        away = ((far[0] + far[1]) / (2.0 * tx)).max((far[2] + far[3]) / (2.0 * ty));
+        center = mid + right * ((far[0] - far[1]) / 2.0) + up * ((far[2] - far[3]) / 2.0);
+    }
+    let eye = center + back * (away / o.zoom as f32);
     let floor = o.floor.then_some(lo.1);
     let bg = linear(o.background);
     let bg = V(bg[0] as f32, bg[1] as f32, bg[2] as f32);
@@ -891,6 +914,19 @@ mod tests {
             let want = s.tris.iter().filter_map(single).fold(f32::INFINITY, f32::min);
             let got = s.hit(o, d, 1e30, false).map_or(f32::INFINITY, |h| h.0);
             assert!(want == got || (want - got).abs() < 1e-5, "{want} {got}");
+        }
+    }
+
+    #[test]
+    fn whole_model_is_framed() {
+        for (yaw, pitch) in [(0.0, 0.0), (40.0, -35.0), (200.0, 20.0)] {
+            let o = PhotoOptions { size: (120, 60), samples: 2, yaw, pitch, floor: false, ..Default::default() };
+            let a = photo(&mut scene(), &o).unwrap();
+            let hit = |x: usize, y: usize| (0..3).any(|k| (a.get(x, y)[k] - o.background[k]).abs() > 0.03);
+            assert!((0..120).all(|x| !hit(x, 0) && !hit(x, 59)) && (0..60).all(|y| !hit(0, y) && !hit(119, y)));
+            // The tall model fills most of the height.
+            let rows = (0..60).filter(|&y| (0..120).any(|x| hit(x, y))).count();
+            assert!(rows > 48, "{rows}");
         }
     }
 
