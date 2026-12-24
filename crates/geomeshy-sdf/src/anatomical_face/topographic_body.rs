@@ -7,6 +7,8 @@ use geomeshy_mesh::{Mesh,weld::validate_vertex_links};
 use std::{collections::{BTreeMap,VecDeque},f64::consts::TAU};
 
 mod v2;
+mod v3;
+pub use v3::{body_continuity_mask,topographic_body_continuity,topographic_human_body_v3};
 pub use v2::{TopographicBodyOptions,topographic_human_body_v2,topographic_body_landmarks};
 
 type Tri=[u32;3];

@@ -177,9 +177,15 @@ fn register_math(e: &mut Engine) {
     reg!(e, "clamp", |x, lo, hi| Ok(
         num(&x)?.clamp(num(&lo)?, num(&hi)?)
     ));
+    // Between numbers or between points.
     reg!(e, "lerp", |a, b, t| {
-        let (a, b, t) = (num(&a)?, num(&b)?, num(&t)?);
-        Ok(a + (b - a) * t)
+        let t = num(&t)?;
+        if a.is::<Vec3>() || a.is_array() {
+            let (a, b) = (pt(&a)?, pt(&b)?);
+            return Ok(Dynamic::from(a + (b - a) * t));
+        }
+        let (a, b) = (num(&a)?, num(&b)?);
+        Ok(Dynamic::from(a + (b - a) * t))
     });
     reg!(e, "smoothstep", |a, b, x| {
         let t = ((num(&x)? - num(&a)?) / (num(&b)? - num(&a)?)).clamp(0.0, 1.0);
@@ -268,109 +274,116 @@ fn register_math(e: &mut Engine) {
 }
 
 fn register_prims(e: &mut Engine) {
-    reg!(e, "box", |w, h, d| Ok(prims::box_(
-        num(&w)?,
-        num(&h)?,
-        num(&d)?,
+    reg!(e, "box", |width, height, depth| Ok(prims::box_(
+        num(&width)?,
+        num(&height)?,
+        num(&depth)?,
         DEFAULT_COLOR
     )));
-    reg!(e, "roundbox", |w, h, d, r, c| Ok(prims::roundbox(
-        num(&w)?,
-        num(&h)?,
-        num(&d)?,
-        num(&r)?,
-        rgb(&c)?,
+    reg!(e, "roundbox", |width, height, depth, radius, color| Ok(prims::roundbox(
+        num(&width)?,
+        num(&height)?,
+        num(&depth)?,
+        num(&radius)?,
+        rgb(&color)?,
     )));
-    reg!(e, "box", |w, h, d, c| Ok(prims::box_(
-        num(&w)?,
-        num(&h)?,
-        num(&d)?,
-        rgb(&c)?
+    reg!(e, "box", |width, height, depth, color| Ok(prims::box_(
+        num(&width)?,
+        num(&height)?,
+        num(&depth)?,
+        rgb(&color)?
     )));
-    reg!(e, "cylinder", |r, h| Ok(prims::cylinder(
-        num(&r)?,
-        num(&h)?,
+    reg!(e, "cylinder", |radius, height| Ok(prims::cylinder(
+        num(&radius)?,
+        num(&height)?,
         24,
         DEFAULT_COLOR
     )));
-    reg!(e, "cylinder", |r, h, s| Ok(prims::cylinder(
-        num(&r)?,
-        num(&h)?,
-        count(&s, "segments")?,
+    reg!(e, "cylinder", |radius, height, segments| Ok(prims::cylinder(
+        num(&radius)?,
+        num(&height)?,
+        count(&segments, "segments")?,
         DEFAULT_COLOR
     )));
-    reg!(e, "cylinder", |r, h, s, c| Ok(prims::cylinder(
-        num(&r)?,
-        num(&h)?,
-        count(&s, "segments")?,
-        rgb(&c)?
+    reg!(e, "cylinder", |radius, height, segments, color| Ok(prims::cylinder(
+        num(&radius)?,
+        num(&height)?,
+        count(&segments, "segments")?,
+        rgb(&color)?
     )));
-    reg!(e, "cone", |r, h| Ok(prims::cone(
-        num(&r)?,
-        num(&h)?,
+    reg!(e, "cone", |radius, height| Ok(prims::cone(
+        num(&radius)?,
+        num(&height)?,
         24,
         DEFAULT_COLOR
     )));
-    reg!(e, "cone", |r, h, s| Ok(prims::cone(
-        num(&r)?,
-        num(&h)?,
-        count(&s, "segments")?,
+    reg!(e, "cone", |radius, height, segments| Ok(prims::cone(
+        num(&radius)?,
+        num(&height)?,
+        count(&segments, "segments")?,
         DEFAULT_COLOR
     )));
-    reg!(e, "cone", |r, h, s, c| Ok(prims::cone(
-        num(&r)?,
-        num(&h)?,
-        count(&s, "segments")?,
-        rgb(&c)?
+    reg!(e, "cone", |radius, height, segments, color| Ok(prims::cone(
+        num(&radius)?,
+        num(&height)?,
+        count(&segments, "segments")?,
+        rgb(&color)?
     )));
-    reg!(e, "sphere", |r| Ok(prims::sphere(
-        num(&r)?,
+    reg!(e, "sphere", |radius| Ok(prims::sphere(
+        num(&radius)?,
         24,
         16,
         DEFAULT_COLOR
     )));
-    reg!(e, "sphere", |r, s, k| Ok(prims::sphere(
-        num(&r)?,
-        count(&s, "segments")?,
-        count(&k, "rings")?,
+    reg!(e, "sphere", |radius, segments, rings| Ok(prims::sphere(
+        num(&radius)?,
+        count(&segments, "segments")?,
+        count(&rings, "rings")?,
         DEFAULT_COLOR
     )));
-    reg!(e, "sphere", |r, s, k, c| Ok(prims::sphere(
-        num(&r)?,
-        count(&s, "segments")?,
-        count(&k, "rings")?,
-        rgb(&c)?
+    reg!(e, "sphere", |radius, segments, rings, color| Ok(prims::sphere(
+        num(&radius)?,
+        count(&segments, "segments")?,
+        count(&rings, "rings")?,
+        rgb(&color)?
     )));
-    reg!(e, "torus", |rr, r| Ok(prims::torus(
-        num(&rr)?,
-        num(&r)?,
+    reg!(e, "torus", |ring_radius, tube_radius| Ok(prims::torus(
+        num(&ring_radius)?,
+        num(&tube_radius)?,
         32,
         12,
         DEFAULT_COLOR
     )));
-    reg!(e, "torus", |rr, r, s, k, c| Ok(prims::torus(
-        num(&rr)?,
-        num(&r)?,
-        count(&s, "segments")?,
-        count(&k, "sides")?,
-        rgb(&c)?
+    reg!(e, "torus", |ring_radius, tube_radius, segments| Ok(prims::torus(
+        num(&ring_radius)?,
+        num(&tube_radius)?,
+        count(&segments, "segments")?,
+        12,
+        DEFAULT_COLOR
     )));
-    reg!(e, "lathe", |p, s| Ok(prims::lathe(
-        &pair_list(&p)?,
-        count(&s, "segments")?,
+    reg!(e, "torus", |ring_radius, tube_radius, segments, sides, color| Ok(prims::torus(
+        num(&ring_radius)?,
+        num(&tube_radius)?,
+        count(&segments, "segments")?,
+        count(&sides, "sides")?,
+        rgb(&color)?
+    )));
+    reg!(e, "lathe", |profile, segments| Ok(prims::lathe(
+        &pair_list(&profile)?,
+        count(&segments, "segments")?,
         DEFAULT_COLOR,
         true
     )));
-    reg!(e, "lathe", |p, s, c| Ok(prims::lathe(
-        &pair_list(&p)?,
-        count(&s, "segments")?,
-        rgb(&c)?,
+    reg!(e, "lathe", |profile, segments, color| Ok(prims::lathe(
+        &pair_list(&profile)?,
+        count(&segments, "segments")?,
+        rgb(&color)?,
         true
     )));
-    reg!(e, "lathe", |p, s, c, cap| Ok(prims::lathe(
-        &pair_list(&p)?,
-        count(&s, "segments")?,
-        rgb(&c)?,
+    reg!(e, "lathe", |profile, segments, color, cap| Ok(prims::lathe(
+        &pair_list(&profile)?,
+        count(&segments, "segments")?,
+        rgb(&color)?,
         cap.as_bool().unwrap_or(true)
     )));
     let tube = |path: Dynamic, r: Dynamic, s: usize, c: Rgb| -> Res<Mesh> {
@@ -380,41 +393,42 @@ fn register_prims(e: &mut Engine) {
         }
         Ok(prims::tube(&path, &r, s, c))
     };
-    e.register_fn("tube", move |p: Dynamic, r: Dynamic| {
-        tube(p, r, 12, DEFAULT_COLOR)
+    e.register_fn("tube", move |points: Dynamic, radius: Dynamic| {
+        tube(points, radius, 12, DEFAULT_COLOR)
     });
-    e.register_fn("tube", move |p: Dynamic, r: Dynamic, s: Dynamic| {
-        tube(p, r, count(&s, "sides")?, DEFAULT_COLOR)
+    e.register_fn("tube", move |points: Dynamic, radius: Dynamic, sides: Dynamic| {
+        tube(points, radius, count(&sides, "sides")?, DEFAULT_COLOR)
     });
+    // radius: one number or one per point
     e.register_fn(
         "tube",
-        move |p: Dynamic, r: Dynamic, s: Dynamic, c: Dynamic| {
-            tube(p, r, count(&s, "sides")?, rgb(&c)?)
+        move |points: Dynamic, radius: Dynamic, sides: Dynamic, color: Dynamic| {
+            tube(points, radius, count(&sides, "sides")?, rgb(&color)?)
         },
     );
-    reg!(e, "icosphere", |r, sub, c| Ok(prims::icosphere(
-        num(&r)?,
-        count(&sub, "subdivisions")?.min(6),
-        rgb(&c)?
+    reg!(e, "icosphere", |radius, subdivisions, color| Ok(prims::icosphere(
+        num(&radius)?,
+        count(&subdivisions, "subdivisions")?.min(6),
+        rgb(&color)?
     )));
-    reg!(e, "capsule", |r, h, c| Ok(prims::capsule(
-        num(&r)?,
-        num(&h)?,
+    reg!(e, "capsule", |radius, height, color| Ok(prims::capsule(
+        num(&radius)?,
+        num(&height)?,
         16,
         4,
-        rgb(&c)?
+        rgb(&color)?
     )));
-    reg!(e, "capsule", |r, h, s, k, c| Ok(prims::capsule(
-        num(&r)?,
-        num(&h)?,
-        count(&s, "segments")?,
-        count(&k, "rings")?,
-        rgb(&c)?
+    reg!(e, "capsule", |radius, height, segments, rings, color| Ok(prims::capsule(
+        num(&radius)?,
+        num(&height)?,
+        count(&segments, "segments")?,
+        count(&rings, "rings")?,
+        rgb(&color)?
     )));
-    reg!(e, "plane", |w, d, c| Ok(prims::plane(
-        num(&w)?,
-        num(&d)?,
-        rgb(&c)?
+    reg!(e, "plane", |width, depth, color| Ok(prims::plane(
+        num(&width)?,
+        num(&depth)?,
+        rgb(&color)?
     )));
     // raw mesh from points and triangles
     reg!(e, "mesh", |v, f, c| {
@@ -498,8 +512,8 @@ fn register_mesh(e: &mut Engine) {
         })
         .register_fn(
             "rotate",
-            |m: &mut Mesh, a: &str, deg: Dynamic| -> Res<Mesh> {
-                Ok(m.rotate(axis(a)?, num(&deg)?))
+            |m: &mut Mesh, axis_name: &str, degrees: Dynamic| -> Res<Mesh> {
+                Ok(m.rotate(axis(axis_name)?, num(&degrees)?))
             },
         )
         .register_fn(
@@ -858,7 +872,8 @@ fn register_sdf(e: &mut Engine) {
     e.register_type_with_name::<Sdf>("Sdf");
     e.register_type_with_name::<Part>("Part");
     e.register_type_with_name::<Scene>("Scene");
-    e.register_fn("eval", |f: &mut Sdf, p: Dynamic| -> Res<f64> {
+    // `eval` is a reserved word in Rhai.
+    e.register_fn("distance", |f: &mut Sdf, p: Dynamic| -> Res<f64> {
         Ok(f.eval(pt(&p)?))
     });
     let mut m = Module::new();
@@ -876,11 +891,11 @@ fn register_sdf(e: &mut Engine) {
     m.set_native_fn("gaussian_offset", |f: Dynamic, p: Dynamic, sigma: Dynamic, amount: Dynamic| -> Res<Sdf> {
         serr(sdf::gaussian_offset(&sdf_of(&f)?,pt(&p)?,pt(&sigma)?,num(&amount)?))
     });
-    m.set_native_fn("sphere", |c: Dynamic, r: Dynamic| {
-        Ok(sdf::sphere(pt(&c)?, num(&r)?))
+    m.set_native_fn("sphere", |center: Dynamic, radius: Dynamic| {
+        Ok(sdf::sphere(pt(&center)?, num(&radius)?))
     });
-    m.set_native_fn("ellipsoid", |c: Dynamic, r: Dynamic| {
-        Ok(sdf::ellipsoid(pt(&c)?, pt(&r)?))
+    m.set_native_fn("ellipsoid", |center: Dynamic, radii: Dynamic| {
+        Ok(sdf::ellipsoid(pt(&center)?, pt(&radii)?))
     });
     m.set_native_fn("capsule", |a: Dynamic, b: Dynamic, r: Dynamic| {
         let r = num(&r)?;
@@ -892,11 +907,11 @@ fn register_sdf(e: &mut Engine) {
             Ok(sdf::capsule(pt(&a)?, pt(&b)?, num(&ra)?, num(&rb)?))
         },
     );
-    m.set_native_fn("box", |c: Dynamic, h: Dynamic| {
-        Ok(sdf::box_(pt(&c)?, pt(&h)?, 0.0))
+    m.set_native_fn("box", |center: Dynamic, half_size: Dynamic| {
+        Ok(sdf::box_(pt(&center)?, pt(&half_size)?, 0.0))
     });
-    m.set_native_fn("box", |c: Dynamic, h: Dynamic, r: Dynamic| {
-        Ok(sdf::box_(pt(&c)?, pt(&h)?, num(&r)?))
+    m.set_native_fn("box", |center: Dynamic, half_size: Dynamic, round: Dynamic| {
+        Ok(sdf::box_(pt(&center)?, pt(&half_size)?, num(&round)?))
     });
     m.set_native_fn(
         "polygon_extrusion",
@@ -935,8 +950,8 @@ fn register_sdf(e: &mut Engine) {
             Ok(sdf::cone_y(pt(&c)?, num(&r0)?, num(&r1)?, num(&h)?))
         },
     );
-    m.set_native_fn("torus", |c: Dynamic, rr: Dynamic, r: Dynamic| {
-        Ok(sdf::torus(pt(&c)?, num(&rr)?, num(&r)?))
+    m.set_native_fn("torus", |center: Dynamic, ring_radius: Dynamic, tube_radius: Dynamic| {
+        Ok(sdf::torus(pt(&center)?, num(&ring_radius)?, num(&tube_radius)?))
     });
     m.set_native_fn("union", |a: Array| Ok(sdf::union(&sdf_list(&a)?)));
     m.set_native_fn("smooth", |a: Array, k: Dynamic| {
@@ -1008,11 +1023,28 @@ fn register_sdf(e: &mut Engine) {
             None => err("sdf::mirror_scene needs a scene"),
         }
     });
-    m.set_native_fn("mesh", |f: Dynamic| {
-        Ok(sdf::mesh(&sdf_of(&f)?, &MeshOptions::default()))
+    // A surface reaching the search box would come out cut without any sign of it.
+    fn boxed(f: &Sdf, o: &MeshOptions) -> Mesh {
+        let m = sdf::mesh(f, o);
+        if !m.is_empty() {
+            let (lo, hi) = m.bounds();
+            let (lo, hi) = (lo - o.lo, o.hi - hi);
+            let gap = [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z].into_iter().fold(f64::INFINITY, f64::min);
+            if gap < o.res * 1.5 {
+                eprintln!(
+                    "warning: sdf::mesh: the surface reaches the search box and may be cut; pass lo and hi around the whole shape (now {:?} to {:?})",
+                    o.lo.to_array(), o.hi.to_array()
+                );
+            }
+        }
+        m
+    }
+    // searches [-1, -0.05, -1] to [1, 2.1, 1] with 1 cm cells; pass options for other sizes
+    m.set_native_fn("mesh", |shape: Dynamic| {
+        Ok(boxed(&sdf_of(&shape)?, &MeshOptions::default()))
     });
     m.set_native_fn("mesh", |f: Dynamic, o: Map| {
-        Ok(sdf::mesh(&sdf_of(&f)?, &mesh_options(&o)?))
+        Ok(boxed(&sdf_of(&f)?, &mesh_options(&o)?))
     });
     e.register_static_module("sdf", m.into());
 }
@@ -1245,6 +1277,7 @@ pub fn register(e: &mut Engine) {
     register_cloth(e);
     register_strands(e);
     register_skeleton(e);
+    crate::asset::register_asset(e);
 }
 
 /// Surface detail without UVs: displacement, 3D noise, baked occlusion, grain.
@@ -2144,6 +2177,15 @@ fn register_facial(e:&mut Engine){
         }}
         Ok(o)
     }
+    e.register_fn("topographic_human_body_v3",|o:Map,intensity:Dynamic|->Res<Mesh>{
+        serr(sdf::topographic_human_body_v3(body_options(o)?,num(&intensity)?))
+    });
+    e.register_fn("topographic_body_continuity",|o:Map,intensity:Dynamic|->Res<Map>{
+        Ok(continuity_map(serr(sdf::topographic_body_continuity(body_options(o)?,num(&intensity)?))?))
+    });
+    e.register_fn("body_continuity_mask",|m:&mut Mesh,o:Map|->Res<geomeshy_mesh::refine::RefineMask>{
+        serr(sdf::body_continuity_mask(m,body_options(o)?))
+    });
     e.register_fn("topographic_human_body_v2",|o:Map|->Res<Mesh>{
         serr(sdf::topographic_human_body_v2(body_options(o)?))
     });
@@ -2244,6 +2286,18 @@ fn register_facial_edit(e:&mut Engine){
     });
 }
 
+fn continuity_map(r:geomeshy_mesh::refine::ContinuityReport)->Map{
+    let mut out=Map::new();
+    out.insert("mesh".into(),Dynamic::from(r.mesh));
+    for(k,v)in [("accepted_steps",r.accepted_steps),("rejected_trials",r.rejected_trials),
+        ("active_vertices",r.active_vertices)]{out.insert(k.into(),Dynamic::from(v as INT));}
+    for(k,v)in [("energy_before",r.energy_before),("energy_after",r.energy_after),
+        ("max_displacement",r.max_displacement)]{out.insert(k.into(),Dynamic::from_float(v));}
+    for(k,v)in [("contacts_before",r.contacts_before),("contacts_after",r.contacts_after)]{
+        out.insert(k.into(),v.map(|n|Dynamic::from(n as INT)).unwrap_or(Dynamic::UNIT));
+    }
+    out
+}
 fn register_refinement(e:&mut Engine){
     use geomeshy_mesh::refine::{Filter,RefineOptions};
     fn options(m:Map)->Res<RefineOptions>{
@@ -2316,6 +2370,21 @@ fn register_refinement(e:&mut Engine){
             out.insert(k.into(),Dynamic::from_float(v));
         }
         Ok(out)
+    });
+    e.register_fn("landmark_distance_mask",|m:&mut Mesh,centers:Dynamic,inner:Dynamic,outer:Dynamic|->Res<RefineMask>{
+        serr(m.landmark_distance_mask(&points(&centers)?,num(&inner)?,num(&outer)?))
+    });
+    e.register_fn("constrained_joint_fairing",|m:&mut Mesh,mask:RefineMask,anchors:Array,cfg:Map,o:Map|->Res<Map>{
+        let mut c=geomeshy_mesh::refine::ContinuityOptions::default();
+        for(k,v)in &cfg{match k.as_str(){
+            "normal_fraction"=>c.normal_fraction=num(v)?,
+            "rest_screen"=>c.rest_screen=num(v)?,
+            "guard_contacts"=>c.guard_contacts=v.as_bool().map_err(|_|->Box<EvalAltResult>{"guard_contacts must be bool".into()})?,
+            "contact_tolerance"=>c.contact_tolerance=num(v)?,
+            other=>return err(format!("continuity: unknown option '{other}'")),
+        }}
+        let ids=anchors.iter().map(|v|count(v,"anchor index")).collect::<Res<Vec<_>>>()?;
+        Ok(continuity_map(serr(m.constrained_joint_fairing(&mask,&ids,c,&options(o)?))?))
     });
     e.register_fn("sculpt_clay",|m:&mut Mesh,mask:RefineMask,amount:Dynamic,o:Map|->Res<Mesh>{
         serr(m.artistic_sculpt(&mask,ArtisticBrush::Clay{amount:num(&amount)?},&options(o)?))

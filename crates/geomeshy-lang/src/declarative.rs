@@ -312,6 +312,8 @@ pub(super) fn run(src: &str) -> Result<Model, String> {
         lods: Vec::new(),
         collision: None,
         extra: None,
+        asset: None,
+        data: None,
     })
 }
 

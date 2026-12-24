@@ -8,7 +8,7 @@ mod anatomy;
 mod anatomical_face;
 mod implicit_polish;
 pub use implicit_polish::implicit_surface_polish;
-pub use anatomical_face::{topographic_human_body_v2, TopographicBodyOptions, topographic_body_landmarks, topographic_human_body, topographic_face_study, primary_face_cage, AnatomicalFaceOptions, anatomical_face_field, anatomical_face_v3, anatomical_face_v3_landmarks, anatomical_face_v4, anatomical_face_v4_field, FacialDetailOptions, FacialFitResult, anatomical_face_v5, anatomical_face_v5_field, anatomical_face_v5_landmarks, facial_preset_v5, fit_facial_landmarks_v5, FacialCamera, FacialObservation, FacialView, MultiviewFitOptions, MultiviewFitResult, project_facial_landmarks, triangulate_facial_point, fit_facial_multiview, FacialCalibration, calibrate_facial_orthographic, SilhouetteRaster, FacialSilhouette, SilhouetteMetrics, silhouette_from_rows, render_facial_silhouette, compare_facial_silhouettes, FacialContourView, ContourFitOptions, ContourFitResult, fit_facial_contours};
+pub use anatomical_face::{body_continuity_mask,topographic_body_continuity,topographic_human_body_v3,topographic_human_body_v2, TopographicBodyOptions, topographic_body_landmarks, topographic_human_body, topographic_face_study, primary_face_cage, AnatomicalFaceOptions, anatomical_face_field, anatomical_face_v3, anatomical_face_v3_landmarks, anatomical_face_v4, anatomical_face_v4_field, FacialDetailOptions, FacialFitResult, anatomical_face_v5, anatomical_face_v5_field, anatomical_face_v5_landmarks, facial_preset_v5, fit_facial_landmarks_v5, FacialCamera, FacialObservation, FacialView, MultiviewFitOptions, MultiviewFitResult, project_facial_landmarks, triangulate_facial_point, fit_facial_multiview, FacialCalibration, calibrate_facial_orthographic, SilhouetteRaster, FacialSilhouette, SilhouetteMetrics, silhouette_from_rows, render_facial_silhouette, compare_facial_silhouettes, FacialContourView, ContourFitOptions, ContourFitResult, fit_facial_contours};
 mod grid;
 mod volume;
 pub use volume::*;
@@ -379,6 +379,84 @@ impl Default for MeshOptions {
 /// Polygonize a field with surface nets. Returns an empty mesh when the
 /// search box contains no surface.
 pub fn mesh(f: &Sdf, o: &MeshOptions) -> Mesh {
+    extract(f, o, false)
+}
+
+/// Like [`mesh`], but the result is always a closed manifold with consistent winding,
+/// ready for decimation. Gaps thinner than one cell, where sheets would pinch, are filled.
+pub fn mesh_closed(f: &Sdf, o: &MeshOptions) -> Mesh {
+    extract(f, o, true)
+}
+
+/// Fill grid corners until no cell or face separates two diagonal corners.
+fn fill_pinches(d: &mut [f64], dims: [usize; 3], tiny: f64) {
+    let [nx, ny, nz] = dims;
+    let idx = |i: usize, j: usize, k: usize| (i * ny + j) * nz + k;
+    // Corners reachable from the first one with the same sign, along cell edges.
+    let split = |cv: &[f64; 8], inside: bool| {
+        let same = |c: usize| (cv[c] < 0.0) == inside;
+        let Some(first) = (0..8).find(|&c| same(c)) else {
+            return false;
+        };
+        let mut seen = 1u8 << first;
+        for _ in 0..7 {
+            for &(a, b) in &EDGES {
+                if same(a) && same(b) && (seen >> a | seen >> b) & 1 == 1 {
+                    seen |= 1 << a | 1 << b;
+                }
+            }
+        }
+        (0..8).any(|c| same(c) && seen >> c & 1 == 0)
+    };
+    loop {
+        let mut changed = false;
+        for i in 0..nx - 1 {
+            for j in 0..ny - 1 {
+                for k in 0..nz - 1 {
+                    let at: [usize; 8] = std::array::from_fn(|c| {
+                        let [a, b, e] = corner(c);
+                        idx(i + a, j + b, k + e)
+                    });
+                    let cv = at.map(|x| d[x]);
+                    if cv.iter().all(|x| *x < 0.0) || cv.iter().all(|x| *x >= 0.0) {
+                        continue;
+                    }
+                    let checker = (0..8).any(|a| {
+                        (a + 1..8).any(|b| {
+                            let (p, q) = (corner(a), corner(b));
+                            let diff: Vec<usize> = (0..3).filter(|&x| p[x] != q[x]).collect();
+                            if diff.len() != 2 || (cv[a] < 0.0) != (cv[b] < 0.0) {
+                                return false;
+                            }
+                            let mix = |x: usize| {
+                                (0..8).find(|&c| {
+                                    let r = corner(c);
+                                    (0..3).all(|y| r[y] == if y == x { q[y] } else { p[y] })
+                                })
+                            };
+                            diff.iter().all(|&x| mix(x).is_some_and(|c| (cv[c] < 0.0) != (cv[a] < 0.0)))
+                        })
+                    });
+                    if checker || split(&cv, true) || split(&cv, false) {
+                        let fill = (0..8)
+                            .filter(|&c| cv[c] >= 0.0)
+                            .min_by(|&a, &b| cv[a].total_cmp(&cv[b]))
+                            .map(|c| at[c]);
+                        if let Some(x) = fill {
+                            d[x] = -tiny;
+                            changed = true;
+                        }
+                    }
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+}
+
+fn extract(f: &Sdf, o: &MeshOptions, closed: bool) -> Mesh {
     let res = o.res;
     let Some((lo, hi)) = bounds_of(f, o.lo, o.hi, (res * 3.0).max(0.015), res * 3.0) else {
         return Mesh::default();
@@ -400,6 +478,9 @@ pub fn mesh(f: &Sdf, o: &MeshOptions) -> Mesh {
                 d[idx(i, j, k)] = f.eval(Vec3::new(ax[i], ay[j], az[k]));
             }
         }
+    }
+    if closed {
+        fill_pinches(&mut d, [nx, ny, nz], res * 0.05);
     }
     let org = Vec3::new(ax[0], ay[0], az[0]);
     let (cx, cy, cz) = (nx - 1, ny - 1, nz - 1);
@@ -466,7 +547,11 @@ pub fn mesh(f: &Sdf, o: &MeshOptions) -> Mesh {
                     if q.iter().any(|&x| x < 0) {
                         continue;
                     }
-                    let q = q.map(|x| x as u32);
+                    let mut q = q.map(|x| x as u32);
+                    // Corner order faces +axis, except for y; outward is from inside to outside.
+                    if closed && a_in == (ax_i == 1) {
+                        q.reverse();
+                    }
                     tris.push([q[0], q[1], q[2]]);
                     tris.push([q[0], q[2], q[3]]);
                 }
@@ -484,7 +569,7 @@ pub fn mesh(f: &Sdf, o: &MeshOptions) -> Mesh {
         let [a, b, c] = t.map(|i| verts[i as usize]);
         let cen = (a + b + c) / 3.0;
         let n = (b - a).cross(c - a);
-        if n.dot(gradient(f, cen, res * 0.5)) < 0.0 {
+        if !closed && n.dot(gradient(f, cen, res * 0.5)) < 0.0 {
             t.reverse();
         }
         cols.push(match (o.color, f.scene()) {

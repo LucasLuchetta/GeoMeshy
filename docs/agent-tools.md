@@ -4,7 +4,7 @@ This is a routing index, not a second API implementation. Start at [AGENTS.md](.
 
 ## Discover by intent first
 
-Use the [task-to-tool index](tool-discovery.md) for advanced engines and runnable studies. `geomeshy tools --query "your task"` or read-only MCP `discover_tools` exposes source-derived Rhai registrations, categories and examples. This is not a callable schema; check overloads in api.rs. The curated table below is secondary to the checked-out registration source.
+Use the [task-to-tool index](tool-discovery.md) for advanced engines and runnable studies. `geomeshy tools --query "your task"` or read-only MCP `discover_tools` exposes source-derived Rhai registrations, categories and examples. Results carry exact signatures; `geomeshy api TEXT` prints only those. The curated table below is secondary to the checked-out registration source.
 
 ## Optional local image reconstruction
 
@@ -68,6 +68,9 @@ MCP: initialize, call tools/list and use the advertised schemas. All file argume
 | Tool | Arguments | Access |
 | --- | --- | --- |
 | discover_tools | (query: string) | Read |
+| api_reference | (query: string): exact signatures and options | Read |
+| preview_model | inline source or path; returns a PNG and the report, writes nothing | `--allow-build` |
+| build_model | path; writes GLB, OBJ, STL, HTML, PNG, JSON | `--allow-build` |
 | run_status | run | Read |
 | inspect_revision | run, revision | Read |
 | init_run | run, plan | Write |

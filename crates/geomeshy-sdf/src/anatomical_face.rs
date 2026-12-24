@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 mod orbital;
 mod topographic;
 mod topographic_body;
-pub use topographic_body::{topographic_human_body,TopographicBodyOptions,topographic_human_body_v2,topographic_body_landmarks};
+pub use topographic_body::{body_continuity_mask,topographic_body_continuity,topographic_human_body_v3,topographic_human_body,TopographicBodyOptions,topographic_human_body_v2,topographic_body_landmarks};
 pub use topographic::topographic_face_study;
 mod primary_cage;
 pub use primary_cage::primary_face_cage;

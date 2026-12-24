@@ -1,9 +1,82 @@
 # GeoMeshy
 
-**3D models as code for AI agents.** GeoMeshy combines a Rust geometry engine,
-a compact declarative language for static assemblies, Rhai for computed models,
-fixed-view CPU renders, geometry checks and GLB/OBJ/STL exports. It needs no GPU,
-Blender or image-generation service.
+**3D models as code for AI agents.** Write a short script, get a finished GLB in seconds.
+No Blender, GPU or image-generation service.
+
+![The same airship built and rendered by Blender 5.2 and by GeoMeshy](docs/img/blender-vs-geomeshy.png)
+
+One airship, written twice: as a Blender Python script and as a GeoMeshy script, with the
+same shapes, materials, camera and sun.
+
+| | Blender 5.2 | GeoMeshy |
+| --- | --- | --- |
+| script to GLB | 6.8 s | **1.1 s** |
+| path-traced still, 960×720, 48 samples, CPU | 51.8 s | **17.4 s** |
+| triangles in the hull | 18,536 | 18,536 |
+
+<details>
+<summary>How it was measured</summary>
+
+Ryzen 5 5500U laptop, CPU only, median of three runs for each model and five for the GeoMeshy
+still, one run for the Cycles still. Times are for the whole command. Most of Blender's model time
+is startup and export: the modeling script alone took 1.3 s, against 0.3 s for a complete GeoMeshy
+build. Cycles was timed as a full command too and follows more light bounces than `geomeshy
+photo`, which uses two, so read the images as equivalent for previews and not as the same
+renderer. Blender does far more than GeoMeshy; this compares one job, turning a script into a game
+asset. The airship comes from a private game, so its source is not in this repository. A public
+one to try is [`supply_airship.rhai`](examples/game_assets/supply_airship.rhai).
+
+</details>
+
+## Gallery
+
+Everything below is one `.rhai` script per model, built and rendered on the CPU by GeoMeshy.
+
+| | |
+| :---: | :---: |
+| ![Forge crab turning](docs/img/crab.gif) | ![Harbor village turning](docs/img/island.gif) |
+| **[Forge crab](examples/crab/iter_05_forge_crab.rhai)** · 28,542 triangles | **[Harbor village](examples/island/iter_02_harbor_village.rhai)** · 59,220 triangles |
+| ![Ash Knight turning](docs/img/ash-knight.gif) | ![Paladin turning](docs/img/paladin.gif) |
+| **[Ash Knight](examples/dark_fantasy/iter_02_ash_knight.rhai)** · 24,413 triangles | **[Paladin](examples/paladin/iter_02_paladin.rhai)** · 44,922 triangles |
+| ![Ember Scout turning](docs/img/ember-scout.gif) | ![Four seasons turning](docs/img/seasons.gif) |
+| **[Ember Scout](examples/ember_scout/iter_02_ember_scout.rhai)** · 36,724 triangles | **[Four seasons](examples/diorama/iter_02_seasons.rhai)** · 96,754 triangles |
+
+Make the same images yourself:
+
+```sh
+geomeshy build examples/crab/iter_05_forge_crab.rhai
+geomeshy photo examples/crab/iter_05_forge_crab.rhai -o crab.png --yaw -26 --pitch -20
+geomeshy turntable examples/crab/iter_05_forge_crab.rhai -o crab.gif --pitch -20
+```
+
+### Harbor village
+
+![Harbor village](docs/img/island.jpg)
+
+Three cliff terraces, a lighthouse, nine houses, a stream with two waterfalls, piers and boats.
+
+### Four seasons
+
+![Spring, autumn, winter and desert blocks](docs/img/seasons.jpg)
+
+Four blocks share one layout with a hill, a river, a bridge and soil strata. Each one is a
+separate object, so a single block can be rendered or exported on its own.
+
+### Forge crab
+
+![Forge crab](docs/img/crab.jpg)
+
+A mechanical crab with an oversized claw. The [earlier iterations](examples/crab/) are kept to
+show how a model grows from blockout to detail.
+
+### Characters
+
+| Ash Knight | Ember Scout | Paladin |
+| :---: | :---: | :---: |
+| ![Ash Knight](docs/img/ash-knight.jpg) | ![Ember Scout](docs/img/ember-scout.jpg) | ![Paladin](docs/img/paladin.jpg) |
+
+Faces, hands, hair, armor and cloth are all built from code. The original versions remain in
+[`examples/`](examples/), including the [retro isometric RPG workflow](docs/dark-fantasy-rpg.md).
 
 For image-based characters, see the experimental [local CPU reconstruction workflow](experiments/neural-lab/README.md).
 
@@ -16,51 +89,6 @@ cargo run --locked -p geomeshy-cli --bin geomeshy -- tools --query "face"
 ```
 
 Use MCP `discover_tools` for the same read-only index, or read the linked table without compiling anything.
-
-## Gallery
-
-### Island and village
-
-![Island](docs/img/island.png)
-
-The seeded layout places paths, buildings, vegetation, ponds and water before
-the terrain and dressing are built.
-
-### One generator, four biomes
-
-![Dioramas](docs/img/dioramas.png)
-
-A terrain block with soil strata and a river that becomes a waterfall where the
-plateau ends. Props are chosen by biome, with spring, autumn, winter and desert
-entry points in the Rhai example.
-
-### Paladin of the Order
-
-![Paladin](docs/img/paladin.png)
-
-The hero is built from separate armor, cloth and weapon parts. Equipment can
-also be built as a separate attachable set.
-
-### Mechanical crab
-
-![Mechanical crab](docs/img/crab.png)
-
-Four saved iterations show the blockout, shell, claws and glowing details.
-The glow, attachment hierarchy and fixed camera are all part of the asset.
-
-### Retro isometric RPG assets
-
-Build modular 3D ruins and a rigidly articulated knight, then create a single five-view pixel-art showcase.
-
-![Ash Knight — front, side, back, three-quarter and game view](docs/img/retro-isometric-showcase.webp)
-
-*Visual target from the external prototype; regenerate the corresponding native showcase with the command below.*
-
-```bash
-cargo run --locked -p geomeshy-cli --bin geomeshy -- showcase examples/dark_fantasy/ash_knight.rhai examples/dark_fantasy/showcase.rhai -o out/retro-isometric-showcase.png
-```
-
-See [the RPG workflow](docs/dark-fantasy-rpg.md) for capabilities, export limitations and validation steps.
 
 ## Why GeoMeshy
 
@@ -80,7 +108,7 @@ Start with [AGENTS.md](AGENTS.md) and the [tool map](docs/agent-tools.md) to cho
 Install Rust stable, then build a model from the repository root:
 
 ```bash
-cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/island/island.rhai
+cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/game_assets/supply_airship.rhai
 ```
 
 The CLI writes a PNG preview, JSON checks, GLB, OBJ, STL and HTML viewer under the model's parent directory/out by default; use --out DIR to choose a different location.
@@ -89,9 +117,11 @@ Start from an example close to the requested asset:
 
 | request | example |
 | --- | --- |
-| terrain and islands | [`examples/island/island.rhai`](examples/island/island.rhai) |
+| game asset with named materials | [`examples/game_assets/`](examples/game_assets/) |
+| terrain and islands | [`examples/island/`](examples/island/) |
 | four biome diorama | [`examples/diorama/`](examples/diorama/) |
 | dark fantasy isometric RPG | [`examples/dark_fantasy/`](examples/dark_fantasy/) |
+| stylized character with face and hair | [`examples/ember_scout/`](examples/ember_scout/) |
 | stylized hero and swappable gear | [`examples/paladin/`](examples/paladin/) |
 | building | [`examples/pagoda/pagoda.rhai`](examples/pagoda/pagoda.rhai) |
 | organic guardian | [`examples/guardian/guardiao.rhai`](examples/guardian/guardiao.rhai) |
@@ -127,6 +157,10 @@ geomeshy eval <expression> -o <file.glb|obj|stl>
 geomeshy run <dir> init|candidate|accept|reject|finish|studio ...
 geomeshy compare <before.json> <after.json> [--allow-change PART]
 geomeshy critic <reference.png> <candidate.png> [--view NAME]
+geomeshy look <model> -o <file.png> [--views A,B] [--focus PART] [--angle YAW,PITCH]
+geomeshy photo <model> -o <file.png> [--yaw D] [--pitch D] [--size WxH] [--samples N]
+geomeshy turntable <model> -o <file.gif> [--frames N] [--seconds S]
+geomeshy api [TEXT]
 geomeshy tools [--query TEXT]
 geomeshy mcp --workspace <dir> [--allow-build]
 ```

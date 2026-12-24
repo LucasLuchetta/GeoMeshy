@@ -163,10 +163,23 @@ impl Image {
             .collect();
         let s: f64 = k.iter().sum();
         let k: Vec<f64> = k.iter().map(|x| x / s).collect();
-        let pass = |img: &Image, horizontal: bool| {
+        // Black pixels add nothing: only rows and columns within reach of a lit one matter.
+        let lit = |i: usize| self.px[i] != [0.0; 3];
+        let rows: Vec<usize> = (0..self.h)
+            .filter(|y| (y * self.w..(y + 1) * self.w).any(lit))
+            .collect();
+        let (Some(&y0), Some(&y1)) = (rows.first(), rows.last()) else {
+            return self.clone();
+        };
+        let cols: Vec<usize> = (0..self.w)
+            .filter(|x| rows.iter().any(|y| lit(y * self.w + x)))
+            .collect();
+        let reach = r as usize;
+        let xs = cols[0].saturating_sub(reach)..(cols[cols.len() - 1] + reach + 1).min(self.w);
+        let pass = |img: &Image, horizontal: bool, ys: std::ops::Range<usize>| {
             let mut o = Image::new(img.w, img.h, [0.0; 3]);
-            for y in 0..img.h {
-                for x in 0..img.w {
+            for y in ys {
+                for x in xs.clone() {
                     let mut acc = [0.0; 3];
                     for (i, kv) in k.iter().enumerate() {
                         let d = i as i64 - r;
@@ -175,17 +188,18 @@ impl Image {
                         } else {
                             (x, (y as i64 + d).clamp(0, img.h as i64 - 1) as usize)
                         };
-                        let p = img.get(sx, sy);
+                        let p = img.px[sy * img.w + sx];
                         for c in 0..3 {
                             acc[c] += p[c] * kv;
                         }
                     }
-                    o.set(x, y, acc);
+                    o.px[y * img.w + x] = acc;
                 }
             }
             o
         };
-        pass(&pass(self, true), false)
+        let tall = y0.saturating_sub(reach)..(y1 + reach + 1).min(self.h);
+        pass(&pass(self, true, y0..y1 + 1), false, tall)
     }
 
     /// Thick line between two points (round caps).

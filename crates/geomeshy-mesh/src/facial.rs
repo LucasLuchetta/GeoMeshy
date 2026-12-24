@@ -391,7 +391,12 @@ fn eyeball(o:FaceOptions,e:Eye,name:&str)->Mesh{
     // A single sphere with painted iris/pupil on its forward cap.
     // No coincident layered spheres or texture dependency.
     let segments=(o.segments/2).min(48);
-    let mut m=prims::sphere(e.radius,segments,segments/2,o.sclera);
+    let ball=prims::sphere(e.radius,segments,segments/2,o.sclera);
+    // One vertex per pole, so no zero-area triangles remain there.
+    let (sides,last)=(segments.max(3) as u32,(segments/2*segments.max(3)) as u32);
+    let faces=ball.f.iter().map(|t|t.map(|i|if i<sides{0}else{i.min(last)}))
+        .filter(|t|t[0]!=t[1]&&t[1]!=t[2]&&t[0]!=t[2]).collect();
+    let mut m=Mesh::new(ball.v,faces,o.sclera);
     for i in 0..m.f.len(){
         let p=m.centroid(i);
         let r=p.x.hypot(p.y)/e.radius;

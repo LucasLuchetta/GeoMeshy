@@ -35,6 +35,7 @@ Read the tool map to distinguish main features from unmerged PRs. Never assume p
 
 ## Examples
 
+- [examples/game_assets/](examples/game_assets/): airship and rock with named materials ([guide](docs/game-assets.md))
 - [examples/paladin/paladin.rhai](examples/paladin/paladin.rhai): armored hero
 - [examples/paladin/equipment.rhai](examples/paladin/equipment.rhai): sword, shield, banner
 - [examples/crab/](examples/crab/): four iterative mechanical-creature models
@@ -49,6 +50,8 @@ Read the tool map to distinguish main features from unmerged PRs. Never assume p
 - `cargo build --locked -p geomeshy-cli --bin geomeshy`
 - `cargo run --locked -p geomeshy-cli --bin geomeshy -- build path/to/model.geo`
 - `cargo run --locked -p geomeshy-cli --bin geomeshy -- render path/to/model.geo -o preview.png`
+- `geomeshy look model.rhai -o look.png`, `geomeshy photo model.rhai -o photo.png`, `geomeshy turntable model.rhai -o spin.gif`
+- `geomeshy api box`: exact signatures
 - `cargo test --locked --workspace`
 
 Model scripts execute as code. Run only trusted files.

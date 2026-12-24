@@ -12,4 +12,5 @@ geomeshy-mesh.workspace = true
 geomeshy-export.workspace = true
 serde_json.workspace = true
 png.workspace = true
+gif.workspace = true
 font8x8.workspace = true

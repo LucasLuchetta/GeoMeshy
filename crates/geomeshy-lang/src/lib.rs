@@ -34,10 +34,13 @@ use serde_json::Value;
 use geomeshy_mesh::Mesh;
 
 mod api;
+mod asset;
 mod declarative;
 pub mod discovery;
+pub mod help;
 
 pub use api::register;
+pub use asset::Asset;
 
 /// Everything a model file declares.
 #[derive(Clone, Debug, Default)]
@@ -61,6 +64,10 @@ pub struct Model {
     pub lods: Vec<(String, Mesh)>,
     pub collision: Option<Mesh>,
     pub extra: Option<Value>,
+    /// Set when `build()` returned objects: `mesh` is then only their preview.
+    pub asset: Option<Asset>,
+    /// Result of `fn data()`, saved next to the model for the game to read.
+    pub data: Option<Value>,
 }
 
 /// A fully configured sandboxed engine. `base` is the folder imports resolve from.
@@ -149,14 +156,25 @@ fn read_meta(scope: &Scope) -> Result<Meta, String> {
 }
 
 /// Readable script error; termination by the time limit reports its reason.
-fn fmt_err(err: Box<rhai::EvalAltResult>) -> String {
+fn fmt_err(err: Box<rhai::EvalAltResult>, src: &str) -> String {
     let mut cur: &rhai::EvalAltResult = &err;
+    let mut local = true;
     loop {
         match cur {
             rhai::EvalAltResult::ErrorTerminated(token, _) => return token.to_string(),
-            rhai::EvalAltResult::ErrorInFunctionCall(_, _, inner, _)
-            | rhai::EvalAltResult::ErrorInModule(_, inner, _) => cur = inner,
-            _ => return err.to_string(),
+            rhai::EvalAltResult::ErrorInFunctionCall(_, source, inner, _) => {
+                local &= source.is_empty();
+                cur = inner;
+            }
+            rhai::EvalAltResult::ErrorInModule(_, inner, _) => {
+                local = false;
+                cur = inner;
+            }
+            _ => {
+                // Positions inside imported files do not refer to `src`.
+                let src = if local { src } else { "" };
+                return help::explain(&err.to_string(), cur.position(), src);
+            }
         }
     }
 }
@@ -204,10 +222,13 @@ pub fn run_model_limited(
     limit: Option<Duration>,
 ) -> Result<Model, String> {
     let e = engine_limited(base, limit);
-    let ast = e.compile(src).map_err(|err| err.to_string())?;
+    let ast = e
+        .compile(src)
+        .map_err(|err| help::explain(&err.to_string(), err.position(), src))?;
     if !has_fn(&ast, "build", 0) {
         return Err("model must define fn build()".into());
     }
+    let fmt_err = |err| fmt_err(err, src);
     let mut scope = Scope::new();
     e.run_ast_with_scope(&mut scope, &ast).map_err(fmt_err)?;
     let meta = read_meta(&scope)?;
@@ -215,9 +236,27 @@ pub fn run_model_limited(
         e.call_fn::<Dynamic>(scope, &ast, name, args)
             .map_err(fmt_err)
     };
-    let mesh = call(&mut scope, "build", vec![])?
-        .try_cast::<Mesh>()
-        .ok_or("build() must return a mesh")?;
+    let built = call(&mut scope, "build", vec![])?;
+    let asset = asset::objects(&built)
+        .map(|o| asset::finish(o?, meta.materials.as_ref()))
+        .transpose()?;
+    let mesh = match &asset {
+        Some(a) => geomeshy_asset::preview(&a.objects, &a.materials),
+        None => {
+            let kind = built.type_name();
+            built.try_cast::<Mesh>().ok_or_else(|| {
+                format!(
+                    "build() must return a mesh, an object or a list of objects, not {kind}{}",
+                    if kind == "()" { "; remove the `;` after the last expression" } else { "" }
+                )
+            })?
+        }
+    };
+    let data = if has_fn(&ast, "data", 0) {
+        Some(to_json(&call(&mut scope, "data", vec![])?)?)
+    } else {
+        None
+    };
     let mut lods = Vec::new();
     if has_fn(&ast, "build_lods", 0) {
         let m = call(&mut scope, "build_lods", vec![])?
@@ -260,6 +299,8 @@ pub fn run_model_limited(
         lods,
         collision,
         extra,
+        asset,
+        data,
     })
 }
 
@@ -268,7 +309,7 @@ pub fn run_model_limited(
 pub fn eval_mesh(src: &str) -> Result<Mesh, String> {
     let e = engine_limited(None, Some(Duration::from_secs(300)));
     e.eval::<Dynamic>(src)
-        .map_err(fmt_err)?
+        .map_err(|err| fmt_err(err, src))?
         .try_cast::<Mesh>()
         .ok_or_else(|| "script must evaluate to a mesh".into())
 }
@@ -283,9 +324,9 @@ pub fn load_skin(path:&Path)->Result<geomeshy_mesh::rig::Skin,String>{
     let ast=e.compile(&src).map_err(|e|located(path,e))?;
     if !has_fn(&ast,"build_skin",0){return Err(located(path,"model must define fn build_skin()"));}
     let mut scope=Scope::new();
-    e.run_ast_with_scope(&mut scope,&ast).map_err(fmt_err)?;
+    e.run_ast_with_scope(&mut scope,&ast).map_err(|e|fmt_err(e,&src))?;
     e.call_fn::<Dynamic>(&mut scope,&ast,"build_skin",())
-        .map_err(fmt_err)?.try_cast::<geomeshy_mesh::rig::Skin>()
+        .map_err(|e|fmt_err(e,&src))?.try_cast::<geomeshy_mesh::rig::Skin>()
         .ok_or_else(||located(path,"build_skin() must return a Skin"))
 }
 
@@ -299,13 +340,13 @@ pub fn load_animated_skin(path:&Path)->Result<(geomeshy_mesh::rig::Skin,Vec<geom
     let ast=e.compile(&src).map_err(|e|located(path,e))?;
     if !has_fn(&ast,"build_skin",0){return Err(located(path,"model must define fn build_skin()"));}
     let mut scope=Scope::new();
-    e.run_ast_with_scope(&mut scope,&ast).map_err(fmt_err)?;
+    e.run_ast_with_scope(&mut scope,&ast).map_err(|e|fmt_err(e,&src))?;
     let skin=e.call_fn::<Dynamic>(&mut scope,&ast,"build_skin",())
-        .map_err(fmt_err)?.try_cast::<geomeshy_mesh::rig::Skin>()
+        .map_err(|e|fmt_err(e,&src))?.try_cast::<geomeshy_mesh::rig::Skin>()
         .ok_or_else(||located(path,"build_skin() must return a Skin"))?;
     let clips=if has_fn(&ast,"build_animations",0){
         let values=e.call_fn::<Dynamic>(&mut scope,&ast,"build_animations",())
-            .map_err(fmt_err)?.try_cast::<rhai::Array>()
+            .map_err(|e|fmt_err(e,&src))?.try_cast::<rhai::Array>()
             .ok_or_else(||located(path,"build_animations() must return an array of AnimationClip"))?;
         if values.len()>32{return Err(located(path,"at most 32 animation clips"));}
         values.into_iter().map(|v|v.try_cast::<geomeshy_mesh::rig::AnimationClip>()

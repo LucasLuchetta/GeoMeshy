@@ -22,6 +22,14 @@ impl Vec3 {
     pub const fn new(x: f64, y: f64, z: f64) -> Self {
         Vec3 { x, y, z }
     }
+    /// The same value on every axis.
+    pub const fn splat(v: f64) -> Self {
+        Vec3::new(v, v, v)
+    }
+    /// Component `k` is `f(k)`.
+    pub fn from_fn(f: impl Fn(usize) -> f64) -> Self {
+        Vec3::new(f(0), f(1), f(2))
+    }
     pub fn dot(self, o: Vec3) -> f64 {
         self.x * o.x + self.y * o.y + self.z * o.z
     }

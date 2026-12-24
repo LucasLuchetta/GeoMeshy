@@ -1,0 +1,76 @@
+# Game assets: objects, named materials, one script
+
+The asset kit builds props, ships, buildings and rocks the way a Blender Python script
+does, without Blender: parts with bevels, vertex colors, ray-cast occlusion, sharp edges by
+angle, and a GLB with **one node per object and one primitive per named material**. Your
+engine binds shaders and textures by material name.
+
+```rhai
+const TITLE = "Crate";
+const MATERIALS = #{
+    wood: #{ color: 0xb07a4c, roughness: 0.75 },
+    iron: #{ color: 0x5a6070, metallic: 0.7, roughness: 0.45 },
+};
+
+fn build() {
+    let o = object("crate");
+    o.box([0, 0.5, 0], [1, 1, 1], "wood", #{ bevel: 0.04, jitter: 0.01 });
+    for y in [0.12, 0.88] { o.box([0, y, 0], [1.06, 0.1, 1.06], "iron", #{ bevel: 0.02 }); }
+    o.finish(#{ ao: 0.7, ao_distance: 1.0, ground: 0 })
+}
+```
+
+`build()` returns one object or a list. `geomeshy api asset` prints every signature and
+option of the installed version; an unknown option or material name is an error that lists
+the valid ones.
+
+## Loop
+
+```sh
+geomeshy look model.rhai -o look.png                          # one row per object, seconds
+geomeshy look model.rhai -o close.png --focus chest/iron      # frame one part
+geomeshy photo model.rhai -o photo.png --yaw 35 --pitch -18   # path-traced still
+geomeshy turntable model.rhai -o spin.gif                     # looping GIF
+geomeshy build model.rhai --out out                           # GLB, OBJ, STL, HTML, PNG, JSON
+```
+
+Over MCP, `preview_model` takes the script inline and returns the image with the report.
+Write the whole model first, look at it, then fix everything the image shows in one pass.
+
+## From Blender
+
+| Blender | Kit |
+| --- | --- |
+| Extrude an outline | `o.plate(outline, depth, mat, #{ bevel })` |
+| Extrude along a path, Curve + bevel | `o.tube(points, radii, mat, #{ segs })` |
+| Spin / Screw | `o.lathe(profile, mat, #{ segs })` |
+| Loop cuts on a shaped surface | `o.grid(rows, mat, #{ away, toward or along })`: more rows, more cuts |
+| Bevel | `bevel:` on `box` and `plate` |
+| Mirror | `o.mirror("z")` |
+| Array, instances | `for` with `o.add(other, #{ at, rot, scale })` |
+| Voxel Remesh + Smooth + Decimate | `blob(balls, voxel, #{ smooth, triangles })` |
+| Decimate | `mesh.decimate_qem(n)` |
+| Noise, Voronoi | `perlin3(p)`, `voronoi3(p)` (`d1`, `d2`, `cell`) |
+| Bisect | `o.cut(point, normal)` |
+| Shade smooth by angle | `finish(#{ sharp_angle: 38 })` |
+| Apply scale | not needed: coordinates are final, in meters |
+| Object origin | model around the pivot, then `o.place([x, y, z])` |
+| UV unwrap | not exported by the kit; use triplanar shaders or vertex colors |
+
+Any `Mesh` from the rest of the API (SDF, terrain, anatomy, cloth) joins an object with
+`o.mesh(mesh, mat, #{ color: |p, n| ... })`.
+
+## Notes
+
+- Meters, Y up, +Z front. Rotations are degrees, `rot(x, y, z)`, applied Z, X, Y.
+- `box`, `lathe`, `tube`, `plate`, `crystal` face outward by construction. A `grid` is a
+  sheet: say which side is out.
+- `1 / 4` is `0` in Rhai. Write `1.0 / 4.0` or `frac(1, 4)`.
+- Colors are sRGB, per part (`color`) or per vertex (`colors`); GLB stores them linear.
+- `fn data()` returns a map saved as `<name>.data.json`: sockets, sail corners, spawn points.
+- The report lists triangles, open edges and inverted shells per object. Open edges are
+  normal for sheets such as feathers and sails.
+- `photo` is a presentation render with two light bounces, not a reference renderer.
+
+Examples: [supply airship](../examples/game_assets/supply_airship.rhai),
+[sky rock](../examples/game_assets/sky_rock.rhai).
