@@ -36,6 +36,10 @@ impl Asset {
             .map(|o| (o.name.clone(), asset::preview(std::slice::from_ref(o), &self.materials)))
             .collect()
     }
+    /// Every object at its node position, as exported.
+    pub fn assembled(&self) -> Mesh {
+        asset::assembled(&self.objects, &self.materials)
+    }
     /// Per-object numbers, plus warnings for defects that previews hide.
     pub fn report(&self) -> (Value, Vec<String>) {
         let mut warnings = Vec::new();

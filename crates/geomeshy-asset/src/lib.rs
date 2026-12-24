@@ -266,8 +266,18 @@ impl Object {
 }
 
 /// Mesh for previews and geometry checks: layers are `object/material`, colors are
-/// multiplied by the material color. Objects that overlap are laid out along X.
+/// multiplied by the material color. Objects that overlap are laid out along X, unless
+/// the script placed them, in which case the scene is shown assembled.
 pub fn preview(baked: &[Baked], materials: &[Material]) -> Mesh {
+    lay_out(baked, materials, baked.iter().all(|b| b.place == Vec3::ZERO))
+}
+
+/// The scene as exported: every object at its node position.
+pub fn assembled(baked: &[Baked], materials: &[Material]) -> Mesh {
+    lay_out(baked, materials, false)
+}
+
+fn lay_out(baked: &[Baked], materials: &[Material], may_spread: bool) -> Mesh {
     let mut out = Mesh {
         groups: Some(Vec::new()),
         ..Default::default()
@@ -280,7 +290,7 @@ pub fn preview(baked: &[Baked], materials: &[Material]) -> Mesh {
             al < bh && bl < ah
         })
     };
-    let spread = (0..bounds.len())
+    let spread = may_spread && (0..bounds.len())
         .any(|i| (i + 1..bounds.len()).any(|j| overlap(&bounds[i], &bounds[j])));
     let mut x = 0.0;
     for (b, (lo, hi)) in baked.iter().zip(&bounds) {
@@ -289,7 +299,7 @@ pub fn preview(baked: &[Baked], materials: &[Material]) -> Mesh {
             x += (hi.x - lo.x) * 1.12;
             o
         } else {
-            Vec3::ZERO
+            b.place
         };
         let base = out.v.len() as u32;
         out.v.extend(b.v.iter().map(|p| *p + off));

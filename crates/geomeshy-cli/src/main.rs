@@ -270,7 +270,7 @@ fn cmd_look(a: &Args) -> Result<ExitCode, String> {
         o.views = v.clone();
     }
     if a.has("views") || a.has("angle") {
-        o.views = a.one("views").into_iter().flat_map(|v| v.split(',')).map(|s| s.trim().to_string()).collect();
+        o.views = a.one("views").map(split_views).unwrap_or_default();
         o.views.extend(a.many("angle"));
     }
     if let Some(s) = a.one("size") {
@@ -321,7 +321,10 @@ fn cmd_photo(a: &Args, turn: bool) -> Result<ExitCode, String> {
         o.sun = geomeshy_core::Vec3::new(f[0], f[1], f[2]);
     }
     if let Some(f) = a.one("focus") {
-        o.frame = Some(geomeshy_render::focus_frame(&m.mesh, f)?);
+        o.frame = Some(match &m.asset {
+            Some(s) => geomeshy_render::focus_frame(&s.assembled(), f)?,
+            None => geomeshy_render::focus_frame(&m.mesh, f)?,
+        });
     }
     let mut scene = geomeshy_workflow::photo_scene(&m, a.one("object"))?;
     let bytes = if turn {
@@ -501,7 +504,33 @@ fn cmd_mcp(a: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// `front,35,-20,back` -> `front`, `35,-20`, `back`.
+fn split_views(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut yaw: Option<&str> = None;
+    for part in text.split(',').map(str::trim) {
+        match yaw.take() {
+            Some(y) if part.parse::<f64>().is_ok() => out.push(format!("{y},{part}")),
+            Some(y) => out.extend([y.to_string(), part.to_string()]),
+            None if part.parse::<f64>().is_ok() => yaw = Some(part),
+            None => out.push(part.to_string()),
+        }
+    }
+    out.extend(yaw.map(String::from));
+    out
+}
+
 fn main() -> ExitCode {
+    // Scripts may recurse; the default 1 MB stack on Windows ends before the script limit.
+    std::thread::Builder::new()
+        .stack_size(256 << 20)
+        .spawn(run)
+        .ok()
+        .and_then(|t| t.join().ok())
+        .unwrap_or(ExitCode::FAILURE)
+}
+
+fn run() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = raw.first().cloned() else {
         eprint!("{HELP}");
@@ -515,6 +544,10 @@ fn main() -> ExitCode {
         }
         "--version" | "-V" => {
             println!("geomeshy {}", env!("CARGO_PKG_VERSION"));
+            Ok(ExitCode::SUCCESS)
+        }
+        _ if rest.iter().any(|a| a == "--help" || a == "-h") => {
+            print!("{HELP}");
             Ok(ExitCode::SUCCESS)
         }
         _ => {
@@ -549,5 +582,14 @@ fn main() -> ExitCode {
             eprintln!("error: {e}");
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn views_keep_angle_pairs() {
+        assert_eq!(super::split_views("front, 35,-20,back"), ["front", "35,-20", "back"]);
+        assert_eq!(super::split_views("side"), ["side"]);
     }
 }
