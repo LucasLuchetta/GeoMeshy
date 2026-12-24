@@ -4,7 +4,7 @@ Opt-in third style, separate from studio and the legacy toon. Use it for
 stylized characters, RPG portraits and sprite renders without adding triangles.
 
 ```sh
-geomeshy render examples/dark_fantasy/ash_knight.rhai -o knight.png --style toon-advanced --line 2 --ink 0.95 --size 512 --view three_quarter
+geomeshy render examples/paladin/iter_02_paladin.rhai -o paladin.png --style toon-advanced --size 800x1000 --view 25,-6
 ```
 
 | Control | Meaning |

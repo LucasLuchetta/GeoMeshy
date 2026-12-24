@@ -257,9 +257,11 @@ fn cmd_render(a: &Args) -> Result<ExitCode, String> {
     if scale.is_some() && a.one("ss").is_some_and(|v| v != "1") {
         return Err("pixel rendering requires --ss 1".into());
     }
+    // Objects stay where the script put them, as in `photo` and the exported GLB.
+    let mesh = m.asset.as_ref().map_or_else(|| m.mesh.clone(), |a| a.assembled());
     let img = match scale {
-        Some(scale) => pixel::render_pixel(&m.mesh, &o, scale)?,
-        None => render(&m.mesh, &o),
+        Some(scale) => pixel::render_pixel(&mesh, &o, scale)?,
+        None => render(&mesh, &o),
     };
     img.save(Path::new(out))
         .map_err(|e| e.to_string())?;
