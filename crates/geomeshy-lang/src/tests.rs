@@ -965,3 +965,62 @@ fn scene_and_camera_reach_the_model() {
     let c = m.mesh.v.iter().fold(0.0, |a, p| a + p.x) / m.mesh.v.len() as f64;
     assert!(c.abs() < 1.5, "{c}");
 }
+
+#[test]
+fn hidden_faces_and_uv_report_from_scripts() {
+    let nested = "join([box(1, 1, 1), box(0.2, 0.2, 0.2)])";
+    assert_eq!(eval_mesh(nested).unwrap().f.len(), 24);
+    assert_eq!(eval_mesh(&format!("{nested}.remove_hidden()")).unwrap().f.len(), 12);
+    let e = eval_mesh(&format!("{nested}.remove_hidden(#{{ ray: 8 }})")).unwrap_err();
+    assert!(e.contains("rays, spacing"), "{e}");
+    let m = run_model(
+        r#"
+        fn build() {
+            let r = box(1, 1, 1).uv_report(#{ size: 256 });
+            if !r.ok || r.faces != 12 || r.overlap_texels != 0 { throw "uv report: " + r; }
+            if join([box(1, 1, 1), box(0.2, 0.2, 0.2)]).hidden_faces(#{}).len() != 12 { throw "hidden faces"; }
+            let o = object("crate");
+            o.remove_hidden();
+            o.box([0, 0, 0], [1, 1, 1], "wood");
+            o.box([0, 0, 0], [0.2, 0.2, 0.2], "wood"); // added later, still removed
+            o
+        }
+        "#,
+        None,
+    )
+    .unwrap();
+    let asset = m.asset.unwrap();
+    assert_eq!(asset.objects[0].f.len(), 12);
+    let (report, warnings) = asset.report();
+    assert_eq!(report["crate"]["hidden_removed"], 12);
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
+
+#[test]
+fn hidden_and_uv_options_are_listed_apart() {
+    let options = |name: &str| {
+        let all = help::signatures().iter().filter(|s| s.name == name);
+        all.flat_map(|s| s.options.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(options("hidden_faces"), ["rays", "spacing", "ground", "backfaces"]);
+    assert_eq!(options("uv_report"), ["size", "padding", "hard_angle", "max_stretch"]);
+}
+
+#[test]
+fn detailed_version_is_optional_and_checked() {
+    let dir = std::env::temp_dir().join(format!("gm-high-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let high = |src: &str| {
+        let p = dir.join("m.rhai");
+        std::fs::write(&p, src).unwrap();
+        load_high(&p, None)
+    };
+    let low = "fn build() { box(1, 1, 1) }";
+    assert!(high(low).unwrap().is_none());
+    assert_eq!(high(&format!("{low} fn build_high() {{ sphere(1, 8, 6) }}")).unwrap().unwrap().0.f.len(), 96);
+    let object = r#"fn build_high() { let o = object("a"); o.box([0, 0, 0], [1, 1, 1], "wood"); o }"#;
+    assert_eq!(high(&format!("{low} {object}")).unwrap().unwrap().1.unwrap().objects.len(), 1);
+    let e = high(&format!("{low} fn build_high() {{ 3 }}")).unwrap_err();
+    assert!(e.contains("build_high() must return"), "{e}");
+    std::fs::remove_dir_all(dir).unwrap();
+}

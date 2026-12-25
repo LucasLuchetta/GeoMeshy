@@ -36,6 +36,8 @@ fn route(group: &str) -> Route {
         "facial_edit" => ("Facial editing and morph targets", "face facial rosto expression expressao morph blendshape landmark symmetry simetria fit retouch editar", "docs/mesh-modifiers.md#facial-editing", &["examples/mesh_modifiers/facial_surface_study.rhai"]),
         "refinement" => ("Surface refinement and local polish", "smooth smoothing suavizar suavizacao alisar polish polir acabamento spikes pontas pontudo rugoso rough noise irregular faceted serrilhado brush pincel mask mascara volume detail artistic artistico refinamento acabamento jaw mandibula planos flatten scrape clay pinch sharpen grooves sulcos mechas folds dobras seam costura subdivision subdivisao layers camadas curvature curvatura anisotropic level zero nivel base mesh lowpoly low-poly proporcao silhueta joint continuity articulacao continuidade juncoes fairing dihedral screened smoothing", "docs/mesh-modifiers.md#surface-refinement-engine", &["examples/mesh_modifiers/surface_refinement_study.rhai", "examples/mesh_modifiers/adaptive_refinement_study.rhai", "examples/mesh_modifiers/multiscale_refinement_study.rhai", "examples/mesh_modifiers/artistic_refinement_study.rhai", "examples/mesh_modifiers/level_zero_face.rhai", "examples/skeleton/topographic_human_body_v3_comparison.rhai"]),
         "repair" => ("Mesh repair and contact diagnostics", "repair reparo consertar buracos holes hole intersection intersecao manifold winding degenerate sanitize defects", "docs/mesh-modifiers.md#mesh-repair-engine", &["examples/mesh_modifiers/mesh_repair_study.rhai"]),
+        "optimize" => ("Remove faces nobody can see", "hidden escondidas escondidos ocultas ocultos invisible invisivel invisiveis buried interior inside internal faces remove remover cull culling optimize otimizar economizar triangulos triangles budget", "docs/texture-baking.md#hidden-faces", &["examples/game_assets/baked_shield.rhai"]),
+        "uv" => ("Automatic UV atlas and texture baking", "uv uvs unwrap atlas chart seam bake baking assar texture textura texturas textured texturizado normal map mapa normals normais ao ambient occlusion oclusao color cor texel density padding high poly highpoly png", "docs/texture-baking.md", &["examples/game_assets/baked_shield.rhai"]),
         _ => ("Additional Rhai registrations", "", "docs/agent-tools.md#rhai-tool-map", &[]),
     };
     Route { title, keywords, docs, examples }
@@ -135,6 +137,7 @@ mod tests {
             ("rosto", "facial"), ("remover pontas", "refinement"),
             ("buracos", "repair"), ("cabelo", "strands"), ("tecido", "cloth"),
             ("mesh_union", "sdf"), ("navio com material", "asset"), ("sdf::sphere", "sdf"), ("morph_target", "facial_edit"),
+            ("normal map", "uv"), ("bake de textura", "uv"), ("remover faces escondidas", "optimize"),
         ] {
             let result = discover(query);
             assert!(result["categories"].as_array().unwrap().iter().any(|v| v["id"] == expected), "{query}: {result}");

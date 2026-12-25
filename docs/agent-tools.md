@@ -25,6 +25,7 @@ For an explicit request to reconstruct a reference mesh from an RGBA image on CP
 | [geomeshy-render](../crates/geomeshy-render/src/lib.rs) | CPU renders; beauty.rs for browser PBR |
 | [geomeshy-validation](../crates/geomeshy-validation/src/lib.rs) | Geometry reports, quality comparisons, plan gates, image critic |
 | [geomeshy-export](../crates/geomeshy-export/src/lib.rs) | GLB/OBJ/STL; assets.rs for authored rigs/LODs/collision |
+| [geomeshy-bake](../crates/geomeshy-bake/src/lib.rs) | Color, occlusion and normal maps, textured GLB; the UV atlas is in geomeshy-mesh `uv.rs` |
 | [geomeshy-workflow](../crates/geomeshy-workflow/src/lib.rs) | Build outputs; run.rs for revisions, studio.rs for inspection |
 | [geomeshy-mcp](../crates/geomeshy-mcp/src/lib.rs) | Local stdio tools and argument schemas |
 | [examples](../examples/) | Working source recipes; read the nearest model before inventing a new one |
@@ -41,6 +42,9 @@ From the repository root, run `cargo run --locked -p geomeshy-cli --bin geomeshy
 | `build MODEL --out out/candidate` | Build .geo or .rhai; writes model-stem PNG, JSON, GLB, OBJ, STL and HTML |
 | `render MODEL -o out/front.png --view front` | Single fixed view; also supports size, style, sun, background |
 | `beauty MODEL -o out/beauty.png` | Browser-based PBR shot (Chrome/Edge, GEOMESHY_BROWSER); draws the full scene when the model declares `SCENE` ([scenes](scene.md)) |
+| `uv MODEL -o out/layout.png` | Automatic UV layout and quality report ([texture baking](texture-baking.md)) |
+| `bake MODEL --out out --remove-hidden` | Textured GLB, color/AO/normal PNGs and report; the normal map needs `fn build_high()` |
+| `beauty MODEL.glb -o out/beauty.png` | PBR shot of a finished GLB with its own materials and textures |
 | `eval 'box(1, 1, 1)' -o out/cube.glb` | Quick Rhai expression; optional --png FILE |
 | `compare BEFORE.json AFTER.json --allow-change PART` | Part regression; repeat allow-change or use allow-removal explicitly |
 | `critic REFERENCE.png CANDIDATE.png --view front` | Image diagnostics; use aligned images; optional --landmarks FILE |
@@ -71,6 +75,7 @@ MCP: initialize, call tools/list and use the advertised schemas. All file argume
 | api_reference | (query: string): exact signatures and options | Read |
 | preview_model | inline source or path; returns a PNG and the report, writes nothing | `--allow-build` |
 | build_model | path; writes GLB, OBJ, STL, HTML, PNG, JSON | `--allow-build` |
+| bake_model | model (out, size, remove_hidden, ao_in_color); writes the textured GLB, maps and report, returns the UV layout | `--allow-build` |
 | run_status | run | Read |
 | inspect_revision | run, revision | Read |
 | init_run | run, plan | Write |
@@ -79,7 +84,7 @@ MCP: initialize, call tools/list and use the advertised schemas. All file argume
 | finish_run | run | Write |
 | open_studio | run | Write |
 
-Discovery is read-only and does not invoke the returned Rhai functions. No generic MCP tool for arbitrary Rhai operations, image generation or texture baking is implied. Use the corresponding CLI/API instead. Keep the server local and run trusted scripts only.
+Discovery is read-only and does not invoke the returned Rhai functions. No generic MCP tool for arbitrary Rhai operations, or image generation is implied. Use the corresponding CLI/API instead. Keep the server local and run trusted scripts only.
 
 ## Retro RPG workflow
 
@@ -101,6 +106,7 @@ Use [api.rs](../crates/geomeshy-lang/src/api.rs) to check overloaded signatures 
 | Curves / profiles / skeleton | bezier_curve, catmull_rom, bspline, resample_curve, curve_length, ellipse_profile, superellipse_profile, rect_profile, profile, sweep_profile, sweep_profile_open, loft, skeleton_graph (node, edge, chain, profile, mirror_x, build, skin_wrap, skin_field) — see [skeleton-graph.md](skeleton-graph.md) |
 | Volumetric mesh operations | mesh_to_sdf, mesh_to_udf, mesh_union, mesh_difference, mesh_intersection, mesh_smooth_union, mesh_union_many, voxel_remesh, mesh_offset, mesh_shell, mesh_thicken, sdf::volume_grid, grid_extract |
 | Spatial queries | bvh, nearest_surface, raycast, shrinkwrap, project_along, surface_correspondence, transfer_face_colors — see [mesh modifiers](mesh-modifiers.md#spatial-queries-bvh) |
+| Hidden faces / UV quality | remove_hidden, hidden_faces, uv_report — see [texture baking](texture-baking.md) |
 | Surface detail (no UVs) | displace, displace_noise, noise3, fbm3, grain, occlusion |
 | Guide-based strands | blend_guides, curl_guide, project_guide_root, strand_guides, hair_lock, hair_ribbon, hair_bundle |
 | Cloth simulation | cloth_state, pin_rest, pin_vertex, unpin_vertex, cloth_simulate, cloth_mesh, cloth_position, cloth_metrics |
@@ -113,7 +119,7 @@ Use [api.rs](../crates/geomeshy-lang/src/api.rs) to check overloaded signatures 
 | Architecture | arch::hall, wall, watchtower, house, pagoda (all in arch:: module) |
 | Inspection | check(mesh), penetration (check signature), mesh.triangles, mesh.vertex_count |
 
-Mesh modifier semantics, bounds and examples: [mesh-modifiers.md](mesh-modifiers.md). Subdivision increases geometry, patterns duplicate geometry, and closed topology does not prove lack of self-intersections. No automatic quad retopology or general UV unwrap is documented. Skeletal deformation is available through the explicit Skin API. The new volumetric mesh CSG is sampled, not exact triangle-mesh CSG.
+Mesh modifier semantics, bounds and examples: [mesh-modifiers.md](mesh-modifiers.md). Subdivision increases geometry, patterns duplicate geometry, and closed topology does not prove lack of self-intersections. No automatic quad retopology is documented. UVs are automatic and exist only in [baked output](texture-baking.md). Skeletal deformation is available through the explicit Skin API. The new volumetric mesh CSG is sampled, not exact triangle-mesh CSG.
 
 Recipe selection:
 
@@ -124,6 +130,7 @@ Recipe selection:
 | Revisions and imported modules | [crab iteration 03](../examples/crab/iter_03_claws.rhai) |
 | Armor and separate equipment | [paladin](../examples/paladin/paladin.rhai), [equipment](../examples/paladin/equipment.rhai) |
 | Organic creature | [guardian](../examples/guardian/guardiao.rhai), [animals](../examples/animals/) |
+| Baked textures from a detailed version | [baked shield](../examples/game_assets/baked_shield.rhai) |
 | Modifier demos | [showcase](../examples/mesh_modifiers/showcase.rhai), [topology](../examples/mesh_modifiers/topology.rhai) |
 | Terrain / village | [island](../examples/island/island.rhai), [diorama](../examples/diorama/diorama.rhai) |
 | Architecture | [pagoda](../examples/pagoda/pagoda.rhai) |

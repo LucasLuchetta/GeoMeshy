@@ -7,8 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use geomeshy_export::{base64, to_glb};
-use geomeshy_mesh::Mesh;
+use geomeshy_export::base64;
 use serde_json::{json, Map, Value};
 
 use crate::Image;
@@ -87,7 +86,7 @@ impl Default for Shot {
     }
 }
 
-pub fn shot(m: &Mesh, out: &Path, s: &Shot) -> Result<PathBuf, String> {
+pub fn shot(glb: &[u8], out: &Path, s: &Shot) -> Result<PathBuf, String> {
     let mut job = json!({
         "width": s.size.0, "height": s.size.1, "yaw": s.yaw, "pitch": s.pitch, "fov": 30,
         "sun": [-0.5, 0.8, 0.45], "sky": ["#7fb6e0", "#dcecf2"], "exposure": 1.05, "sunPower": 3.0,
@@ -100,7 +99,7 @@ pub fn shot(m: &Mesh, out: &Path, s: &Shot) -> Result<PathBuf, String> {
     if let Some(scene) = &s.scene {
         job["scene"] = scene.clone();
     }
-    job["glb"] = json!(base64(&to_glb(m)));
+    job["glb"] = json!(base64(glb));
 
     let tmp = std::env::temp_dir().join(format!(
         "geomeshy-beauty-{}-{}",

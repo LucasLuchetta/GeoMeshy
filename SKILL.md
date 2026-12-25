@@ -21,6 +21,27 @@ For props, ships, buildings and rocks that go to an engine, use the
 `plate`, `grid`, `blob`, `finish`. Write the whole model, then `geomeshy look`
 (or MCP `preview_model`, which returns the image) and `--focus` for close-ups.
 
+## Mesh, normal map or color?
+
+Before modeling a detail, decide where it belongs:
+
+1. **Mesh** when it changes the silhouette, casts a shadow you notice, moves or is touched.
+2. **Normal map** when it only changes how light falls: grooves, seams, rivets, small
+   bevels, engraving, grain. Model it in `fn build_high()` and run `geomeshy bake`.
+3. **Color** when it is flat: paint, stains, wood tone, emblems.
+
+Judge at the game camera: a bump under about two pixels there is not mesh. If the target
+takes no textures, use mesh or vertex color only. Finish with:
+
+```bash
+geomeshy bake model.rhai --out out --remove-hidden
+geomeshy beauty out/model_baked.glb -o out/beauty.png
+```
+
+Then read `<name>_bake.json` (`uv.ok`, `texels_without_detail`, `warnings`) and look at the
+textured model. Rules, options and limits: [texture baking](docs/texture-baking.md); example:
+[baked shield](examples/game_assets/baked_shield.rhai).
+
 ## Compact declarative models
 
 Use `.geo` for named boxes, rounded boxes, spheres, cylinders, cones, capsules
@@ -101,6 +122,9 @@ silhouette, material separation, attachments and the intended game camera.
 | hair and clothing | `hair_bundle`, `strand_guides`, `cloth_state`, `cloth_simulate` |
 | organic volumes | `sdf::ellipsoid`, `sdf::capsule`, `sdf::smooth`, `sdf::mesh` |
 | repeatable scenery | `scenery::tree`, `scenery::pine`, `scenery::rocks`, `scenery::island` |
+| small relief without triangles | `fn build_high()` + `geomeshy bake` ([guide](docs/texture-baking.md)) |
+| texture atlas quality | `geomeshy uv`, `uv_report` |
+| buried faces of assembled parts | `remove_hidden`, `hidden_faces` |
 | surface markings | `paint_where`, projected mesh patches |
 | presentation | `render` for sheets, `beauty` for a PBR shot |
 

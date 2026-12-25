@@ -34,12 +34,16 @@ sun.castShadow = true; sun.shadow.mapSize.set(4096, 4096);
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03; sun.shadow.radius = 3;
 s.add(sun); s.add(sun.target);
 
+// Headless capture waits for <img> decoding but not for createImageBitmap: without this
+// a textured .glb is captured before its first render.
+if (J.materials) window.createImageBitmap = undefined;
 const bin = Uint8Array.from(atob(J.glb), c => c.charCodeAt(0)).buffer;
 new GLTFLoader().parse(bin, '', gl => {
   gl.scene.traverse(o => {
     if (!o.isMesh) return;
     const smooth = o.userData?.smooth || o.parent?.userData?.smooth;
-    o.material = new THREE.MeshStandardMaterial({vertexColors: true, roughness: J.roughness ?? 0.92,
+    // A finished .glb brings its own materials and textures.
+    if (!J.materials) o.material = new THREE.MeshStandardMaterial({vertexColors: true, roughness: J.roughness ?? 0.92,
                                                  metalness: 0, flatShading: !smooth});
     o.castShadow = true; o.receiveShadow = true;
   });

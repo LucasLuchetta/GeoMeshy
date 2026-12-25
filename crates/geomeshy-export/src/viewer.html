@@ -24,7 +24,7 @@ const o=new OrbitControls(c,r.domElement);o.enableDamping=true;
 const clock=new THREE.Clock();let mixer=null;
 const bin=Uint8Array.from(atob("{b64}"),ch=>ch.charCodeAt(0)).buffer;
 new GLTFLoader().parse(bin,'',gl=>{
-  gl.scene.traverse(m=>{if(m.isMesh){m.material.vertexColors=true;}});
+  gl.scene.traverse(m=>{if(m.isMesh&&m.geometry.attributes.color){m.material.vertexColors=true;}});
   s.add(gl.scene);
   if(gl.animations.length){mixer=new THREE.AnimationMixer(gl.scene);mixer.clipAction(gl.animations[0]).play();}
   const b=new THREE.Box3().setFromObject(gl.scene),z=b.getSize(new THREE.Vector3()),m=b.getCenter(new THREE.Vector3());

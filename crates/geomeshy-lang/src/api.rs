@@ -1343,6 +1343,8 @@ pub fn register(e: &mut Engine) {
     register_facial_edit(e);
     register_refinement(e);
     register_repair(e);
+    register_optimize(e);
+    register_uv(e);
     register_deform(e);
     register_rig(e);
     register_animation(e);
@@ -2621,6 +2623,57 @@ fn register_refinement(e:&mut Engine){
     e.register_fn("smooth_colors",|m:&mut Mesh,o:Map,sigma:Dynamic|->Res<Mesh>{
         serr(m.smooth_colors(&options(o)?,num(&sigma)?))
     });
+}
+
+/// Options of `hidden_faces` and `remove_hidden`.
+pub(crate) fn hidden_options(o: Map) -> Res<geomeshy_mesh::hidden::HiddenOptions> {
+    let mut opt = geomeshy_mesh::hidden::HiddenOptions::default();
+    for (k, v) in &o {
+        match k.as_str() {
+            "rays" => opt.rays = count(v, "rays")?,
+            "spacing" => opt.spacing = num(v)?,
+            "ground" => opt.ground = Some(num(v)?),
+            "backfaces" => opt.backfaces = v.as_bool().map_err(|_| "backfaces must be true or false")?,
+            other => return err(format!("remove_hidden: unknown option '{other}'; options: rays, spacing, ground, backfaces")),
+        }
+    }
+    Ok(opt)
+}
+
+fn register_optimize(e: &mut Engine) {
+    // Faces no ray from outside can reach: buried in other parts or sealed inside.
+    e.register_fn("remove_hidden", |m: &mut Mesh| -> Res<Mesh> { serr(m.remove_hidden(&Default::default())) });
+    e.register_fn("remove_hidden", |m: &mut Mesh, options: Map| -> Res<Mesh> {
+        serr(m.remove_hidden(&hidden_options(options)?))
+    });
+    e.register_fn("hidden_faces", |m: &mut Mesh, options: Map| -> Res<Array> {
+        let ids = serr(geomeshy_mesh::hidden::hidden_faces(m, &hidden_options(options)?))?;
+        Ok(ids.into_iter().map(|i| Dynamic::from(i as INT)).collect())
+    });
+}
+
+fn register_uv(e: &mut Engine) {
+    use geomeshy_mesh::uv::{unwrap, UvOptions};
+    fn uv_options(o: Map) -> Res<UvOptions> {
+        let mut opt = UvOptions::default();
+        for (k, v) in &o {
+            match k.as_str() {
+                "size" => opt.size = count(v, "size")?,
+                "padding" => opt.padding = count(v, "padding")?,
+                "hard_angle" => opt.hard_angle = num(v)?,
+                "max_stretch" => opt.max_stretch = num(v)?,
+                other => return err(format!("uv_report: unknown option '{other}'; options: size, padding, hard_angle, max_stretch")),
+            }
+        }
+        Ok(opt)
+    }
+    fn report(m: &Mesh, o: &UvOptions) -> Res<Dynamic> {
+        let r = serr(unwrap(m, o).and_then(|u| u.report(m)))?;
+        rhai::serde::to_dynamic(geomeshy_validation::check::uv_report(&r))
+    }
+    // Quality of the automatic atlas `geomeshy bake` would make; the mesh does not change.
+    e.register_fn("uv_report", |m: &mut Mesh| -> Res<Dynamic> { report(m, &Default::default()) });
+    e.register_fn("uv_report", |m: &mut Mesh, options: Map| -> Res<Dynamic> { report(m, &uv_options(options)?) });
 }
 
 fn register_repair(e:&mut Engine){

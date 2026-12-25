@@ -55,6 +55,8 @@ result carries its `signatures`; read the linked example for constraints.
 | Level-zero base mesh, low-poly shape preservation, principal curvatures | `build_base_mesh`, `curvature_report`, `curvature_mask`, `curvature_relax` | [level-zero face](../examples/mesh_modifiers/level_zero_face.rhai), [shape study](../examples/mesh_modifiers/level_zero_shape_study.rhai), [contracts](mesh-modifiers.md#level-zero-base-mesh-and-curvature) |
 | Artistic finish, jaw planes, grooves, local resolution, hard color edges | `sculpt_flatten`, `sculpt_scrape`, `sculpt_clay`, `sculpt_pinch`, `sculpt_sharpen`, `sculpt_grooves`, `sculpt_layer`, `subdivide_detail`, `material_boundary_mask`, `paint_masked_hard` | [artistic study](../examples/mesh_modifiers/artistic_refinement_study.rhai), [contracts](mesh-modifiers.md#advanced-artistic-refinement) |
 | Holes, invalid faces, overlap | `repair_audit`, `sanitize_mesh`, `repair_winding`, `self_intersections`, `fill_small_holes`, `excise_faces` | [repair study](../examples/mesh_modifiers/mesh_repair_study.rhai), [repair docs](mesh-modifiers.md#mesh-repair-engine) |
+| Texture, UV atlas, bake normal map / AO / color, textured GLB / textura | CLI `uv`, `bake`; `uv_report`, `fn build_high()` | [baked shield](../examples/game_assets/baked_shield.rhai), [texture baking](texture-baking.md) |
+| Remove hidden or buried faces, save triangles / faces escondidas | `remove_hidden`, `hidden_faces` | [baked shield](../examples/game_assets/baked_shield.rhai), [hidden faces](texture-baking.md#hidden-faces) |
 | Boolean union, cut, remesh | `mesh_union`, `mesh_difference`, `mesh_intersection`, `voxel_remesh`, `mesh_shell` | [volumetric operators](../examples/mesh_modifiers/volumetric_operators.rhai) |
 | Topology, fewer triangles, bridge loops | `decimate_qem`, `recover_quads`, `isotropic_remesh`, `bridge_adaptive`, `weld_vertices` | [topology](../examples/mesh_modifiers/topology.rhai), [remeshing](../examples/mesh_modifiers/isotropic_remesh.rhai) |
 | Hair, beard, strands / cabelo | `hair_lock`, `hair_ribbon`, `hair_bundle`, `strand_guides` | [strand geometry](../examples/mesh_modifiers/procedural_strands.rhai) |
@@ -64,7 +66,7 @@ result carries its `signatures`; read the linked example for constraints.
 | Image to mesh on CPU (explicit request) | Separate experimental Python workflow, not a Rhai primitive | [neural lab](../experiments/neural-lab/README.md), [SF3D CPU](../experiments/sf3d-cpu/README.md) |
 
 These are starting points, not quality guarantees or a claim of complete
-automatic retopology, UV unwrap, or morph-target GLB export. The body and
+automatic retopology or morph-target GLB export. The body and
 facial studies are engineering examples, not finished artistic character
 libraries. Mesh CSG is sampled; respect its documented limits.
 

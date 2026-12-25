@@ -91,6 +91,8 @@ impl Server {
                     json!({"source": s, "model": s, "views": list, "focus": s, "size": {"type": "integer", "minimum": 128, "maximum": 1024}}), &[]),
                 tool("build_model", "Build a .geo or .rhai file and write GLB, OBJ, STL, viewer, sheet and report into `out` (default: `out` next to the model). Returns the sheet and the report.",
                     json!({"model": s, "out": s}), &["model"]),
+                tool("bake_model", "Unwrap a model and bake color, ambient occlusion and, when the file defines fn build_high(), a tangent-space normal map. Writes a textured GLB, PNG maps, the UV layout and a quality report into `out`. Returns the report and the layout image.",
+                    json!({"model": s, "out": s, "size": {"type": "integer", "minimum": 64, "maximum": 4096}, "remove_hidden": {"type": "boolean"}, "ao_in_color": {"type": "boolean"}}), &["model"]),
                 tool("init_run", "Initialize a new run from a workspace-relative JSON plan.", json!({"run": s, "plan": s}), &["run", "plan"]),
                 tool(
                     "build_candidate",
@@ -123,6 +125,7 @@ impl Server {
         let builds = [
             "preview_model",
             "build_model",
+            "bake_model",
             "init_run",
             "build_candidate",
             "decide_candidate",
@@ -187,6 +190,22 @@ impl Server {
                 // The per-part report is on disk; keep the reply short.
                 rep.as_object_mut().map(|r| r.remove("quality"));
                 let png = std::fs::read(out.join(format!("{}.png", geomeshy_workflow::stem(&model)))).map_err(|e| e.to_string())?;
+                rep[IMAGE] = json!(geomeshy_export::base64(&png));
+                Ok(rep)
+            }
+            "bake_model" => {
+                let model = self.scoped(s("model")?)?;
+                let out = match a.get("out").and_then(Value::as_str) {
+                    Some(o) => self.scoped(o)?,
+                    None => geomeshy_workflow::default_out(&model),
+                };
+                let flag = |k: &str| a.get(k).and_then(Value::as_bool).unwrap_or(false);
+                let size = a.get("size").and_then(Value::as_u64).unwrap_or(1024) as usize;
+                let mut o = geomeshy_bake::BakeOptions { ao_in_color: flag("ao_in_color"), ..Default::default() };
+                (o.uv.size, o.uv.padding) = (size, o.uv.padding.min(size / 128).max(1));
+                let hidden = flag("remove_hidden").then(Default::default);
+                let mut rep = geomeshy_workflow::bake::bake_model(&model, &out, &o, hidden.as_ref())?;
+                let png = std::fs::read(out.join(rep["files"]["uv"].as_str().unwrap_or_default())).map_err(|e| e.to_string())?;
                 rep[IMAGE] = json!(geomeshy_export::base64(&png));
                 Ok(rep)
             }
@@ -347,6 +366,24 @@ mod tests {
         let r = call(&rw, "preview_model", json!({"source": src.replace("bevel", "bevell")}));
         assert!(r["content"][0]["text"].as_str().unwrap().contains("did you mean \"bevel\""), "{r}");
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0, "a preview writes nothing");
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn bake_needs_permission_and_returns_the_layout() {
+        let d = ws();
+        std::fs::write(d.join("m.geo"), "box base 1 1 1 #cccccc 0 0.5 0").unwrap();
+        let call = |build: bool, args: Value| {
+            let msg = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "bake_model", "arguments": args}});
+            Server::new(&d, build).unwrap().handle(&msg).unwrap()["result"].clone()
+        };
+        assert_eq!(call(false, json!({"model": "m.geo"}))["isError"], json!(true));
+        assert_eq!(call(true, json!({"model": "m.geo", "out": "../x"}))["isError"], json!(true));
+        let r = call(true, json!({"model": "m.geo", "out": "o", "size": 64}));
+        assert_eq!(r["isError"], json!(false), "{r}");
+        assert_eq!(r["structuredContent"]["uv"]["ok"], json!(true));
+        assert!(r["content"][1]["data"].as_str().unwrap().starts_with("iVBOR"));
+        assert!(d.join("o/m_baked.glb").is_file());
         let _ = std::fs::remove_dir_all(d);
     }
 
