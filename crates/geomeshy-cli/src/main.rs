@@ -26,6 +26,7 @@ USAGE
       One horizontal strip: front, side, back, three-quarter and game view.
   geomeshy beauty <model.geo|model.rhai> -o <file.png> [--yaw D] [--pitch D] [--size WxH] [--device cpu|gpu]
       PBR presentation shot via headless Chrome/Edge (GEOMESHY_BROWSER).
+      Also takes a .glb, for example a baked one, and shows its textures.
   geomeshy run <dir> init <plan.json>
   geomeshy run <dir> candidate <model.geo|model.rhai> [--change PART]... [--remove PART]...
   geomeshy run <dir> accept|reject <evidence>
@@ -43,6 +44,12 @@ USAGE
   geomeshy vary <model.rhai> -o <sheet.png> --set NAME=A,B,C|LOW..HIGH ... [--count N] [photo options]
       Build many versions at once and compare them on one sheet. The script marks
       its knobs with vary(\"name\", default). Lists are combined; ranges are sampled.
+  geomeshy uv <model.geo|model.rhai> -o <layout.png> [--size N] [--padding N] [--hard-angle D] [--max-stretch K]
+      Automatic UV atlas: saves the layout and prints its quality report.
+  geomeshy bake <model.geo|model.rhai> [--out DIR] [--size N] [--maps color,ao,normal] [--remove-hidden]
+                [--ao-in-color] [--rays N] [--ao-distance M] [--cage M] [--samples 1..4] [uv options]
+      Textured GLB plus PNG maps, UV layout and report. The normal map needs a
+      detailed version of the model in the same file: fn build_high().
   geomeshy api [TEXT]
       Exact signatures of the script API, all of it or what matches TEXT.
   geomeshy tools [--query TEXT]
@@ -375,6 +382,68 @@ fn cmd_photo(a: &Args, turn: bool) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// Whole-number flag within what a usize can hold.
+fn whole(a: &Args, k: &str, default: usize) -> Result<usize, String> {
+    match a.one(k) {
+        None => Ok(default),
+        Some(v) => v.parse().map_err(|_| format!("--{k}: expected a whole number")),
+    }
+}
+
+const UV_FLAGS: [&str; 5] = ["out", "size", "padding", "hard-angle", "max-stretch"];
+
+fn uv_options(a: &Args) -> Result<geomeshy_mesh::uv::UvOptions, String> {
+    let d = geomeshy_mesh::uv::UvOptions::default();
+    let size = whole(a, "size", d.size)?;
+    Ok(geomeshy_mesh::uv::UvOptions {
+        size,
+        // The default gutter shrinks with the texture.
+        padding: whole(a, "padding", d.padding.min(size / 128).max(1))?,
+        hard_angle: a.number("hard-angle", d.hard_angle)?,
+        max_stretch: a.number("max-stretch", d.max_stretch)?,
+    })
+}
+
+fn cmd_uv(a: &Args) -> Result<ExitCode, String> {
+    a.check(&UV_FLAGS)?;
+    let [src] = a.pos.as_slice() else { return Err("uv: give one model file".into()) };
+    let out = a.one("out").ok_or("uv: give -o <layout.png>")?;
+    let r = geomeshy_workflow::bake::uv_model(Path::new(src), Path::new(out), &uv_options(a)?)?;
+    print_json(&r);
+    Ok(if r["ok"] == json!(true) { ExitCode::SUCCESS } else { ExitCode::FAILURE })
+}
+
+fn cmd_bake(a: &Args) -> Result<ExitCode, String> {
+    a.check(&[&UV_FLAGS[..], &["maps", "remove-hidden", "ao-in-color", "rays", "ao-distance", "cage", "samples"]].concat())?;
+    let [src] = a.pos.as_slice() else { return Err("bake: give one model file".into()) };
+    let path = Path::new(src);
+    let d = geomeshy_bake::BakeOptions::default();
+    let maps: Vec<&str> = a.one("maps").unwrap_or("color,ao,normal").split(',').map(str::trim).collect();
+    if let Some(m) = maps.iter().find(|m| !["color", "ao", "normal"].contains(m)) {
+        return Err(format!("--maps: expected color, ao or normal, not \"{m}\""));
+    }
+    let meters = |k: &str| if a.has(k) { a.number(k, 0.0).map(Some) } else { Ok(None) };
+    let o = geomeshy_bake::BakeOptions {
+        uv: uv_options(a)?,
+        color: maps.contains(&"color"),
+        ao: maps.contains(&"ao"),
+        normal: maps.contains(&"normal"),
+        ao_in_color: a.has("ao-in-color"),
+        rays: whole(a, "rays", d.rays)?,
+        ao_distance: meters("ao-distance")?,
+        cage: meters("cage")?,
+        samples: whole(a, "samples", d.samples)?,
+    };
+    if o.ao_in_color && !(o.color && o.ao) {
+        return Err("--ao-in-color needs both color and ao in --maps".into());
+    }
+    let out = a.one("out").map(PathBuf::from).unwrap_or_else(|| default_out(path));
+    let hidden = a.has("remove-hidden").then(Default::default);
+    let r = geomeshy_workflow::bake::bake_model(path, &out, &o, hidden.as_ref())?;
+    print_json(&r);
+    Ok(if r["uv"]["ok"] == json!(true) { ExitCode::SUCCESS } else { ExitCode::FAILURE })
+}
+
 /// Every value set `vary` should try. `a,b,c` lists are combined with each other; as soon as
 /// one entry is a `lo..hi` range, `count` evenly spread samples are taken instead.
 fn variants(sets: &[String], count: Option<usize>) -> Result<Vec<Vec<(String, f64)>>, String> {
@@ -522,9 +591,16 @@ fn cmd_showcase(a: &Args) -> Result<ExitCode, String> {
 
 fn cmd_beauty(a: &Args) -> Result<ExitCode, String> {
     a.check(&["out", "yaw", "pitch", "size", "fov", "dist", "device"])?;
-    let m = load(a.pos.first().ok_or("beauty: give a model file")?)?;
+    let src = a.pos.first().ok_or("beauty: give a model file")?;
     let mut s = beauty::Shot::default();
-    s.scene = m.meta.scene.clone();
+    let glb = if Path::new(src).extension().is_some_and(|e| e.eq_ignore_ascii_case("glb")) {
+        s.extra.insert("materials".into(), json!(true));
+        std::fs::read(src).map_err(|e| format!("{src}: {e}"))?
+    } else {
+        let m = load(src)?;
+        s.scene = m.meta.scene.clone();
+        geomeshy_export::to_glb(&m.mesh)
+    };
     s.gpu = match a.one("device") {
         None | Some("cpu") => false,
         Some("gpu") => true,
@@ -555,7 +631,7 @@ fn cmd_beauty(a: &Args) -> Result<ExitCode, String> {
         }
     }
     let out = beauty::shot(
-        &m.mesh,
+        &glb,
         Path::new(a.one("out").ok_or("beauty: give -o <file.png>")?),
         &s,
     )?;
@@ -720,6 +796,7 @@ fn run() -> ExitCode {
             let switches: &[&str] = match cmd.as_str() {
                 "mcp" => &["allow-build"],
                 "photo" | "turntable" | "vary" => &["no-floor"],
+                "bake" => &["remove-hidden", "ao-in-color"],
                 _ => &[],
             };
             Args::parse(rest, switches).and_then(|a| match cmd.as_str() {
@@ -736,6 +813,8 @@ fn run() -> ExitCode {
                 "photo" => cmd_photo(&a, false),
                 "turntable" => cmd_photo(&a, true),
                 "vary" => cmd_vary(&a),
+                "uv" => cmd_uv(&a),
+                "bake" => cmd_bake(&a),
                 "api" => cmd_api(&a),
                 "tools" => cmd_tools(&a),
                 "mcp" => cmd_mcp(&a),

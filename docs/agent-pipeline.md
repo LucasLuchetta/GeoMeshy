@@ -50,8 +50,9 @@ be aligned. Segmentation and artistic review remain the caller's responsibility.
 
 The Rust exporter supports named parts, material factors, parent-child pivots,
 rigid rotation tracks, authored LODs and collision meshes. LODs are authored,
-not automatically simplified. The current pipeline does not generate UVs,
-skeletal deformation or physics simulation.
+not automatically simplified. UVs and textures come from
+`geomeshy bake` ([texture baking](texture-baking.md)), not from `build`. The current
+pipeline does not run physics simulation; skeletal export is the separate `skin` command.
 
 ## MCP
 

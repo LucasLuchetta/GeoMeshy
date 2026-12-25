@@ -105,23 +105,29 @@ fn parse(source: &'static str, text: &str, out: &mut Vec<Signature>) {
     const CALLS: [&str; 4] = [".register_fn(", "reg!(", "part!(", ".set_native_fn("];
     // Helpers that read option maps: name -> keys.
     let mut helpers: Vec<(String, Vec<String>)> = Vec::new();
-    for (at, _) in text.match_indices("fn ") {
-        let rest = &text[at + 3..];
-        let (Some(open), Some(brace)) = (rest.find('('), rest.find('{')) else {
-            continue;
-        };
-        if open > brace || open > 60 || rest[..open].starts_with("register") {
-            continue;
-        }
-        let sig = &rest[open..brace];
-        if sig.contains("Map") && sig.contains(':') {
-            let end = rest[brace..]
-                .find("\nfn ")
-                .into_iter()
-                .chain(rest[brace..].find("register_fn("))
-                .min()
-                .unwrap_or(rest.len() - brace);
-            helpers.push((rest[..open].trim().into(), keys_in(&rest[brace..brace + end])));
+    for origin in SOURCES.map(|s| s.1) {
+        for (at, _) in origin.match_indices("fn ") {
+            // Another file only lends the helpers it shares.
+            if origin != text && !origin[..at].ends_with("pub(crate) ") {
+                continue;
+            }
+            let rest = &origin[at + 3..];
+            let (Some(open), Some(brace)) = (rest.find('('), rest.find('{')) else {
+                continue;
+            };
+            if open > brace || open > 60 || rest[..open].starts_with("register") {
+                continue;
+            }
+            let sig = &rest[open..brace];
+            if sig.contains("Map") && sig.contains(':') {
+                let end = rest[brace..]
+                    .find("\nfn ")
+                    .into_iter()
+                    .chain(rest[brace..].find("register_fn("))
+                    .min()
+                    .unwrap_or(rest.len() - brace);
+                helpers.push((rest[..open].trim().into(), keys_in(&rest[brace..brace + end])));
+            }
         }
     }
     let mut found: Vec<(usize, &str)> = CALLS
@@ -143,6 +149,8 @@ fn parse(source: &'static str, text: &str, out: &mut Vec<Signature>) {
             continue;
         };
         let body = &text[at + call.len()..found.get(n + 1).map_or(text.len(), |f| f.0)];
+        // The last call of a function ends with it.
+        let body = body.split_once("\nfn ").map_or(body, |b| b.0);
         let body = if call == "reg!(" { body.split_once(',').map_or("", |b| b.1) } else { body };
         let Some((name, rest)) = body
             .trim_start()
@@ -199,7 +207,8 @@ fn parse(source: &'static str, text: &str, out: &mut Vec<Signature>) {
         if map {
             options = keys_in(rest);
             for (h, keys) in &helpers {
-                if rest.contains(&format!("{h}(")) {
+                let word = |i: usize| !rest[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_');
+                if rest.match_indices(&format!("{h}(")).any(|(i, _)| word(i)) {
                     for k in keys {
                         if !options.contains(k) {
                             options.push(k.clone());

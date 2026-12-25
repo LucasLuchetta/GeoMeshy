@@ -33,6 +33,7 @@ geomeshy photo model.rhai -o photo.png --yaw 35 --pitch -18   # path-traced stil
 geomeshy turntable model.rhai -o spin.gif                     # looping GIF
 geomeshy vary model.rhai -o sheet.png --set jaw=0.08..0.10 --set eye=0.9,1.0,1.1 --count 12
 geomeshy build model.rhai --out out                           # GLB, OBJ, STL, HTML, PNG, JSON
+geomeshy bake model.rhai --out out --remove-hidden            # textured GLB, PNG maps, UV report
 ```
 
 Over MCP, `preview_model` takes the script inline and returns the image with the report.
@@ -72,7 +73,9 @@ Choose by looking at the sheet, then write the winning numbers back as the defau
 | Shade smooth by angle | `finish(#{ sharp_angle: 38 })` |
 | Apply scale | not needed: coordinates are final, in meters |
 | Object origin | model around the pivot, then `o.place([x, y, z])` |
-| UV unwrap | not exported by the kit; use triplanar shaders or vertex colors |
+| Smart UV Project | `geomeshy bake`, or `geomeshy uv` for the layout and report |
+| Bake high to low | `fn build_high()` + `geomeshy bake` ([guide](texture-baking.md)) |
+| Delete interior faces | `o.remove_hidden()` |
 
 Any `Mesh` from the rest of the API (SDF, terrain, anatomy, cloth) joins an object with
 `o.mesh(mesh, mat, #{ color: |p, n| ... })`.
@@ -90,4 +93,5 @@ Any `Mesh` from the rest of the API (SDF, terrain, anatomy, cloth) joins an obje
 - `photo` is a presentation render with two light bounces, not a reference renderer.
 
 Examples: [supply airship](../examples/game_assets/supply_airship.rhai),
-[sky rock](../examples/game_assets/sky_rock.rhai).
+[sky rock](../examples/game_assets/sky_rock.rhai),
+[baked shield](../examples/game_assets/baked_shield.rhai).

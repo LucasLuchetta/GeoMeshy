@@ -15,6 +15,7 @@
 //! const RIG = #{ joints: #{ arm: #{ parent: "base", pivot: [0, 0.2, 0] } }, animations: [] };
 //!
 //! fn build() { box(0.6, 0.2, 0.5).move(0, 0.1, 0).named("base") }
+//! fn build_high() { ... }                           // optional, detail for `geomeshy bake`
 //! fn build_lods() { #{ "1": box(0.6, 1, 0.5) } }   // optional
 //! fn build_collision() { box(0.6, 1, 0.5) }        // optional
 //! fn extra_checks(m) { #{ } }                       // optional
@@ -219,6 +220,39 @@ pub fn load_variant(path: &Path, limit: Option<Duration>, values: &[(String, f64
         dir
     };
     run_variant(&src, Some(&dir), limit, values).map_err(|e| located(path, e))
+}
+
+/// Detailed version of a model, for baking: the result of `fn build_high()`, a mesh or
+/// objects like `build()`. `None` when the file does not define one.
+pub fn load_high(path: &Path, limit: Option<Duration>) -> Result<Option<(Mesh, Option<Asset>)>, String> {
+    if path.extension().is_some_and(|ext| ext == "geo") {
+        return Ok(None);
+    }
+    let src = std::fs::read_to_string(path).map_err(|e| located(path, e))?;
+    let dir = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or_else(|| Path::new("."));
+    let e = engine_limited(Some(dir), limit);
+    let ast = e
+        .compile(&src)
+        .map_err(|err| located(path, help::explain(&err.to_string(), err.position(), &src)))?;
+    if !has_fn(&ast, "build_high", 0) {
+        return Ok(None);
+    }
+    let mut scope = Scope::new();
+    let fmt = |err| located(path, fmt_err(err, &src));
+    e.run_ast_with_scope(&mut scope, &ast).map_err(fmt)?;
+    let materials = read_meta(&scope).map_err(|e| located(path, e))?.materials;
+    let built = e.call_fn::<Dynamic>(&mut scope, &ast, "build_high", ()).map_err(fmt)?;
+    let asset = asset::objects(&built)
+        .map(|o| asset::finish(o?, materials.as_ref()))
+        .transpose()
+        .map_err(|e| located(path, e))?;
+    let mesh = match &asset {
+        Some(_) => Mesh::default(),
+        None => built
+            .try_cast::<Mesh>()
+            .ok_or_else(|| located(path, "build_high() must return a mesh, an object or a list of objects"))?,
+    };
+    Ok(Some((mesh, asset)))
 }
 
 /// Build a model from source. `base` is the folder for `import`; `None` disables imports.

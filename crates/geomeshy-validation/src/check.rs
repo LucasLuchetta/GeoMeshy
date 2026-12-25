@@ -134,6 +134,20 @@ pub fn penetration(outer: &Mesh, inner: impl Fn(Vec3) -> f64, tol: f64) -> Value
     r
 }
 
+/// UV atlas quality as JSON, rounded for reading.
+pub fn uv_report(r: &geomeshy_mesh::uv::UvReport) -> Value {
+    let r3 = |x: f64| (x * 1000.0).round() / 1000.0;
+    json!({
+        "ok": r.errors.is_empty(), "size": r.size, "faces": r.faces, "charts": r.charts,
+        "coverage": r3(r.coverage), "gutter_texels": r.gutter,
+        "texels_per_meter": {"mean": r3(r.density[0]), "p2": r3(r.density[1]), "p98": r3(r.density[2])},
+        "stretch": {"mean": r3(r.stretch[0]), "p95": r3(r.stretch[1]), "max": r3(r.stretch[2])},
+        "overlap_texels": r.overlap_texels, "flipped_faces": r.flipped, "outside_faces": r.outside,
+        "collapsed_faces": r.collapsed, "faces_below_a_texel": r.below_texel,
+        "errors": r.errors, "warnings": r.warnings,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

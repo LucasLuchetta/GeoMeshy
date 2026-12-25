@@ -2,9 +2,9 @@
 use std::collections::HashMap;
 
 use geomeshy_core::{Rgb, Vec3};
-use geomeshy_mesh::{spatial::Bvh, Mesh};
+use geomeshy_mesh::{hidden, spatial::Bvh, Mesh};
 
-use crate::{polygon, Object, Result};
+use crate::{polygon, Finish, HiddenOptions, Object, Result};
 
 /// A finished object, ready to export.
 #[derive(Clone, Debug)]
@@ -13,6 +13,8 @@ pub struct Baked {
     pub v: Vec<Vec3>,
     /// Linear color per vertex, occlusion included.
     pub c: Vec<Rgb>,
+    /// Linear color per vertex before occlusion, for texture baking.
+    pub albedo: Vec<Rgb>,
     pub f: Vec<[u32; 3]>,
     pub mat: Vec<u16>,
     /// Unit normal for each triangle corner.
@@ -20,9 +22,39 @@ pub struct Baked {
     pub mats: Vec<String>,
     /// Node position in the scene.
     pub place: Vec3,
+    /// Settings the object was finished with.
+    pub finish: Finish,
+    /// Hidden triangles dropped by [`Baked::remove_hidden`].
+    pub removed: usize,
+    /// Inward shells found before removal opened them.
+    inverted: Vec<String>,
 }
 
 impl Baked {
+    /// Drop triangles nobody can see. Colors and normals of the rest do not change.
+    pub fn remove_hidden(&mut self, o: &HiddenOptions) -> Result<()> {
+        let hidden = hidden::hidden_faces(&Mesh::new(self.v.clone(), self.f.clone(), [1.0; 3]), o)
+            .map_err(|e| format!("object \"{}\": {e}", self.name))?;
+        self.inverted = self.audit().inverted;
+        if hidden.len() == self.f.len() {
+            return Err(format!("object \"{}\": no face is visible; check the ground height", self.name));
+        }
+        let mut keep = vec![true; self.f.len()];
+        hidden.iter().for_each(|&f| keep[f] = false);
+        fn pick<T: Copy>(v: &[T], keep: &[bool]) -> Vec<T> {
+            v.iter().zip(keep).filter(|(_, k)| **k).map(|(x, _)| *x).collect()
+        }
+        (self.f, self.mat, self.n) = (pick(&self.f, &keep), pick(&self.mat, &keep), pick(&self.n, &keep));
+        let mut used = vec![false; self.v.len()];
+        self.f.iter().flatten().for_each(|&i| used[i as usize] = true);
+        let mut next = 0;
+        let slot: Vec<u32> = used.iter().map(|&u| { let i = next; next += u32::from(u); i }).collect();
+        self.f.iter_mut().flatten().for_each(|i| *i = slot[*i as usize]);
+        (self.v, self.c, self.albedo) = (pick(&self.v, &used), pick(&self.c, &used), pick(&self.albedo, &used));
+        self.removed += hidden.len();
+        Ok(())
+    }
+
     pub fn bounds(&self) -> (Vec3, Vec3) {
         let mut it = self.f.iter().flatten().map(|&i| self.v[i as usize]);
         let first = it.next().unwrap_or(Vec3::ZERO);
@@ -109,21 +141,30 @@ pub fn bake(o: &Object) -> Result<Baked> {
     }
     vnrm.iter_mut().for_each(|n| *n = n.normalize());
 
-    let mut c: Vec<Rgb> = o.c.iter().map(|c| c.map(to_linear)).collect();
+    let albedo: Vec<Rgb> = o.c.iter().map(|c| c.map(to_linear)).collect();
+    let mut c = albedo.clone();
     if o.finish.ao > 0.0 && o.finish.rays > 0 {
         occlude(o, &f, &mat, &vnrm, &mut c)?;
     }
     let n = corner_normals(&f, &flat, &fnrm, o.finish.sharp_angle, o.v.len(), corner);
-    Ok(Baked {
+    let mut out = Baked {
         name: o.name.clone(),
         v: o.v.clone(),
         c,
+        albedo,
         f,
         mat,
         n,
         mats: o.mats.clone(),
         place: o.place,
-    })
+        finish: o.finish.clone(),
+        removed: 0,
+        inverted: Vec::new(),
+    };
+    if let Some(h) = &o.finish.hidden {
+        out.remove_hidden(h)?;
+    }
+    Ok(out)
 }
 
 /// Cosine-weighted ray-cast occlusion, multiplied into the linear vertex colors.
@@ -307,6 +348,9 @@ impl Baked {
             .filter(|s| !s.1 && s.0 < -1e-12)
             .map(|s| self.mats[s.2 as usize].clone())
             .collect();
+        if self.removed > 0 {
+            inverted.clone_from(&self.inverted);
+        }
         inverted.sort();
         Audit {
             triangles: self.f.len(),

@@ -13,6 +13,7 @@ use geomeshy_render::{sheet, Image, SheetOptions, Style};
 use geomeshy_validation::{check, quality};
 use serde_json::{json, Value};
 
+pub mod bake;
 pub mod run;
 pub mod studio;
 

@@ -23,6 +23,7 @@ geomeshy-export = { path = "crates/geomeshy-export" }
 geomeshy-curves = { path = "crates/geomeshy-curves" }
 geomeshy-skeleton = { path = "crates/geomeshy-skeleton" }
 geomeshy-asset = { path = "crates/geomeshy-asset" }
+geomeshy-bake = { path = "crates/geomeshy-bake" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

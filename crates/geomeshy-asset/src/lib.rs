@@ -9,6 +9,7 @@
 
 use geomeshy_core::{Mat3, Rgb, Rng, Vec3};
 use geomeshy_mesh::{Group, Mesh};
+pub use geomeshy_mesh::hidden::HiddenOptions;
 
 mod bake;
 mod glb;
@@ -16,7 +17,7 @@ pub mod noise;
 mod parts;
 mod polygon;
 
-pub use bake::{bake, bake_all, Baked};
+pub use bake::{bake, bake_all, to_linear, to_srgb, Baked};
 pub use glb::{to_glb, Material};
 pub use parts::*;
 
@@ -47,6 +48,8 @@ pub struct Finish {
     pub ground: Option<f64>,
     /// Occlusion multiplier for specific materials.
     pub ao_scale: Vec<(String, f64)>,
+    /// Drop faces nobody can see, judged on the finished object alone.
+    pub hidden: Option<HiddenOptions>,
 }
 
 impl Default for Finish {
@@ -58,6 +61,7 @@ impl Default for Finish {
             sharp_angle: 38.0,
             ground: None,
             ao_scale: Vec::new(),
+            hidden: None,
         }
     }
 }

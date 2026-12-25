@@ -163,7 +163,7 @@ See [Toon Advanced](docs/toon-advanced.md) for controls and review steps.
 geomeshy build <model.geo|model.rhai>... [--out DIR]
 geomeshy render <model.geo|model.rhai> -o <file.png> [--view NAME|YAW,PITCH]
 geomeshy showcase <actor.geo|rhai> <scene.geo|rhai> -o <file.png>
-geomeshy beauty <model.geo|model.rhai> -o <file.png>
+geomeshy beauty <model.geo|model.rhai|model.glb> -o <file.png>
 geomeshy eval <expression> -o <file.glb|obj|stl>
 geomeshy run <dir> init|candidate|accept|reject|finish|studio ...
 geomeshy compare <before.json> <after.json> [--allow-change PART]
@@ -172,10 +172,15 @@ geomeshy look <model> -o <file.png> [--views A,B] [--focus PART] [--angle YAW,PI
 geomeshy photo <model> -o <file.png> [--yaw D] [--pitch D] [--size WxH] [--samples N]
 geomeshy turntable <model> -o <file.gif> [--frames N] [--seconds S]
 geomeshy vary <model> -o <sheet.png> --set NAME=A,B,C|LOW..HIGH [--count N]
+geomeshy uv <model> -o <layout.png> [--size N]
+geomeshy bake <model> [--out DIR] [--size N] [--maps color,ao,normal] [--remove-hidden]
 geomeshy api [TEXT]
 geomeshy tools [--query TEXT]
 geomeshy mcp --workspace <dir> [--allow-build]
 ```
+
+`bake` unwraps a model automatically and writes a textured GLB with color, occlusion and
+normal maps: see [texture baking](docs/texture-baking.md).
 
 Run locally with `cargo run --locked -p geomeshy-cli --bin geomeshy -- <command>`, or install
 the CLI from this checkout with `cargo install --path crates/geomeshy-cli`.

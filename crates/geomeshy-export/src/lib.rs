@@ -172,29 +172,31 @@ fn f32v(x: f64) -> Value {
     json!(x as f32 as f64)
 }
 
+/// Position, normal and linear color of every corner of the faces of one layer, as exported.
+pub fn corner_arrays(m: &Mesh, layer: &str, idx: &[usize]) -> (Vec<Vec3>, Vec<Vec3>, Vec<[f64; 3]>) {
+    if m.smooth.contains(layer) {
+        return smooth_arrays(m, idx);
+    }
+    let (mut p, mut n, mut c) = (Vec::new(), Vec::new(), Vec::new());
+    for &i in idx {
+        let cross = m.face_cross(i);
+        for v in m.tri(i) {
+            p.push(v);
+            n.push(cross / cross.length().max(1e-12));
+            c.push(linear(m.c[i]));
+        }
+    }
+    (p, n, c)
+}
+
 /// Flat-shaded GLB with vertex colors (unwelded triangles); smooth layers are welded.
 pub fn to_glb(m: &Mesh) -> Vec<u8> {
-    let normals = m.face_normals();
     let (mut blobs, mut views, mut accs, mut meshes, mut nodes) =
         (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let mut off = 0usize;
     for (gi, (g, idx)) in m.layers().into_iter().enumerate() {
         let smooth = m.smooth.contains(&g);
-        let (pos, nrm, col): (Vec<Vec3>, Vec<Vec3>, Vec<[f64; 3]>) = if smooth {
-            smooth_arrays(m, &idx)
-        } else {
-            let mut p = Vec::with_capacity(idx.len() * 3);
-            let mut n = Vec::with_capacity(idx.len() * 3);
-            let mut c = Vec::with_capacity(idx.len() * 3);
-            for &i in &idx {
-                for v in m.tri(i) {
-                    p.push(v);
-                    n.push(normals[i]);
-                    c.push(linear(m.c[i]));
-                }
-            }
-            (p, n, c)
-        };
+        let (pos, nrm, col) = corner_arrays(m, &g, &idx);
         let count = pos.len();
         let cols: Vec<Vec3> = col.iter().map(|c| Vec3::new(c[0], c[1], c[2])).collect();
         for (k, arr) in [&pos, &nrm, &cols].into_iter().enumerate() {

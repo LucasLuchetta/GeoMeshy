@@ -238,9 +238,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "geomeshy-bake"
+version = "0.1.0"
+dependencies = [
+ "geomeshy-core",
+ "geomeshy-export",
+ "geomeshy-mesh",
+ "png",
+ "serde_json",
+]
+
+[[package]]
 name = "geomeshy-cli"
 version = "0.1.0"
 dependencies = [
+ "geomeshy-bake",
  "geomeshy-core",
  "geomeshy-export",
  "geomeshy-lang",
@@ -293,6 +305,7 @@ dependencies = [
 name = "geomeshy-mcp"
 version = "0.1.0"
 dependencies = [
+ "geomeshy-bake",
  "geomeshy-export",
  "geomeshy-lang",
  "geomeshy-render",
@@ -362,6 +375,8 @@ dependencies = [
 name = "geomeshy-workflow"
 version = "0.1.0"
 dependencies = [
+ "geomeshy-asset",
+ "geomeshy-bake",
  "geomeshy-core",
  "geomeshy-export",
  "geomeshy-lang",

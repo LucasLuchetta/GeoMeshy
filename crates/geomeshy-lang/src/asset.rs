@@ -58,7 +58,7 @@ impl Asset {
                 let used: Vec<&String> = o.mats.iter().enumerate()
                     .filter(|(i, _)| o.mat.iter().any(|m| *m as usize == *i)).map(|(_, m)| m).collect();
                 (o.name.clone(), serde_json::json!({"triangles": a.triangles, "materials": used,
-                    "min": r3(lo), "max": r3(hi), "open_edges": a.open_edges}))
+                    "min": r3(lo), "max": r3(hi), "open_edges": a.open_edges, "hidden_removed": o.removed}))
             })
             .collect();
         (Value::Object(objects), warnings)
@@ -388,6 +388,15 @@ pub fn register_asset(e: &mut Engine) {
                 return err("finish: ao must be 0..1, ao_distance positive, rays at most 512");
             }
         }
+        Ok(o.clone())
+    });
+    // Drop triangles nobody can see once the object is finished, whatever is added later.
+    e.register_fn("remove_hidden", |o: &mut Handle| -> Res<Handle> {
+        o.borrow_mut().finish.hidden = Some(Default::default());
+        Ok(o.clone())
+    });
+    e.register_fn("remove_hidden", |o: &mut Handle, options: Map| -> Res<Handle> {
+        o.borrow_mut().finish.hidden = Some(crate::api::hidden_options(options)?);
         Ok(o.clone())
     });
     // balls: [center, radii] or [center, radii, rot]
