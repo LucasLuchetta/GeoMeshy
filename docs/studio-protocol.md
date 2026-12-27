@@ -88,7 +88,8 @@ changed), `error`.
 | `version.duplicate` | `project`, `version`, `name` |
 | `version.continue` | `project`, `version`. Writes the model file; `kept` names a copy of unbuilt edits |
 | `materials.list` | Optional `query`, `category`, `finish`, `offset`, `limit` (up to 200). Returns `{total, library, categories, finishes, items}` |
-| `materials.get` | `id` |
+| `materials.get` | `id`, or the recipe of a [created material](materials.md#create-your-own) |
+| `materials.save` | `id` (a recipe), `save`. Puts it in the user's library or takes it out. `materials.list` gives saved ones first, and only those with `category` `Mine` |
 | `version.try` | `project`, `version`, `values`, optional `textures`. Geometry only; returns the id of a `try` blob. Needs `build` |
 | `version.try_stop` | `project` |
 | `version.influence` | `project`, `version`. The parts that each value changes. Needs `build` |

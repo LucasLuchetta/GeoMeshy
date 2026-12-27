@@ -108,6 +108,15 @@ export function Materials(p: {
       live = false;
     };
   }, [used]);
+  const save = async (m: LibraryMaterial) => {
+    try {
+      const now = await rpc<LibraryMaterial>("materials.save", { id: m.id, save: !m.saved });
+      setAbout((x) => (x?.id === now.id ? now : x));
+      load(0);
+    } catch (e) {
+      p.onError(e as Error);
+    }
+  };
   const more = (e: Event) => {
     const x = e.currentTarget as HTMLElement;
     if (page && items.length < page.total && x.scrollTop + x.clientHeight > x.scrollHeight - 200) load(items.length);
@@ -146,6 +155,11 @@ export function Materials(p: {
             <input type="checkbox" checked={!!p.value.turned} onChange={(e) => p.onChange({ ...p.value!, turned: e.currentTarget.checked || undefined })} /> {t("materialTurned")}
           </label>
           <div class="actions">
+            {about?.custom && (
+              <button type="button" onClick={() => save(about)}>
+                {t(about.saved ? "materialForget" : "materialSave")}
+              </button>
+            )}
             <button type="button" onClick={() => p.onChange(null)}>
               {t("materialRemove")}
             </button>
@@ -156,6 +170,7 @@ export function Materials(p: {
       <div class="filters">
         <select aria-label={t("materialKind")} value={category} onChange={(e) => setCategory(e.currentTarget.value)}>
           <option value="">{t("materialAll")}</option>
+          <option value="Mine">{t("materialMine")}</option>
           {page?.categories.map((c) => <option value={c}>{t(`mat.${c}` as "mat.Bricks")}</option>)}
         </select>
         <select aria-label={t("materialFinish")} value={finish} onChange={(e) => setFinish(e.currentTarget.value)}>
@@ -163,7 +178,7 @@ export function Materials(p: {
           {["plain", ...(page?.finishes ?? [])].map((f) => <option value={f}>{t(`finish.${f}` as "finish.plain")}</option>)}
         </select>
       </div>
-      {page?.total === 0 && <p class="hint">{t("materialNone")}</p>}
+      {page?.total === 0 && <p class="hint">{t(category === "Mine" && !query ? "materialMineNone" : "materialNone")}</p>}
       <ul ref={list} class="swatches" onScroll={more}>
         {items.map((m) => (
           <li key={m.id}>

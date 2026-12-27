@@ -39,6 +39,28 @@ geomeshy materials --query "mossy stone" --out stones.png
 `search_materials`, which returns ids with one picture. GeoMeshy Studio has a **Materials** section. Search
 understands English and common Portuguese words.
 
+## Create your own
+
+When the library has nothing that fits, an agent designs a material with the MCP tool `create_material`. Without
+arguments it lists the patterns, their number of colors and the range of their values; with them it returns a
+picture and the material as one line of text, which goes into the model as it is:
+
+```rhai
+const TEXTURES = #{
+    chest: #{ material: "Green Dragon Hide | brick | 0.8 | 0.03 | mossy | 2F4A2A 3C5A33 101810 | cols=4 | hide" },
+};
+```
+
+The fields are name, pattern, tile size in meters, relief depth, finish, colors, values and search words. The model
+holds the whole recipe, so old versions and other computers give the same maps. Materials are made by code from
+the patterns that exist; image files are not read.
+
+In GeoMeshy Studio select a part that has such a material and press **Save to my library**. It is then in every
+project, first in the list and under **My library**, and `search_materials` shows it to agents. The library is
+`materials.txt` in the configuration folder of GeoMeshy (`%APPDATA%\geomeshy` on Windows, `~/.config/geomeshy`
+on Linux), one material in each line, so it can be copied to another computer. Agents cannot write to it with
+their tools. Removing a material from it changes no model. The `materials` command lists only the built-in ones.
+
 ## What is exported
 
 Each material becomes a glTF PBR material with base color, normal (OpenGL, +Y up), and one image with

@@ -6,6 +6,7 @@
 //! and the same name always gives the same maps.
 
 mod assign;
+mod custom;
 mod noise;
 mod patterns;
 
@@ -13,6 +14,7 @@ use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 pub use assign::{pick, project, side, uses, Paint, Use};
+pub use custom::{custom, guide, saved};
 use patterns::{finish, surface, Params, Px, FINISHES};
 use serde_json::{json, Value};
 
@@ -31,6 +33,8 @@ pub struct Material {
     depth: f32,
     colors: Vec<[f32; 3]>,
     values: Vec<(String, f32)>,
+    /// The whole text of a material that is not in the catalog.
+    recipe: Option<String>,
     paint: assign::Kept,
 }
 
@@ -79,6 +83,7 @@ fn parse(text: &'static str) -> Vec<Material> {
                 depth: depth.parse().unwrap_or(0.01),
                 colors: colors.split_whitespace().filter_map(color).collect(),
                 values: values.split_whitespace().filter_map(|v| v.split_once('=')).filter_map(|(k, v)| Some((k.to_string(), v.parse().ok()?))).collect(),
+                recipe: None,
                 paint: Default::default(),
             });
         }
@@ -92,6 +97,9 @@ pub fn all() -> &'static [Material] {
 }
 
 pub fn find(id: &str) -> Option<&'static Material> {
+    if id.contains('|') {
+        return custom(id).ok();
+    }
     all().iter().find(|m| m.id == id)
 }
 
@@ -134,9 +142,14 @@ fn words(query: &str) -> Vec<String> {
 /// Materials that match every word, best first. An empty query gives all, plain ones first
 /// within the order of the catalog.
 pub fn search(query: &str, category: Option<&str>, finish: Option<&str>) -> Vec<&'static Material> {
+    search_in(all().iter(), query, category, finish)
+}
+
+/// The same search in other materials, such as the saved ones.
+pub fn search_in(list: impl IntoIterator<Item = &'static Material>, query: &str, category: Option<&str>, finish: Option<&str>) -> Vec<&'static Material> {
     let words = words(query);
-    let mut out: Vec<(i32, &Material)> = all()
-        .iter()
+    let mut out: Vec<(i32, &Material)> = list
+        .into_iter()
         .filter(|m| category.is_none_or(|c| m.category.eq_ignore_ascii_case(c)))
         .filter(|m| finish.is_none_or(|f| m.finish.unwrap_or("plain").eq_ignore_ascii_case(f)))
         .filter_map(|m| {
@@ -164,9 +177,14 @@ pub fn search(query: &str, category: Option<&str>, finish: Option<&str>) -> Vec<
 }
 
 impl Material {
+    /// What a model writes to use it: the id, or the recipe if it is not in the catalog.
+    pub fn key(&self) -> &str {
+        self.recipe.as_deref().unwrap_or(&self.id)
+    }
+
     pub fn json(&self) -> Value {
         let maps: Vec<&str> = ["base_color", "normal", "occlusion", "roughness", "metallic"].into_iter().chain(self.glows().then_some("emission")).collect();
-        json!({"id": self.id, "maps": maps, "name": self.name, "category": self.category, "finish": self.finish, "tags": self.tags, "meters": self.meters, "glows": self.glows(),
+        json!({"id": self.key(), "custom": self.recipe.is_some(), "maps": maps, "name": self.name, "category": self.category, "finish": self.finish, "tags": self.tags, "meters": self.meters, "glows": self.glows(),
             "average": self.colors.iter().fold([0.0; 3], |a, c| [a[0] + c[0], a[1] + c[1], a[2] + c[2]]).map(|x| (x / self.colors.len() as f32 * 255.0).round() as u8)})
     }
 

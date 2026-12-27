@@ -115,7 +115,7 @@ pub fn components(model: &Model) -> Value {
                 info["material"] = mat.clone();
             }
             if let Some(u) = pick(&meta.textures, part) {
-                info["texture"] = json!({"material": u.material.id, "scale": u.scale, "turned": u.turned, "tint": u.tint, "resolution": u.size});
+                info["texture"] = json!({"material": u.material.key(), "scale": u.scale, "turned": u.turned, "tint": u.tint, "resolution": u.size});
             }
             if let Some(rig) = &meta.rig {
                 if let Some(j) = rig.get("joints").and_then(|j| j.get(part)) {

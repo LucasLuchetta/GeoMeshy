@@ -68,7 +68,8 @@ packed with it.
 ## Follow your agent
 
 1. Open a folder. The Studio asks before it starts tracking: it adds a `.geomeshy` folder and leaves
-   your files alone.
+   your files alone. Models in subfolders are listed too, at any depth, under the folders they are
+   in. Hidden folders, links, `target`, `node_modules`, `out`, `dist` and `build` are skipped.
 2. Choose **Connect agent**. It shows which agents it found, writes the configuration into this
    project when you press the button, and tests the connection. Or copy the text yourself.
 3. Ask your agent for a model: "Create a wooden crate with iron corners using GeoMeshy."
@@ -185,6 +186,10 @@ Portuguese, or filter by kind and finish, and click a material: it appears on th
 size of the pattern or turn it, then **Keep** it or discard it. Keeping writes `const TEXTURES` in the model
 file and makes a version, so agents, copies and older versions all have it. **Remove material** gives the part
 its own color again.
+
+When an agent [creates a material](materials.md#create-your-own), select the part that has it and press **Save to
+my library** to use it in every project. Your saved materials are first in the list, and alone under **My
+library**.
 
 A `.geo` file cannot hold materials, and models that compute `TEXTURES` must be changed in the file.
 

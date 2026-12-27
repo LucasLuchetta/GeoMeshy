@@ -3,6 +3,7 @@ import type { Rpc } from "../src/api";
 import { difference, hex, limits, lookup, partKey, touches, sameGeometry, type Arrays } from "../src/parts";
 import { latest, result, sameSubject } from "../src/shown";
 import { follow } from "../src/sync";
+import { tree } from "../src/tree";
 import type { Operation, ProjectState } from "../src/types";
 
 const op = (id: string, o: Partial<Operation>): Operation =>
@@ -108,5 +109,17 @@ describe("connection", () => {
     expect(online.slice(0, 3)).toEqual([true, false, true]);
     expect(calls).toContain("project.open");
     expect(states).toBeGreaterThan(2);
+  });
+});
+
+describe("folders of model files", () => {
+  it("keeps every level, also those without files of their own", () => {
+    const m = (path: string) => ({ path, built: null });
+    const root = tree([m("top.geo"), m("a10/x.geo"), m("a2/b/c/y.geo"), m("a2/z.geo")]);
+    expect(root.files.map((f) => f.path)).toEqual(["top.geo"]);
+    expect(root.folders.map((f) => f.name)).toEqual(["a2", "a10"]);
+    const a = root.folders[0]!;
+    expect(a.files.map((f) => f.path)).toEqual(["a2/z.geo"]);
+    expect(a.folders[0]).toMatchObject({ path: "a2/b", files: [], folders: [{ path: "a2/b/c", files: [m("a2/b/c/y.geo")] }] });
   });
 });

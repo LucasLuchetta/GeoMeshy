@@ -1,14 +1,15 @@
 //! Find model files and what they import, without running them.
 
-use std::collections::BTreeSet;
-use std::path::Path;
+use std::collections::{BTreeSet, VecDeque};
+use std::path::{Path, PathBuf};
 
 use serde_json::{json, Value};
 
 use crate::files::scoped;
 use crate::store::Store;
 
-const DEPTH: usize = 6;
+/// Folders read in one search, so that opening a whole disk still answers.
+const FOLDERS: usize = 20_000;
 const MOST: usize = 2000;
 const LARGEST: u64 = 2 << 20;
 const SKIP: [&str; 5] = ["target", "node_modules", "out", "dist", "build"];
@@ -16,8 +17,7 @@ const SKIP: [&str; 5] = ["target", "node_modules", "out", "dist", "build"];
 /// Model files of a project, as `{path, built}`. `built` is a GLB from an earlier
 /// `geomeshy build`, in the default `out` folder next to the model.
 pub fn discover(store: &Store) -> Vec<Value> {
-    let mut found = Vec::new();
-    walk(store.root(), DEPTH, &mut found);
+    let mut found = walk(store.root());
     found.sort();
     found
         .into_iter()
@@ -30,33 +30,40 @@ pub fn discover(store: &Store) -> Vec<Value> {
         .collect()
 }
 
-fn walk(dir: &Path, depth: usize, out: &mut Vec<std::path::PathBuf>) {
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        if out.len() >= MOST {
-            return;
-        }
-        let name = e.file_name().to_string_lossy().into_owned();
-        // Links are not followed: they may loop or leave the project.
-        let Ok(t) = e.file_type() else { continue };
-        if name.starts_with('.') {
-            continue;
-        }
-        if t.is_dir() {
-            if depth > 0 && !SKIP.contains(&name.as_str()) {
-                walk(&e.path(), depth - 1, out);
+/// Every subfolder, however deep. The nearest ones come first, so a limit cuts the deepest.
+fn walk(root: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut todo = VecDeque::from([root.to_path_buf()]);
+    let mut folders = 1;
+    while let Some(dir) = todo.pop_front() {
+        for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            if out.len() >= MOST {
+                return out;
             }
-        } else if t.is_file() && e.metadata().is_ok_and(|m| m.len() <= LARGEST) {
-            let model = match e.path().extension().and_then(|x| x.to_str()) {
-                Some("geo") => true,
-                Some("rhai") => std::fs::read_to_string(e.path()).is_ok_and(|s| {
-                    s.lines().any(|l| l.trim_start().starts_with("fn build()"))
-                }),
-                _ => false,
-            };
-            if model {
+            let name = e.file_name().to_string_lossy().into_owned();
+            // Links are not followed: they may loop or leave the project.
+            let Ok(t) = e.file_type() else { continue };
+            if name.starts_with('.') {
+                continue;
+            }
+            if t.is_dir() {
+                if folders < FOLDERS && !SKIP.contains(&name.as_str()) {
+                    folders += 1;
+                    todo.push_back(e.path());
+                }
+            } else if t.is_file() && e.metadata().is_ok_and(|m| m.len() <= LARGEST) && is_model(&e.path()) {
                 out.push(e.path());
             }
         }
+    }
+    out
+}
+
+fn is_model(p: &Path) -> bool {
+    match p.extension().and_then(|x| x.to_str()) {
+        Some("geo") => true,
+        Some("rhai") => std::fs::read_to_string(p).is_ok_and(|s| s.lines().any(|l| l.trim_start().starts_with("fn build()"))),
+        _ => false,
     }
 }
 

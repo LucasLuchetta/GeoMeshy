@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use geomeshy_project::{discover, knobs, nonce_hex, read_json, sample, scoped, set_knobs, sha256_hex, Actor, NewRequest, Operation, Store, PROTOCOL};
+use geomeshy_project::{config_dir, discover, knobs, nonce_hex, read_json, sample, scoped, set_knobs, sha256_hex, Actor, NewRequest, Operation, Store, PROTOCOL};
+use geomeshy_materials::Material;
 use serde_json::{json, Value};
 
 mod clients;
@@ -107,10 +108,10 @@ pub fn find_engine() -> Option<PathBuf> {
 impl Service {
     /// `config` is the folder for recent projects and permissions; `None` uses the user's.
     pub fn new(engine: Option<PathBuf>, config: Option<PathBuf>) -> Service {
-        let engine = engine.map(|e| lasting(e, config.clone().or_else(config::default_dir)));
+        let engine = engine.map(|e| lasting(e, config.clone().or_else(config_dir)));
         Service {
             engine,
-            config: Config::load(config.or_else(config::default_dir)),
+            config: Config::load(config.or_else(config_dir)),
             open: Mutex::new(HashMap::new()),
             workers: Workers::default(),
             trials: Trials::default(),
@@ -182,8 +183,13 @@ impl Service {
                 let parts = p["parts"].as_array().ok_or("missing \"parts\"")?.iter().filter_map(|x| x.as_str().map(String::from)).collect();
                 Ok(self.store(p)?.lock_parts(text(p, "asset")?, parts)?)
             }
-            "materials.list" => materials(p),
-            "materials.get" => geomeshy_materials::find(text(p, "id")?).map(|m| m.json()).ok_or_else(|| Fault::new("not_found", "no such material")),
+            "materials.list" => materials(p, &self.saved()),
+            "materials.get" => geomeshy_materials::find(text(p, "id")?).map(|m| about(m, &self.saved())).ok_or_else(|| Fault::new("not_found", "no such material")),
+            "materials.save" => {
+                let m = geomeshy_materials::custom(text(p, "id")?)?;
+                self.config.save_material(m.key(), p["save"] == json!(true))?;
+                Ok(about(m, &self.saved()))
+            }
             "version.try" => self.try_values(p),
             "version.try_stop" => {
                 self.trials.stop(&format!("{}/try", text(p, "project")?));
@@ -230,6 +236,10 @@ impl Service {
             "demo.create" => Ok(json!(demo::create()?.display().to_string())),
             _ => Err(Fault::new("not_found", format!("unknown method {method}"))),
         }
+    }
+
+    fn saved(&self) -> Vec<&'static Material> {
+        self.config.library().map(|f| geomeshy_materials::saved(&f)).unwrap_or_default()
     }
 
     /// Bytes of an `object`, an operation `preview`, or a GLB `file` of the project.
@@ -449,14 +459,26 @@ fn me() -> Actor {
 }
 
 /// `values` of a request, checked against the source before any process starts.
-/// A page of the library.
-fn materials(p: &Value) -> Answer<Value> {
+fn about(m: &Material, saved: &[&'static Material]) -> Value {
+    let mut v = m.json();
+    v["saved"] = json!(saved.iter().any(|s| s.key() == m.key()));
+    v
+}
+
+/// A page of the library. What the user saved comes first; `Mine` is only that.
+fn materials(p: &Value, saved: &[&'static Material]) -> Answer<Value> {
     use geomeshy_materials as lib;
     let get = |k: &str| p[k].as_str().filter(|v| !v.is_empty());
-    let found = lib::search(&get("query").unwrap_or("").chars().take(200).collect::<String>(), get("category"), get("finish"));
+    let query: String = get("query").unwrap_or("").chars().take(200).collect();
+    let (category, finish) = (get("category"), get("finish"));
+    let mine = category == Some("Mine");
+    let mut found = lib::search_in(saved.iter().copied(), &query, category.filter(|_| !mine), finish.filter(|_| !mine));
+    if !mine {
+        found.extend(lib::search(&query, category, finish));
+    }
     let (from, count) = (p["offset"].as_u64().unwrap_or(0) as usize, p["limit"].as_u64().unwrap_or(60).clamp(1, 200) as usize);
     Ok(json!({"total": found.len(), "library": lib::all().len(), "categories": lib::categories(), "finishes": lib::finishes(),
-        "items": found.iter().skip(from).take(count).map(|m| m.json()).collect::<Vec<_>>()}))
+        "items": found.iter().skip(from).take(count).map(|m| about(m, saved)).collect::<Vec<_>>()}))
 }
 
 /// `red-brick` is its thumbnail, `red-brick/normal` one of its maps, small.

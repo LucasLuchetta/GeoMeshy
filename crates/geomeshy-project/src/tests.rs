@@ -189,6 +189,19 @@ fn finds_models_and_imports() {
 }
 
 #[test]
+fn finds_models_in_deep_subfolders() {
+    let d = dir();
+    let deep = "a/b/c/d/e/f/g/h/i";
+    std::fs::create_dir_all(d.0.join(deep)).unwrap();
+    for p in ["top.geo".to_string(), "a/near.geo".into(), format!("{deep}/far.geo")] {
+        std::fs::write(d.0.join(p), "box a 1 1 1 #ffffff 0 0 0").unwrap();
+    }
+    let s = Store::init(&d.0, None).unwrap();
+    let paths: Vec<_> = discover(&s).iter().map(|m| m["path"].as_str().unwrap().to_string()).collect();
+    assert_eq!(paths, [format!("{deep}/far.geo"), "a/near.geo".into(), "top.geo".into()]);
+}
+
+#[test]
 fn findings_do_not_overclaim() {
     let r = json!({"checks": {"height": {"ok": false, "value": 3, "range": [1, 2]}}, "open_edges": 4, "degenerate_tris": 0});
     let f = findings(&r);

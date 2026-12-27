@@ -6,6 +6,7 @@ import { meters, number, t, when } from "./i18n";
 import { lookup } from "./parts";
 import type { Shown } from "./shown";
 import type { Asset, ModelFile, Operation, ProjectState, Report, Validation, Version } from "./types";
+import { tree, type Folder } from "./tree";
 import { IconButton } from "./ui";
 import type { PartInfo } from "./viewer";
 
@@ -29,6 +30,15 @@ export function AssetList(p: {
   const files = p.models.filter((m) => !known.has(m.path));
   const busy = new Set(p.state.operations.filter((o) => o.state === "running" || o.state === "queued").map((o) => o.model));
   const shownAsset = p.shown && p.shown.kind !== "file" ? p.shown.asset : null;
+  const row = (m: ModelFile) => (
+    <li key={m.path} class={p.shown?.kind === "file" && p.shown.path === m.built ? "row on" : "row"}>
+      <button type="button" class="main" title={m.path} disabled={!m.built} onClick={() => p.onFile(m)}>
+        <span class={busy.has(m.path) ? "dot busy" : "dot none"} />
+        <span class="name">{m.path.split("/").pop()}</span>
+      </button>
+      {p.canBuild && <IconButton icon="play" label={t("build")} onClick={() => p.onBuild(m.path)} />}
+    </li>
+  );
   return (
     <section class="assets">
       <h2>{t("assets")}</h2>
@@ -50,25 +60,31 @@ export function AssetList(p: {
           </ul>
         </div>
       ))}
-      <details hidden={files.length === 0 && p.state.assets.length > 0} open={p.state.assets.length === 0}>
+      <details hidden={files.length === 0 && p.state.assets.length > 0} open>
         <summary>
           {t("files")} <span class="note">{files.length}</span>
         </summary>
         {files.length === 0 && <p class="hint">{t("noFiles")}</p>}
-        <ul>
-          {files.map((m) => (
-            <li class={p.shown?.kind === "file" && p.shown.path === m.built ? "row on" : "row"}>
-              <button type="button" class="main" title={m.path} disabled={!m.built} onClick={() => p.onFile(m)}>
-                <span class={busy.has(m.path) ? "dot busy" : "dot none"} />
-                <span class="name">{m.path.split("/").pop()}</span>
-                <span class="note dir">{m.path.split("/").slice(0, -1).pop()}</span>
-              </button>
-              {p.canBuild && <IconButton icon="play" label={t("build")} onClick={() => p.onBuild(m.path)} />}
-            </li>
-          ))}
-        </ul>
+        <FolderItems folder={tree(files)} row={row} />
       </details>
     </section>
+  );
+}
+
+/** Subfolders start open and can be closed one by one. */
+function FolderItems(p: { folder: Folder; row(m: ModelFile): ComponentChildren }) {
+  return (
+    <ul>
+      {p.folder.folders.map((f) => (
+        <li key={f.path} class="folder">
+          <details open>
+            <summary title={f.path}>{f.name}</summary>
+            <FolderItems folder={f} row={p.row} />
+          </details>
+        </li>
+      ))}
+      {p.folder.files.map(p.row)}
+    </ul>
   );
 }
 

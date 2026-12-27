@@ -179,3 +179,25 @@ fn the_library_is_paged_and_names_are_checked() {
         assert_eq!(s.blob(&p, "material", bad).unwrap_err().code, "not_found", "{bad}");
     }
 }
+
+#[test]
+fn created_materials_are_saved_outside_the_project() {
+    let d = dir();
+    let s = Service::new(None, Some(d.0.join("c")));
+    let recipe = "Dragon Hide | brick | 0.8 | 0.03 |  | 2F4A2A 3C5A33 | cols=4 | hide";
+    let mine = |s: &Service| s.call("materials.list", &json!({"category": "Mine", "finish": "mossy"})).unwrap();
+    assert_eq!(mine(&s)["total"], json!(0));
+    assert_eq!(s.call("materials.get", &json!({"id": recipe})).unwrap()["saved"], json!(false));
+    for _ in 0..2 {
+        assert_eq!(s.call("materials.save", &json!({"id": recipe, "save": true})).unwrap()["saved"], json!(true));
+    }
+    let file = d.0.join("c/materials.txt");
+    std::fs::write(&file, format!("{}from a newer version\n", std::fs::read_to_string(&file).unwrap())).unwrap();
+    let again = Service::new(None, Some(d.0.join("c")));
+    let r = mine(&again);
+    assert_eq!((r["total"].clone(), r["items"][0]["name"].clone()), (json!(1), json!("Dragon Hide")));
+    assert_eq!(again.call("materials.list", &json!({"query": "dragon hide"})).unwrap()["items"][0]["saved"], json!(true));
+    assert!(again.call("materials.save", &json!({"id": "red-brick", "save": true})).is_err());
+    again.call("materials.save", &json!({"id": recipe, "save": false})).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "from a newer version\n");
+}

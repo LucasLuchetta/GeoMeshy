@@ -111,8 +111,11 @@ impl Server {
         let list = json!({"type": "array", "items": {"type": "string"}});
         let mut t = vec![
             tool("discover_tools", "Discover native Rhai geometry capabilities before writing a model. Search by intent (face, smoothing, repair, hair, cloth, animation) or exact function name; returns documentation, examples and registration lines. Empty query lists categories. Read-only; does not execute geometry.", json!({"query": {"type":"string"}}), &[]),
-            tool("search_materials", "Find native PBR materials (brick, stone, wood, metal, fabric, scales, lava, sci-fi panels...; about 1200) and see them: returns ids and one picture with the materials in the same order, row by row. Put them on parts in the model with const TEXTURES = #{ wall: \"red-brick\", floor: #{ material: \"oak-planks\", scale: 2.0, turned: true, tint: 0xD8D0C0 } }; keys are part names, or object/material for asset models. No UVs are needed. Empty query lists the categories. Read-only.",
+            tool("search_materials", "Find native PBR materials (brick, stone, wood, metal, fabric, scales, lava, sci-fi panels...; about 1200) and see them: returns ids and one picture with the materials in the same order, row by row. Put them on parts in the model with const TEXTURES = #{ wall: \"red-brick\", floor: #{ material: \"oak-planks\", scale: 2.0, turned: true, tint: 0xD8D0C0 } }; keys are part names, or object/material for asset models. No UVs are needed. Empty query lists the categories. Materials the user saved come first, and category Mine holds only those; their id is a whole recipe, to be copied exactly. Read-only.",
                 json!({"query": s, "category": s, "finish": {"type": "string", "description": "plain, or a finish such as mossy, wet, rusty"}, "limit": {"type": "integer", "minimum": 1, "maximum": 48}}), &[]),
+            tool("create_material", "Design a new PBR material when search_materials has nothing that fits, and see it. Call it with nothing to get the patterns, their number of colors and the range of their values. Returns `material`, a text to put in const TEXTURES = #{ part: #{ material: \"...\" } } exactly as it is. It writes no file. Give it a clear name in the user's language: in GeoMeshy Studio the user can save it to their own library from the part that wears it.",
+                json!({"name": s, "pattern": s, "colors": {"type": "array", "items": {"type": "string"}, "description": "Hex colors such as 8A3B26. In many patterns the last one is the gap or mortar"}, "values": {"type": "object", "additionalProperties": {"type": "number"}},
+                    "meters": {"type": "number", "description": "Real size of one tile; default 1"}, "depth": {"type": "number", "description": "Relief in meters; default 0.01"}, "finish": s, "tags": s}), &[]),
             tool("api_reference", "Exact signatures and options of the .rhai script API, taken from the source. Filter by function name or category (box, sdf, asset, refinement); empty returns everything (about 10k tokens), which is worth reading once before writing a model.", json!({"query": s}), &[]),
             tool(
                 "run_status",
@@ -212,19 +215,38 @@ impl Server {
             "search_materials" => {
                 let get = |k: &str| a.get(k).map(|v| v.as_str().ok_or(format!("{k} must be a string"))).transpose().map(|v| v.filter(|v| !v.is_empty()));
                 let (query, category, finish) = (get("query")?, get("category")?, get("finish")?);
-                let kinds = json!({"categories": geomeshy_materials::categories(), "finishes": geomeshy_materials::finishes()});
+                let saved = geomeshy_project::config_dir().map(|d| geomeshy_materials::saved(&d.join(geomeshy_project::LIBRARY))).unwrap_or_default();
+                let kinds = json!({"categories": geomeshy_materials::categories(), "finishes": geomeshy_materials::finishes(), "saved_by_user": saved.len()});
                 if query.is_none() && category.is_none() && finish.is_none() {
                     return Ok(kinds);
                 }
                 let limit = a.get("limit").and_then(Value::as_u64).unwrap_or(18).clamp(1, 48) as usize;
-                let found = geomeshy_materials::search(query.unwrap_or(""), category, finish);
+                let mine = category == Some("Mine");
+                let mut found = geomeshy_materials::search_in(saved, query.unwrap_or(""), category.filter(|_| !mine), finish.filter(|_| !mine));
+                if !mine {
+                    found.extend(geomeshy_materials::search(query.unwrap_or(""), category, finish));
+                }
                 if found.is_empty() {
                     return Ok(json!({"found": 0, "try": kinds}));
                 }
                 let shown = &found[..found.len().min(limit)];
                 Ok(json!({"found": found.len(), "columns": 6,
-                    "materials": shown.iter().map(|m| json!({"id": m.id, "tile_meters": m.meters})).collect::<Vec<_>>(),
+                    "materials": shown.iter().map(|m| json!({"id": m.key(), "tile_meters": m.meters})).collect::<Vec<_>>(),
                     IMAGE: geomeshy_export::base64(&geomeshy_materials::sheet(shown, 6, 140))}))
+            }
+            "create_material" => {
+                if a.as_object().is_none_or(|o| o.is_empty()) {
+                    return Ok(geomeshy_materials::guide());
+                }
+                let word = |k: &str| a.get(k).and_then(Value::as_str).unwrap_or("");
+                let number = |k: &str, usual: f64| a.get(k).map_or(Ok(usual), |v| v.as_f64().ok_or(format!("{k} must be a number")));
+                let values = a.get("values").and_then(Value::as_object).into_iter().flatten().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>();
+                let m = geomeshy_materials::custom(&format!(
+                    "{} | {} | {} | {} | {} | {} | {} | {}",
+                    s("name")?, s("pattern")?, number("meters", 1.0)?, number("depth", 0.01)?, word("finish"),
+                    list("colors").unwrap_or_default().join(" "), values.join(" "), word("tags"),
+                ))?;
+                Ok(json!({"material": m.key(), "tile_meters": m.meters, IMAGE: geomeshy_export::base64(&m.thumbnail(384))}))
             }
             "discover_tools" => {
                 let query = match a.get("query") {
@@ -450,7 +472,7 @@ impl Server {
                 Ok(
                     json!({"protocolVersion": version, "capabilities": {"tools": {"listChanged": false}},
                           "serverInfo": {"name": "GeoMeshy", "version": env!("CARGO_PKG_VERSION")},
-                          "instructions": "Read api_reference once, write a complete .rhai model, look at it with preview_model, zoom with focus, fix what you see, then build_model. discover_tools finds examples for faces, bodies, cloth, hair and scenery; search_materials finds textures for the parts. Paths are workspace-relative. Write the few numbers and colors a person may want to adjust as top-level constants (const HEIGHT = 1.8; const CLOTH = 0x316C71;) or vary(\"height\", 1.8), and give each part a clear name: GeoMeshy Studio lets the user select parts and change those values. next_request returns what the user asked for there."}),
+                          "instructions": "Read api_reference once, write a complete .rhai model, look at it with preview_model, zoom with focus, fix what you see, then build_model. discover_tools finds examples for faces, bodies, cloth, hair and scenery; search_materials finds textures for the parts and create_material designs new ones. Paths are workspace-relative. Write the few numbers and colors a person may want to adjust as top-level constants (const HEIGHT = 1.8; const CLOTH = 0x316C71;) or vary(\"height\", 1.8), and give each part a clear name: GeoMeshy Studio lets the user select parts and change those values. next_request returns what the user asked for there."}),
                 )
             }
             "ping" => Ok(json!({})),
@@ -547,7 +569,7 @@ mod tests {
         let tools = ro
             .handle(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}))
             .unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 8);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 9);
         let found = ro.handle(&json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"discover_tools","arguments":{"query":"rosto"}}})).unwrap();
         assert_eq!(found["result"]["isError"], json!(false));
         assert!(found["result"]["structuredContent"]["categories"].as_array().unwrap().iter().any(|v|v["id"]=="facial"));

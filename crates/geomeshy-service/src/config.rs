@@ -4,7 +4,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use geomeshy_project::{read_json, write_json, Store};
+use geomeshy_project::{read_json, write_atomic, write_json, Store, LIBRARY};
 use serde_json::{json, Value};
 
 const RECENT: usize = 12;
@@ -16,26 +16,35 @@ pub(crate) struct Config {
     data: Mutex<Value>,
 }
 
-pub(crate) fn default_dir() -> Option<PathBuf> {
-    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    if let Some(d) = var("GEOMESHY_CONFIG_DIR") {
-        return Some(d);
-    }
-    let base = if cfg!(windows) {
-        var("APPDATA")
-    } else if cfg!(target_os = "macos") {
-        var("HOME").map(|h| h.join("Library/Application Support"))
-    } else {
-        var("XDG_CONFIG_HOME").or_else(|| var("HOME").map(|h| h.join(".config")))
-    };
-    base.map(|b| b.join("geomeshy"))
-}
-
 impl Config {
     pub fn load(dir: Option<PathBuf>) -> Config {
         let file = dir.map(|d| d.join("studio.json"));
         let data = file.as_deref().and_then(|f| read_json(f).ok()).filter(Value::is_object).unwrap_or(json!({}));
         Config { file, data: Mutex::new(data) }
+    }
+
+    /// Materials the user saved, for every project. Only the Studio writes it.
+    pub fn library(&self) -> Option<PathBuf> {
+        Some(self.file.as_ref()?.with_file_name(LIBRARY))
+    }
+
+    /// Put a recipe first in the library, or take it out.
+    pub fn save_material(&self, recipe: &str, keep: bool) -> Result<(), String> {
+        let _one = self.data.lock().unwrap_or_else(|e| e.into_inner());
+        let file = self.library().ok_or("there is no configuration folder")?;
+        let old = match std::fs::read_to_string(&file) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(format!("{}: {e}", file.display())),
+        };
+        let same = |l: &str| geomeshy_materials::custom(l).is_ok_and(|m| m.key() == recipe);
+        // Lines of a newer version may not be understood here; they stay.
+        let rest = old.lines().filter(|l| !same(l));
+        let text: String = keep.then_some(recipe).into_iter().chain(rest).flat_map(|l| [l, "\n"]).collect();
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+        }
+        write_atomic(&file, text.as_bytes())
     }
 
     fn change(&self, f: impl FnOnce(&mut Value)) -> Result<(), String> {

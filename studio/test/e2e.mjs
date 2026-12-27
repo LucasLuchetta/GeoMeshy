@@ -17,6 +17,9 @@ fs.mkdirSync(work);
 const env = { ...process.env, GEOMESHY_CONFIG_DIR: path.join(dir, "config"), GEOMESHY_DEMO_DIR: path.join(dir, "home") };
 const examples = path.resolve(import.meta.dirname, "../../examples");
 fs.copyFileSync(path.join(examples, "robot_arm/robot_detail.rhai"), path.join(work, "robot.rhai"));
+const nested = "props/a/b/c/d/e/f/g";
+fs.mkdirSync(path.join(work, nested), { recursive: true });
+fs.writeFileSync(path.join(work, nested, "deep.geo"), "box a 1 1 1 #ffffff 0 0 0");
 
 const studio = spawn(engine, ["studio", work, "--no-open"], { env });
 const url = await new Promise((ok, no) => {
@@ -63,13 +66,22 @@ try {
     await page.getByRole("button", { name: "Start tracking" }).click();
     await text("robot.rhai");
   });
+  await step("models in subfolders are listed under their folders", async () => {
+    const folder = page.locator(".folder > details", { has: page.locator("summary", { hasText: "props" }) }).first();
+    await folder.locator(".row", { hasText: "deep.geo" }).waitFor();
+    await shot("folders");
+    await folder.locator("summary").first().click();
+    await folder.locator(".row", { hasText: "deep.geo" }).waitFor({ state: "hidden" });
+    await folder.locator("summary").first().click();
+  });
   await step("a build asks for permission, runs outside the Studio and appears", async () => {
     await page.locator(".assets .row", { hasText: "robot.rhai" }).hover();
-    await page.getByRole("button", { name: "Build", exact: true }).click();
+    await page.locator(".assets .row", { hasText: "robot.rhai" }).getByRole("button", { name: "Build", exact: true }).click();
     await text("Allow builds in this project?");
     await page.getByRole("button", { name: "Allow and build" }).click();
     await page.locator(".right .note", { hasText: "GeoMeshy Studio" }).waitFor({ timeout: 30000 });
     assert((await parts()) > 3);
+    await page.locator(".folder .row", { hasText: "deep.geo" }).waitFor();
     await shot("built");
   });
 
@@ -279,7 +291,7 @@ fn build() {
   await step("a value is tried live, then kept in the model file", async () => {
     fs.writeFileSync(post, postText);
     await claude.tool("build_model", { model: "post.rhai" });
-    await page.locator(".assets .row", { hasText: "Post" }).click();
+    await page.locator(".assets .row", { hasText: /^Post/ }).click();
     await until(1.2);
     await page.locator(".parts .row", { hasText: "pole" }).click();
     await right.getByText("Values that do not change this part (1)").waitFor();
@@ -350,6 +362,40 @@ fn build() {
   await step("an agent sees the library", async () => {
     const r = await claude.tool("search_materials", { query: "dragon scales", limit: 6 });
     assert(r.structuredContent.materials.some((m) => m.id === "red-dragon-scales") && r.content[1].type === "image");
+  });
+  await step("a material made by an agent is saved for every project", async () => {
+    const r = await claude.tool("create_material", { name: "Couro de dragão", pattern: "brick", colors: ["2F4A2A", "3C5A33", "101810"], tags: "dragon hide" });
+    assert.equal(r.isError, false, r.content[0].text);
+    assert.equal(r.content[1].type, "image");
+    const { material } = r.structuredContent;
+    const before = fs.readFileSync(post, "utf8");
+    fs.writeFileSync(post, `${before.trim()}\nconst TEXTURES = #{ foot: #{ material: ${JSON.stringify(material)} } };\n`);
+    await claude.tool("build_model", { model: "post.rhai" });
+    await right.locator(".row", { hasText: "v5 current" }).waitFor();
+    const library = right.locator(".materials");
+    await library.locator(".used .name", { hasText: "Couro de dragão" }).waitFor();
+    await library.getByLabel("Kind").selectOption("Mine");
+    await library.getByText("Nothing saved yet.").waitFor();
+    await library.getByRole("button", { name: "Save to my library" }).click();
+    await library.locator(".swatches button[aria-label='Couro de dragão'][aria-pressed=true]").waitFor();
+    await library.getByRole("button", { name: "Remove from my library" }).waitFor();
+    await page.waitForFunction(() => [...document.querySelectorAll(".used img, .swatches img")].every((i) => i.naturalWidth > 0));
+    await library.scrollIntoViewIfNeeded();
+    await shot("my-library");
+    assert.equal(fs.readFileSync(path.join(dir, "config/materials.txt"), "utf8"), `${material}\n`);
+    const found = await claude.tool("search_materials", { category: "Mine" });
+    assert.deepEqual(found.structuredContent.materials.map((m) => m.id), [material]);
+    // From the library to another part, and into the file.
+    await page.locator(".parts .row", { hasText: "pole" }).click();
+    await library.getByRole("button", { name: "Couro de dragão" }).click();
+    await page.waitForFunction(() => window.viewer.parts.get("pole")[0].userData.base.map);
+    await right.getByRole("button", { name: "Keep" }).click();
+    await right.locator(".row", { hasText: "v6 current" }).waitFor();
+    assert.equal(fs.readFileSync(post, "utf8").split(material).length, 3);
+    fs.writeFileSync(post, before);
+    await claude.tool("build_model", { model: "post.rhai" });
+    await right.locator(".row", { hasText: "v7 current" }).waitFor();
+    await library.getByLabel("Kind").selectOption("");
   });
   await step("a request reaches the agent with the part, the spot and a picture", async () => {
     const waiting = claude.tool("next_request", { wait_seconds: 20 });

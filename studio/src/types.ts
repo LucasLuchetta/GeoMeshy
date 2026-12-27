@@ -188,6 +188,9 @@ export interface LibraryMaterial {
   tags: string[];
   meters: number;
   glows: boolean;
+  /** Made for a model: its id is the whole recipe. */
+  custom: boolean;
+  saved: boolean;
 }
 export interface MaterialPage {
   total: number;

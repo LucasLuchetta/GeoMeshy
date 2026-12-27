@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use serde_json::{json, Value};
 
-use crate::{find, search, Material, SIZES};
+use crate::{custom, find, search, Material, SIZES};
 
 /// One entry of `const TEXTURES`.
 #[derive(Clone)]
@@ -34,7 +34,7 @@ impl Use {
 
     /// The entry as it is written, without options that have their usual value.
     pub fn json(&self) -> Value {
-        let mut v = json!({"material": self.material.id, "scale": self.scale});
+        let mut v = json!({"material": self.material.key(), "scale": self.scale});
         if self.turned {
             v["turned"] = json!(true);
         }
@@ -94,7 +94,8 @@ pub fn uses(v: &Value) -> Result<Vec<Use>, String> {
     for (part, spec) in map {
         let at = |e: String| format!("TEXTURES, {part}: {e}");
         let id = spec.as_str().or(spec["material"].as_str()).ok_or_else(|| at("give the material name".into()))?;
-        let material = find(id).ok_or_else(|| {
+        let known = if id.contains('|') { Some(custom(id).map_err(at)?) } else { find(id) };
+        let material = known.ok_or_else(|| {
             let mut near: Vec<_> = search(&id.replace('-', " "), None, None).into_iter().take(5).map(|m| m.id.as_str()).collect();
             if near.is_empty() {
                 let common = |a: &str| (4..=id.len()).rev().find(|n| (0..=id.len() - n).any(|i| id.get(i..i + n).is_some_and(|w| a.contains(w)))).unwrap_or(0);
