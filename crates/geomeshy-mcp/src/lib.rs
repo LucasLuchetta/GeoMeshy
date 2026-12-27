@@ -100,7 +100,7 @@ impl Server {
         ];
         if self.allow_build {
             t.extend([
-                tool("preview_model", "Run a model and see it: returns a PNG contact sheet plus size, triangle and topology numbers. Writes nothing. Give `source` (.rhai text) or `model` (workspace path). `views`: front, side, back, three_quarter, top, game or \"YAW,PITCH\". `focus` zooms on parts whose name contains the text. Errors show the line and the accepted signatures.",
+                tool("preview_model", "Run a model and see it: returns a PNG contact sheet plus size, triangle and topology numbers. Exports nothing. Give `source` (.rhai text) or `model` (workspace path). `views`: front, side, back, three_quarter, top, game or \"YAW,PITCH\". `focus` zooms on parts whose name contains the text. Errors show the line and the accepted signatures.",
                     json!({"source": s, "model": s, "views": list, "focus": s, "size": {"type": "integer", "minimum": 128, "maximum": 1024}}), &[]),
                 tool("build_model", "Build a .geo or .rhai file and write GLB, OBJ, STL, viewer, sheet and report into `out` (default: `out` next to the model). Returns the sheet and the report.",
                     json!({"model": s, "out": s}), &["model"]),

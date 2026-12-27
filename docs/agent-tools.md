@@ -27,6 +27,8 @@ For an explicit request to reconstruct a reference mesh from an RGBA image on CP
 | [geomeshy-export](../crates/geomeshy-export/src/lib.rs) | GLB/OBJ/STL; assets.rs for authored rigs/LODs/collision |
 | [geomeshy-bake](../crates/geomeshy-bake/src/lib.rs) | Color, occlusion and normal maps, textured GLB; the UV atlas is in geomeshy-mesh `uv.rs` |
 | [geomeshy-workflow](../crates/geomeshy-workflow/src/lib.rs) | Build outputs; run.rs for revisions, studio.rs for inspection |
+| [geomeshy-project](../crates/geomeshy-project/src/lib.rs) | Tracked projects: versions, operations, events. No geometry |
+| [geomeshy-service](../crates/geomeshy-service/src/lib.rs) | Requests, permissions and workers behind the [Studio](studio.md) in `studio/` |
 | [geomeshy-mcp](../crates/geomeshy-mcp/src/lib.rs) | Local stdio tools and argument schemas |
 | [examples](../examples/) | Working source recipes; read the nearest model before inventing a new one |
 | [Rust CI](../.github/workflows/checks.yml) | Actual verification commands |
@@ -52,6 +54,8 @@ From the repository root, run `cargo run --locked -p geomeshy-cli --bin geomeshy
 | `run DIR candidate MODEL --change PART` | Build and gate a candidate; repeat --change/--remove as needed |
 | `run DIR status`, `run DIR studio` | Inspect state and generate local Studio |
 | `run DIR accept "visual evidence"`, `run DIR reject "reason"`, `run DIR finish` | Record decisions; never accept a failed gate |
+| `studio [DIR]` | [GeoMeshy Studio](studio.md) in the browser |
+| `project init [DIR]`, `project status [DIR]` | Track a folder: every build becomes a version |
 | `mcp --workspace DIR` | Local read-only stdio MCP; --allow-build enables mutation |
 
 Without --out, build writes under the model's parent directory/out, not necessarily the repository root. Use explicit output paths and unique stems; create parent directories for one-off exports if needed. Build returns failure for failing declared checks, but output files may already exist. Inspect the JSON as well as the exit status.
@@ -73,9 +77,11 @@ MCP: initialize, call tools/list and use the advertised schemas. All file argume
 | --- | --- | --- |
 | discover_tools | (query: string) | Read |
 | api_reference | (query: string): exact signatures and options | Read |
-| preview_model | inline source or path; returns a PNG and the report, writes nothing | `--allow-build` |
+| preview_model | inline source or path; returns a PNG and the report, exports nothing | `--allow-build` |
 | build_model | path; writes GLB, OBJ, STL, HTML, PNG, JSON | `--allow-build` |
 | bake_model | model (out, size, remove_hidden, ao_in_color); writes the textured GLB, maps and report, returns the UV layout | `--allow-build` |
+| project_status | (asset: id or model path): what the [Studio](studio.md) shows, version history | Read |
+| init_project | (name): track this workspace | `--allow-build` |
 | run_status | run | Read |
 | inspect_revision | run, revision | Read |
 | init_run | run, plan | Write |

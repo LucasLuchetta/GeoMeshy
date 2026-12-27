@@ -1,0 +1,126 @@
+/** Shapes of the service answers. See docs/studio-protocol.md. */
+
+export type OperationState = "queued" | "running" | "completed" | "failed" | "cancelled" | "interrupted";
+
+export interface Agent {
+  id: string;
+  name: string;
+  version: string;
+  connected: string;
+}
+
+export interface Actor {
+  name: string;
+  via: "mcp" | "cli" | "studio";
+  session: string | null;
+}
+
+export interface Finding {
+  level: "error" | "warning" | "info";
+  code: string;
+  data: Record<string, unknown>;
+}
+
+export interface Validation {
+  state: "passed" | "warnings" | "failed";
+  items: Finding[];
+}
+
+export interface Size {
+  width: number;
+  height: number;
+  depth: number;
+}
+
+export interface Version {
+  id: string;
+  asset: string;
+  number: number;
+  parent: string | null;
+  created: string;
+  agent: Actor;
+  operation: string;
+  files: Record<string, string>;
+  triangles: number | null;
+  size_m: Size | null;
+  validation: Validation;
+}
+
+export interface Asset {
+  id: string;
+  name: string;
+  category: string;
+  model: string;
+  created: string;
+  modified: string;
+  current: string | null;
+  versions: number;
+  version: Version | null;
+}
+
+export interface Operation {
+  id: string;
+  type: string;
+  state: OperationState;
+  stage: string | null;
+  agent: Actor;
+  asset: string | null;
+  model: string | null;
+  result_version: string | null;
+  preview: string | null;
+  started: string;
+  ended: string | null;
+  error: string | null;
+}
+
+export interface ProjectState {
+  protocol: number;
+  cursor: string;
+  root: string;
+  project: { id: string; name: string };
+  assets: Asset[];
+  operations: Operation[];
+  agents: Agent[];
+  permissions: { build: boolean };
+  cancellable: string[];
+}
+
+export interface StudioEvent {
+  id: string;
+  type: string;
+  asset: string | null;
+  version: string | null;
+  operation: string | null;
+}
+
+export interface EventBatch {
+  events: StudioEvent[];
+  cursor: string;
+  reset: boolean;
+}
+
+export interface ModelFile {
+  path: string;
+  built: string | null;
+}
+
+export interface Component {
+  triangles: number;
+  size_m: Size;
+  open_edges: number;
+  nonmanifold_edges: number;
+  degenerate_tris: number;
+  connected_components: number;
+}
+
+export interface Report {
+  quality?: { components: Record<string, Component> };
+}
+
+export interface Client {
+  id: string;
+  name: string;
+  kind: "command" | "file";
+  where: string;
+  text: string;
+}

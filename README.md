@@ -119,6 +119,9 @@ modeling tools, read the exact API, preview a model as an image and build it. Fo
 claude mcp add geomeshy -- geomeshy mcp --workspace "$PWD" --allow-build
 ```
 
+To watch the agent work and keep every version, open the project in
+[GeoMeshy Studio](docs/studio.md), a local viewer that needs no API key.
+
 For other MCP clients:
 
 ```json
@@ -196,6 +199,7 @@ A passing check does not prove visual quality; the [modeling method](METHOD.md) 
 | Make retro isometric RPG art | [Dark fantasy workflow](docs/dark-fantasy-rpg.md) |
 | Find the right tool for a task | [Tool discovery](docs/tool-discovery.md) |
 | Write simple assemblies in `.geo` | [Language reference](docs/geo-language.md) |
+| Watch agents work and browse versions | [GeoMeshy Studio](docs/studio.md) |
 | Run guarded, reviewable revisions | [Agent pipeline](docs/agent-pipeline.md) |
 | Rebuild a character from an image (experimental) | [Neural lab](experiments/neural-lab/README.md) |
 
@@ -220,6 +224,8 @@ geomeshy bake <model> [--out DIR] [--size N] [--maps color,ao,normal] [--remove-
 geomeshy api [TEXT]
 geomeshy tools [--query TEXT]
 geomeshy mcp --workspace <dir> [--allow-build]
+geomeshy studio [dir] [--port N] [--no-open]
+geomeshy project init|status [dir]
 ```
 
 Use `.geo` for compact static assemblies and `.rhai` for formulas, repetition, imports or procedural

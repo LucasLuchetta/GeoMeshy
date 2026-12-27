@@ -1,0 +1,510 @@
+/** The 3D viewport. Draws only when something changes: an idle Studio uses no processor. */
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { partKey, sameGeometry, type Arrays } from "./parts";
+
+export type Shading = "material" | "clay" | "wire";
+export type Light = "studio" | "neutral" | "game";
+export type View = "front" | "back" | "left" | "right" | "top" | "bottom" | "threeQuarter";
+
+export interface PartInfo {
+  key: string;
+  triangles: number;
+  material: { name: string; color: string; metallic: number; roughness: number; textured: boolean };
+}
+
+export interface LoadResult {
+  parts: PartInfo[];
+  /** Parts whose geometry had to be sent to the graphics driver. */
+  updated: number;
+  milliseconds: number;
+}
+
+export interface Stats {
+  triangles: number;
+  geometryBytes: number;
+  calls: number;
+  software: boolean;
+}
+
+type Part = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+
+// Models face +Z, Y is up: the same views as the engine renders.
+const VIEWS: Record<View, [number, number, number]> = {
+  front: [0, 0, 1],
+  back: [0, 0, -1],
+  left: [-1, 0, 0],
+  right: [1, 0, 0],
+  top: [0, 1, 0.0001],
+  bottom: [0, -1, 0.0001],
+  threeQuarter: [0.62, 0.42, 0.9],
+};
+const SLOW_FRAME = 45;
+
+/** What the part looks like: its vertex colors, tinted by the material. */
+function meanColor(meshes: Part[], m: THREE.MeshStandardMaterial): string {
+  const sum = new THREE.Color(0, 0, 0);
+  const one = new THREE.Color();
+  let n = 0;
+  for (const { geometry } of meshes) {
+    const c = geometry.attributes.color;
+    if (!c) continue;
+    const step = Math.max(1, Math.floor(c.count / 200));
+    for (let i = 0; i < c.count; i += step, n++) sum.add(one.fromBufferAttribute(c as THREE.BufferAttribute, i));
+  }
+  const mean = n ? sum.multiplyScalar(1 / n).multiply(m.color) : m.color;
+  return `#${mean.getHexString()}`;
+}
+
+export class Viewer {
+  onPick: (key: string | null) => void = () => {};
+
+  private renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  private perspective = new THREE.PerspectiveCamera(35, 1, 0.01, 1000);
+  private orthographic = new THREE.OrthographicCamera(-1, 1, 1, -1, -1000, 1000);
+  private camera: THREE.PerspectiveCamera | THREE.OrthographicCamera = this.perspective;
+  private controls: OrbitControls;
+  private loader = new GLTFLoader();
+  private root: THREE.Object3D | null = null;
+  private parts = new Map<string, Part[]>();
+  private overlays = new THREE.Group();
+  private selection = new THREE.Group();
+  private grid: THREE.GridHelper | null = null;
+  private axes = new THREE.AxesHelper(1);
+  private lights = new THREE.Group();
+  private sun = new THREE.DirectionalLight(0xffffff, 1);
+  private sky = new THREE.HemisphereLight(0xffffff, 0x445060, 1);
+  private room: THREE.Texture;
+  private box = new THREE.Box3();
+  private clay = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, roughness: 0.8, metalness: 0 });
+  private wire = new THREE.MeshBasicMaterial({ color: 0x8fa3b8, wireframe: true });
+  private edge = new THREE.MeshBasicMaterial({ color: 0x0a0c10, wireframe: true, transparent: true, opacity: 0.35 });
+  private mark = new THREE.MeshBasicMaterial({ color: 0x35b6ff, transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  private outline = new THREE.LineBasicMaterial({ color: 0x35b6ff });
+  private shading: Shading = "material";
+  private edges = false;
+  private flat = false;
+  private light: Light = "studio";
+  private hidden = new Set<string>();
+  private selected: string | null = null;
+  private frame = 0;
+  private loads = 0;
+  private software: boolean;
+  private ratio: number;
+  private moving = false;
+  private lastFrame = 0;
+  private slow = 0;
+  private resize: ResizeObserver;
+
+  /** Throws when WebGL is not available. */
+  constructor(private host: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const gl = this.renderer.getContext();
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : "";
+    this.software = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+    this.ratio = this.software ? 1 : Math.min(devicePixelRatio, 2);
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.shadowMap.autoUpdate = false;
+    host.append(this.renderer.domElement);
+
+    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    const room = new RoomEnvironment();
+    this.room = pmrem.fromScene(room, 0.04).texture;
+    room.dispose();
+    pmrem.dispose();
+
+    this.lights.add(this.sun, this.sun.target, this.sky);
+    this.axes.visible = false;
+    this.scene.add(this.lights, this.overlays, this.selection, this.axes);
+    this.controls = this.makeControls();
+    this.setLight("studio");
+    this.view("threeQuarter");
+
+    this.resize = new ResizeObserver(() => this.fit());
+    this.resize.observe(host);
+    this.fit();
+    this.listen();
+  }
+
+  private makeControls(): OrbitControls {
+    const c = new OrbitControls(this.camera, this.renderer.domElement);
+    c.zoomToCursor = true;
+    c.addEventListener("change", () => this.draw());
+    c.addEventListener("start", () => {
+      this.moving = true;
+      this.slow = 0;
+      this.lastFrame = 0;
+    });
+    c.addEventListener("end", () => {
+      this.moving = false;
+      this.setRatio(this.ratio);
+    });
+    return c;
+  }
+
+  private listen() {
+    const el = this.renderer.domElement;
+    let down: [number, number] | null = null;
+    el.addEventListener("pointerdown", (e) => (down = e.button === 0 ? [e.clientX, e.clientY] : null));
+    el.addEventListener("pointerup", (e) => {
+      if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4) this.onPick(this.pick(e.clientX, e.clientY));
+      down = null;
+    });
+    el.addEventListener("webglcontextlost", (e) => e.preventDefault());
+    el.addEventListener("webglcontextrestored", () => {
+      this.renderer.shadowMap.needsUpdate = true;
+      this.draw();
+    });
+  }
+
+  private pick(x: number, y: number): string | null {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const p = new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2);
+    // The view may have changed since the last frame.
+    this.camera.updateMatrixWorld();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(p, this.camera);
+    const visible = [...this.parts.values()].flat().filter((m) => m.visible);
+    return (ray.intersectObjects(visible, false)[0]?.object.userData.key as string) ?? null;
+  }
+
+  private setRatio(r: number) {
+    if (this.renderer.getPixelRatio() !== r) {
+      this.renderer.setPixelRatio(r);
+      this.draw();
+    }
+  }
+
+  private fit() {
+    const w = Math.max(this.host.clientWidth, 1);
+    const h = Math.max(this.host.clientHeight, 1);
+    this.renderer.setPixelRatio(this.ratio);
+    this.renderer.setSize(w, h);
+    this.perspective.aspect = w / h;
+    this.perspective.updateProjectionMatrix();
+    this.orthographic.left = (this.orthographic.bottom * w) / h;
+    this.orthographic.right = (this.orthographic.top * w) / h;
+    this.orthographic.updateProjectionMatrix();
+    // Resizing clears the canvas; draw now instead of showing an empty frame.
+    this.render();
+  }
+
+  /** Ask for one frame. Many calls before the next frame still draw once. */
+  draw() {
+    this.frame ||= requestAnimationFrame(() => {
+      this.frame = 0;
+      this.render();
+    });
+  }
+
+  private render() {
+    const now = performance.now();
+    if (this.moving) {
+      // While the camera moves, trade resolution for speed on slow machines.
+      if (this.lastFrame && now - this.lastFrame > SLOW_FRAME && now - this.lastFrame < 1000) this.slow++;
+      if (this.slow === 3) this.renderer.setPixelRatio(this.ratio * 0.55);
+      this.lastFrame = now;
+    }
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  /** Show a GLB. Parts whose geometry did not change keep their buffers. `null` when a
+   * newer load started meanwhile. */
+  async load(data: ArrayBuffer, keepCamera: boolean): Promise<LoadResult | null> {
+    const ticket = ++this.loads;
+    const start = performance.now();
+    const gltf = await this.loader.parseAsync(data, "");
+    const meshes: Part[] = [];
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((o) => {
+      if ((o as THREE.Mesh).isMesh) meshes.push(o as Part);
+    });
+    if (ticket !== this.loads) {
+      for (const m of meshes) this.release(m, true);
+      return null;
+    }
+
+    const old = new Map([...this.parts].map(([k, v]) => [k, [...v]]));
+    const next = new Map<string, Part[]>();
+    let updated = 0;
+    for (const m of meshes) {
+      const holder = m.userData.name ? m : m.parent;
+      const key = partKey(String(holder?.userData.name ?? m.name), m.material.name);
+      m.userData.key = key;
+      m.userData.base = m.material;
+      const candidates = old.get(key);
+      const at = candidates?.findIndex((c) => sameGeometry(c.geometry as unknown as Arrays, m.geometry as unknown as Arrays)) ?? -1;
+      if (candidates && at >= 0) {
+        m.geometry = candidates.splice(at, 1)[0]!.geometry;
+      } else {
+        updated++;
+        // Own arrays: views into the file would keep all of it in memory.
+        const g = m.geometry;
+        for (const a of [...Object.values(g.attributes), g.index]) if (a && "array" in a) (a as THREE.BufferAttribute).array = a.array.slice() as THREE.TypedArray;
+      }
+      m.castShadow = m.receiveShadow = true;
+      next.set(key, [...(next.get(key) ?? []), m]);
+    }
+    this.clear(old);
+    this.root = gltf.scene;
+    this.scene.add(gltf.scene);
+    this.parts = next;
+    this.box.setFromObject(gltf.scene);
+    this.floor();
+    this.applyMaterials();
+    this.applyHidden();
+    if (this.selected && !next.has(this.selected)) this.onPick(null);
+    this.select(this.selected);
+    if (!keepCamera) this.view("threeQuarter");
+    this.renderer.shadowMap.needsUpdate = true;
+    this.render();
+    return { parts: this.describe(), updated, milliseconds: performance.now() - start };
+  }
+
+  /** Remove the model. `unused` holds the parts whose geometry nobody took over. */
+  private clear(unused: Map<string, Part[]>) {
+    for (const m of [...this.parts.values()].flat()) this.release(m, false);
+    for (const m of [...unused.values()].flat()) m.geometry.dispose();
+    this.overlays.clear();
+    if (this.root) this.scene.remove(this.root);
+    this.root = null;
+  }
+
+  private release(m: Part, geometry: boolean) {
+    const mat = (m.userData.base ?? m.material) as THREE.MeshStandardMaterial;
+    for (const t of [mat.map, mat.normalMap, mat.aoMap, mat.emissiveMap, mat.roughnessMap, mat.metalnessMap]) t?.dispose();
+    mat.dispose();
+    if (geometry) m.geometry.dispose();
+  }
+
+  empty() {
+    this.loads++;
+    this.clear(this.parts);
+    this.parts = new Map();
+    this.select(null);
+    this.draw();
+  }
+
+  private describe(): PartInfo[] {
+    return [...this.parts].map(([key, meshes]) => {
+      const m = meshes[0]!.userData.base as THREE.MeshStandardMaterial;
+      return {
+        key,
+        triangles: meshes.reduce((n, x) => n + (x.geometry.index?.count ?? x.geometry.attributes.position!.count) / 3, 0),
+        material: { name: m.name, color: meanColor(meshes, m), metallic: m.metalness, roughness: m.roughness, textured: !!m.map },
+      };
+    });
+  }
+
+  private applyMaterials() {
+    this.overlays.clear();
+    this.clay.flatShading = this.flat;
+    this.clay.needsUpdate = true;
+    for (const m of [...this.parts.values()].flat()) {
+      const base = m.userData.base as THREE.MeshStandardMaterial;
+      if (base.flatShading !== this.flat) {
+        base.flatShading = this.flat;
+        base.needsUpdate = true;
+      }
+      m.material = this.shading === "material" ? base : ((this.shading === "clay" ? this.clay : this.wire) as THREE.MeshStandardMaterial);
+      if (this.edges && this.shading !== "wire") this.overlays.add(this.twin(m, this.edge));
+    }
+  }
+
+  /** The same geometry drawn again with another material. */
+  private twin(m: Part, material: THREE.Material): THREE.Mesh {
+    const t = new THREE.Mesh(m.geometry, material);
+    t.matrixAutoUpdate = false;
+    t.matrix.copy(m.matrixWorld);
+    t.userData.key = m.userData.key;
+    t.visible = m.visible;
+    return t;
+  }
+
+  private applyHidden() {
+    for (const m of [...this.parts.values()].flat()) m.visible = !this.hidden.has(m.userData.key);
+    for (const o of [...this.overlays.children, ...this.selection.children]) o.visible = !this.hidden.has(o.userData.key);
+    this.renderer.shadowMap.needsUpdate = true;
+  }
+
+  private floor() {
+    const size = this.box.getSize(new THREE.Vector3());
+    const span = Math.max(size.x, size.z, 0.01);
+    // Cells of 1, 0.1, 10... meters, so the grid is also a ruler.
+    const cell = 10 ** Math.floor(Math.log10(span));
+    const count = Math.min(40, Math.ceil((span * 2.5) / cell / 2) * 2);
+    const visible = this.grid?.visible ?? true;
+    if (this.grid) {
+      this.scene.remove(this.grid);
+      this.grid.dispose();
+    }
+    this.grid = new THREE.GridHelper(cell * count, count, 0x7a8494, 0x7a8494);
+    const m = this.grid.material as THREE.LineBasicMaterial;
+    m.transparent = true;
+    m.opacity = 0.28;
+    m.depthWrite = false;
+    this.grid.visible = visible;
+    this.scene.add(this.grid);
+    this.axes.scale.setScalar(span * 0.6);
+    const r = size.length() / 2;
+    this.sun.position.copy(this.box.getCenter(new THREE.Vector3())).add(new THREE.Vector3(0.6, 1, 0.8).normalize().multiplyScalar(r * 4));
+    this.sun.target.position.copy(this.box.getCenter(new THREE.Vector3()));
+    const c = this.sun.shadow.camera;
+    [c.left, c.right, c.top, c.bottom, c.near, c.far] = [-r, r, r, -r, r, r * 8];
+    c.updateProjectionMatrix();
+    this.sun.shadow.normalBias = r * 0.01;
+  }
+
+  setShading(s: Shading, edges: boolean, flat: boolean) {
+    [this.shading, this.edges, this.flat] = [s, edges, flat];
+    this.applyMaterials();
+    this.draw();
+  }
+
+  setLight(l: Light) {
+    this.light = l;
+    const [env, sun, sky] = { studio: [0.42, 1.7, 0.15], neutral: [0.8, 0, 0.1], game: [0.18, 2.4, 0.6] }[l] as [number, number, number];
+    this.scene.environment = this.room;
+    this.scene.environmentIntensity = env;
+    this.sun.intensity = sun;
+    this.sky.intensity = sky;
+    // Shadows are drawn once for each model, not once for each frame.
+    const shadows = l === "game";
+    this.sun.castShadow = shadows;
+    this.renderer.shadowMap.enabled = shadows;
+    this.sun.shadow.mapSize.setScalar(this.software ? 1024 : 2048);
+    this.renderer.shadowMap.needsUpdate = true;
+    for (const m of [...this.parts.values()].flat()) (m.userData.base as THREE.Material).needsUpdate = true;
+    this.clay.needsUpdate = true;
+    this.draw();
+  }
+
+  get currentLight() {
+    return this.light;
+  }
+
+  setHelpers(grid: boolean, axes: boolean) {
+    if (this.grid) this.grid.visible = grid;
+    this.axes.visible = axes;
+    this.draw();
+  }
+
+  setHidden(keys: Iterable<string>) {
+    this.hidden = new Set(keys);
+    this.applyHidden();
+    this.draw();
+  }
+
+  select(key: string | null) {
+    this.selected = key;
+    for (const o of this.selection.children) if (o instanceof THREE.Box3Helper) o.geometry.dispose();
+    this.selection.clear();
+    for (const m of (key && this.parts.get(key)) || []) {
+      this.selection.add(this.twin(m, this.mark));
+      const h = new THREE.Box3Helper(new THREE.Box3().setFromObject(m));
+      (h.material as THREE.Material).dispose();
+      h.material = this.outline;
+      h.userData.key = key;
+      h.visible = m.visible;
+      this.selection.add(h);
+    }
+    this.draw();
+  }
+
+  /** Look from a direction and frame the selection or the whole model. */
+  view(v: View) {
+    this.place(new THREE.Vector3(...VIEWS[v]).normalize(), this.box);
+  }
+
+  frameSelection() {
+    const box = new THREE.Box3();
+    for (const m of (this.selected && this.parts.get(this.selected)) || []) box.expandByObject(m);
+    this.place(this.camera.position.clone().sub(this.controls.target).normalize(), box.isEmpty() ? this.box : box);
+  }
+
+  private place(dir: THREE.Vector3, box: THREE.Box3) {
+    const empty = box.isEmpty();
+    const center = empty ? new THREE.Vector3(0, 0.5, 0) : box.getCenter(new THREE.Vector3());
+    const radius = empty ? 1 : Math.max(box.getSize(new THREE.Vector3()).length() / 2, 1e-4);
+    const aspect = Math.min(1, this.perspective.aspect);
+    const distance = (radius * 1.08) / Math.sin(THREE.MathUtils.degToRad(this.perspective.fov / 2)) / aspect;
+    this.perspective.near = distance / 200;
+    this.perspective.far = distance * 40;
+    this.perspective.updateProjectionMatrix();
+    this.orthographic.zoom = 1;
+    this.setHeight((radius * 1.08) / aspect);
+    this.controls.target.copy(center);
+    this.camera.position.copy(center).addScaledVector(dir, distance);
+    this.controls.update();
+    this.draw();
+  }
+
+  private setHeight(half: number) {
+    const a = this.perspective.aspect;
+    Object.assign(this.orthographic, { top: half, bottom: -half, left: -half * a, right: half * a, near: -half * 60, far: half * 60 });
+    this.orthographic.updateProjectionMatrix();
+  }
+
+  setOrthographic(on: boolean) {
+    const next = on ? this.orthographic : this.perspective;
+    if (next === this.camera) return;
+    const target = this.controls.target.clone();
+    const tan = Math.tan(THREE.MathUtils.degToRad(this.perspective.fov / 2));
+    next.position.copy(this.camera.position);
+    if (on) {
+      this.orthographic.zoom = 1;
+      this.setHeight(this.camera.position.distanceTo(target) * tan);
+    } else {
+      // Keep the size on screen after zooming the orthographic view.
+      const dir = this.camera.position.clone().sub(target).normalize();
+      next.position.copy(target).addScaledVector(dir, this.orthographic.top / this.orthographic.zoom / tan);
+    }
+    this.camera = next;
+    this.controls.dispose();
+    this.controls = this.makeControls();
+    this.controls.target.copy(target);
+    this.controls.update();
+    this.draw();
+  }
+
+  stats(): Stats {
+    let bytes = 0;
+    let triangles = 0;
+    const seen = new Set<THREE.BufferGeometry>();
+    for (const m of [...this.parts.values()].flat()) {
+      const g = m.geometry;
+      triangles += (g.index?.count ?? g.attributes.position!.count) / 3;
+      if (seen.has(g)) continue;
+      seen.add(g);
+      for (const a of [...Object.values(g.attributes), g.index]) if (a) bytes += a.array.byteLength;
+    }
+    return { triangles, geometryBytes: bytes, calls: this.renderer.info.render.calls, software: this.software };
+  }
+
+  /** Frame time in milliseconds of `n` forced frames, for the benchmark. */
+  measure(n: number): number {
+    const gl = this.renderer.getContext();
+    const px = new Uint8Array(4);
+    const t = performance.now();
+    for (let i = 0; i < n; i++) {
+      this.renderer.render(this.scene, this.camera);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    }
+    return (performance.now() - t) / n;
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.frame);
+    this.resize.disconnect();
+    this.controls.dispose();
+    this.empty();
+    this.room.dispose();
+    this.renderer.dispose();
+    this.renderer.domElement.remove();
+  }
+}

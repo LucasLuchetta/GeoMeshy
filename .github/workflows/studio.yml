@@ -1,0 +1,48 @@
+name: Studio
+on:
+  push:
+    paths: ['studio/**', 'crates/**', 'Cargo.*', '.github/workflows/studio.yml']
+  pull_request:
+    paths: ['studio/**', 'crates/**', 'Cargo.*', '.github/workflows/studio.yml']
+permissions:
+  contents: read
+jobs:
+  studio:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            studio/src-tauri
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev
+      - run: npm ci
+        working-directory: studio
+      - run: npm test
+        working-directory: studio
+      - run: npm run build
+        working-directory: studio
+      - run: cargo test --locked -p geomeshy-service --features http
+      - run: npm run engine
+        working-directory: studio
+      - if: runner.os == 'Linux'
+        name: End to end
+        working-directory: studio
+        run: |
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - run: npx tauri build --no-bundle
+        working-directory: studio
