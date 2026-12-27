@@ -4,12 +4,13 @@ import { Compare, type Pick } from "./compare";
 import { Confirm, Connect, NameDialog, StorageDialog } from "./dialogs";
 import { bytes, t } from "./i18n";
 import { Activity, AssetList, describe, Inspector, PartList } from "./panels";
+import { Adjust, AskAgent } from "./refine";
 import { latest, result, running, versionOf, type Shown } from "./shown";
 import { follow } from "./sync";
-import type { Asset, ModelFile, Operation, ProjectState, Version } from "./types";
+import type { Asset, ModelFile, Operation, ProjectState, Request, Trial, Version } from "./types";
 import { Icon, IconButton } from "./ui";
 import { Gallery, VariantsDialog } from "./variants";
-import type { PartInfo, Viewer } from "./viewer";
+import type { PartInfo, Point, Viewer } from "./viewer";
 import { Viewport } from "./viewport";
 
 interface Opened {
@@ -139,6 +140,7 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
   const [pair, setPair] = useState<[Pick, Pick] | null>(null);
   const [gallery, setGallery] = useState(false);
   const [task, setTask] = useState<{ kind: "copy" | "continue" | "variants"; asset: Asset; version: Version } | null>(null);
+  const [pin, setPin] = useState<Point | "placing" | null>(null);
   const [said, setSaid] = useState("");
   const viewer = useRef<Viewer | null>(null);
 
@@ -172,6 +174,8 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
   useEffect(() => {
     setSelected(null);
     setHidden(new Set());
+    setPin(null);
+    setGallery(false);
   }, [subject]);
 
   const closePair = useCallback(() => setPair(null), []);
@@ -216,16 +220,21 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
   };
   // Work that waits for the build permission.
   const pending = useRef<(() => Promise<void>) | null>(null);
+  const allowed = (model: string, work: () => Promise<void>) => {
+    if (state?.permissions.build) return void work().catch(p.onError);
+    pending.current = work;
+    setAsking(model);
+  };
+  const tryOut = (a: Asset, v: Version, r: Trial | null) => {
+    if (r) look({ kind: "trial", asset: a.id, version: v.id, glb: r.glb });
+    else setShown((s) => (s?.kind === "trial" ? { kind: "version", asset: a.id, version: v.id, glb: v.files.glb! } : s));
+  };
   const vary = async (a: Asset, v: Version, ranges: Record<string, [number, number]>, count: number) => {
     const start = async () => {
       await rpc("variants.create", { project, version: v.id, ranges, count });
       setGallery(true);
     };
-    if (!state?.permissions.build) {
-      pending.current = start;
-      return setAsking(a.model);
-    }
-    await start().catch(p.onError);
+    allowed(a.model, start);
   };
   const duplicate = async (v: Version, name: string) => {
     try {
@@ -311,7 +320,12 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
             shown={shown}
             selected={selected}
             hidden={hidden}
-            onSelect={setSelected}
+            pin={pin}
+            onSelect={(k, point) => {
+              if (pin === "placing" && !point) return k === null && setPin(null);
+              if (pin === "placing") setPin(point!);
+              setSelected(k);
+            }}
             onParts={setParts}
             onViewer={(v) => {
               viewer.current = v;
@@ -324,6 +338,35 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
               shown={shown}
               part={parts.find((x) => x.key === selected) ?? null}
               onVersion={showVersion}
+              tools={(a, v) => (
+                <>
+                  <Adjust
+                    key={v.id}
+                    project={project}
+                    asset={a}
+                    version={v}
+                    part={selected}
+                    canBuild={state.permissions.build}
+                    onAllowed={(work) => allowed(a.model, work)}
+                    onTrial={(r) => tryOut(a, v, r)}
+                    onKept={() => setLive(true)}
+                    onError={p.onError}
+                  />
+                  <AskAgent
+                    state={state}
+                    asset={a}
+                    version={v}
+                    part={selected}
+                    single={parts.length === 1}
+                    pin={pin}
+                    onPin={setPin}
+                    picture={() => viewer.current?.picture(880, getComputedStyle(document.documentElement).getPropertyValue("--ground").trim()) ?? null}
+                    onRefresh={() => rpc<ProjectState>("project.state", { project }).then(setState, () => {})}
+                    onCompare={(r: Request) => setPair([{ asset: r.asset, version: r.version }, { asset: r.result_asset!, version: r.result_version! }])}
+                    onError={p.onError}
+                  />
+                </>
+              )}
               onCompare={compareWith}
               onDuplicate={(asset, version) => setTask({ kind: "copy", asset, version })}
               onContinue={(asset, version) => setTask({ kind: "continue", asset, version })}

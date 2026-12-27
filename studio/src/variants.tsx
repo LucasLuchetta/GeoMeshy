@@ -30,7 +30,7 @@ export function VariantsDialog(p: { project: string; asset: Asset; version: Vers
       setRanges(Object.fromEntries(k.map((x) => [x.name, guess(x)])));
     }, p.onError);
   }, [version.id]);
-  const usable = knobs?.filter((k) => k.editable) ?? [];
+  const usable = knobs?.filter((k) => k.editable && !k.color) ?? [];
   const chosen = usable.filter((k) => ranges[k.name]?.on);
   const limits = chosen.map((k): [string, [number, number]] => [k.name, [Number(ranges[k.name]!.lo), Number(ranges[k.name]!.hi)]]);
   const ready = limits.length > 0 && limits.every(([k, [lo, hi]]) => lo < hi && ranges[k]!.lo.trim() !== "" && ranges[k]!.hi.trim() !== "");

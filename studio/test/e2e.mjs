@@ -265,6 +265,82 @@ fn build() {
     await right.locator(".row", { hasText: "current" }).filter({ hasText: "v2" }).waitFor();
     await shot("continued");
   });
+  const post = path.join(work, "post.rhai");
+  const postText = `const TITLE = "Post";
+const TALL = 1.0;
+const CLOTH = 0x316C71;
+fn build() {
+  box(1, 0.2, 1, 0x444a55).move(0, 0.1, 0).named("foot")
+  + box(0.2, global::TALL, 0.2, 0x8a6a40).move(0, 0.2 + global::TALL / 2, 0).named("pole")
+  + box(0.5, 0.3, 0.02, global::CLOTH).move(0.35, 0.6, 0).named("flag")
+}`;
+  const height = () => page.evaluate(() => window.viewer.extent.max.y);
+  const until = (h) => page.waitForFunction((h) => Math.abs(window.viewer.extent.max.y - h) < 1e-3, h);
+  await step("a value is tried live, then kept in the model file", async () => {
+    fs.writeFileSync(post, postText);
+    await claude.tool("build_model", { model: "post.rhai" });
+    await page.locator(".assets .row", { hasText: "Post" }).click();
+    await until(1.2);
+    await page.locator(".parts .row", { hasText: "pole" }).click();
+    await right.getByText("Values that do not change this part (1)").waitFor();
+    const versions = await right.locator(".row", { hasText: /^v\d/ }).count();
+    const field = right.locator("#value-TALL");
+    await field.fill("2");
+    await field.press("Enter");
+    await until(2.2);
+    await right.getByText("Changes pole.").waitFor();
+    assert.equal(fs.readFileSync(post, "utf8"), postText, "trying writes nothing");
+    assert.equal(await right.locator(".row", { hasText: /^v\d/ }).count(), versions);
+    await shot("trial");
+    await right.getByRole("button", { name: "Discard" }).click();
+    await until(1.2);
+    await right.getByLabel("TALL").first().fill("1.496");
+    await until(1.696);
+    await right.getByRole("button", { name: "Keep" }).click();
+    await right.locator(".row", { hasText: "v2 current" }).waitFor();
+    assert.equal(await height().then((h) => h.toFixed(3)), "1.696");
+    assert.equal(fs.readFileSync(post, "utf8"), postText.replace("TALL = 1.0", "TALL = 1.496"));
+    await right.getByText("TALL: 1 → 1.496").waitFor();
+  });
+  await step("a color is a value too, and a bad value says why", async () => {
+    await page.locator(".parts .row", { hasText: "flag" }).click();
+    await right.locator("#value-CLOTH").fill("#aa3322");
+    await right.getByText("Changes flag.").waitFor();
+    await right.getByRole("button", { name: "Discard" }).click();
+    await right.getByText(/Values that do not change/).click();
+    await right.locator("#value-TALL").fill("0");
+    await right.locator("#value-TALL").press("Enter");
+    await right.getByText(/does not work with these values|Changes/).waitFor();
+    await right.getByRole("button", { name: "Discard" }).click();
+  });
+  await step("a request reaches the agent with the part, the spot and a picture", async () => {
+    const waiting = claude.tool("next_request", { wait_seconds: 20 });
+    await page.getByRole("button", { name: "Front", exact: true }).click();
+    await right.getByRole("button", { name: "Point to a spot" }).click();
+    const c = await page.locator(".canvas canvas").boundingBox();
+    await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
+    await right.getByRole("button", { name: "Remove the spot" }).waitFor();
+    const words = right.getByLabel("Ask the agent");
+    await words.fill("Make it sturdier");
+    await right.getByText("claude-code is waiting for your requests").waitFor();
+    await shot("request");
+    await right.getByRole("button", { name: "Send" }).click();
+    const r = await waiting;
+    const q = r.structuredContent;
+    assert.deepEqual([q.text, q.model, q.parts, q.point.part], ["Make it sturdier", "post.rhai", ["pole"], "pole"]);
+    assert(Math.abs(q.point.position[2] - 0.1) < 1e-3, "the front face of the pole");
+    assert.equal(r.content[1].type, "image");
+    if (shots) fs.writeFileSync(path.join(shots, "request-picture.png"), Buffer.from(r.content[1].data, "base64"));
+    await right.getByText("claude-code is working on it").waitFor();
+    fs.writeFileSync(post, fs.readFileSync(post, "utf8").replace("box(0.2, global::TALL, 0.2", "box(0.3, global::TALL, 0.3"));
+    await claude.tool("build_model", { model: "post.rhai", note: "Sturdier pole" });
+    await claude.tool("finish_request", { request: q.request, reply: "The pole is 30 cm wide now." });
+    await right.getByText("The pole is 30 cm wide now.").waitFor();
+    await shot("request-done");
+    await right.getByRole("button", { name: "Compare before and after" }).click();
+    await right.locator(".diff", { hasText: "pole" }).waitFor();
+    await page.keyboard.press("Escape");
+  });
   await step("an agent that leaves is noticed", async () => {
     claude.p.stdin.end();
     await page.getByRole("button", { name: "Connect agent" }).waitFor();

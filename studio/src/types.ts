@@ -7,6 +7,8 @@ export interface Agent {
   name: string;
   version: string;
   connected: string;
+  /** When it last asked for requests, in milliseconds. */
+  listening?: number;
 }
 
 export interface Actor {
@@ -48,7 +50,35 @@ export interface Version {
   variant?: { from: string; number: number; set: string; values: Record<string, number> };
   /** Locked parts this build changed; it did not become the current version. */
   broken_locks?: string[];
+  /** The model file changed while these values were being built. */
+  conflict?: boolean;
   parameters?: Record<string, { from: number; to: number }>;
+}
+
+/** Geometry of a version with other values; nothing is recorded. */
+export interface Trial {
+  glb: string;
+  changed: string[];
+  added: string[];
+  removed: string[];
+  broken_locks: string[];
+  triangles: number;
+  size_m: Size;
+}
+
+export interface Request {
+  id: string;
+  created: string;
+  state: "waiting" | "working" | "done" | "declined" | "cancelled";
+  text: string;
+  asset: string;
+  version: string;
+  number: number;
+  parts: string[];
+  agent: Actor | null;
+  reply: string | null;
+  result_version: string | null;
+  result_asset?: string | null;
 }
 
 export interface Knob {
@@ -56,6 +86,8 @@ export interface Knob {
   value: number;
   whole: boolean;
   editable: boolean;
+  /** `0xRRGGBB` in the source. */
+  color: boolean;
 }
 
 export interface Asset {
@@ -95,6 +127,7 @@ export interface ProjectState {
   assets: Asset[];
   operations: Operation[];
   agents: Agent[];
+  requests: Request[];
   permissions: { build: boolean };
   cancellable: string[];
 }

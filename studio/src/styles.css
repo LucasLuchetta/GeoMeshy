@@ -183,6 +183,24 @@ dialog .tabs { background: var(--ground); margin: 14px 0 10px; flex-wrap: wrap; 
 .meter span { display: block; height: 100%; border-radius: 2px; background: var(--soft); }
 .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .warn { color: var(--warn); }
+.value { display: grid; grid-template-columns: minmax(0, 1fr) 96px 58px; gap: 8px; align-items: center; min-height: 28px; }
+.value label { color: var(--soft); overflow: hidden; text-overflow: ellipsis; }
+.value.edited label { color: inherit; font-weight: 600; }
+.value input[type="range"] { width: 100%; accent-color: var(--pick); padding: 0; }
+.value input[type="color"] { grid-column: 2 / 4; width: 100%; height: 24px; padding: 2px; }
+.value input[inputmode] { width: 100%; text-align: right; padding: 3px 6px; }
+.right h2 .note, .right h2 .dot { font-weight: 400; margin-left: 8px; }
+.adjust details { margin-top: 6px; }
+.adjust > p { margin-top: 8px; }
+textarea { font: inherit; color: inherit; width: 100%; resize: vertical; background: var(--raised); border: 1px solid transparent; border-radius: 5px; padding: 7px 8px; margin-top: 8px; }
+.requests { margin-top: 12px; display: grid; gap: 12px; }
+.requests em { font-style: normal; margin-left: 6px; }
+.requests .dot, .right .hint > .dot, .right h2 .dot { display: inline-block; }
+.ask form + .hint { margin-top: 10px; }
+.words { white-space: pre-line; overflow-wrap: anywhere; }
+.reply { color: var(--soft); }
+.requests .link { margin: 2px 12px 0 0; }
+.placing .canvas { cursor: crosshair; }
 .row .lock { right: 26px; }
 .row:has(.lock) .note { margin-right: 26px; }
 .row:not(:hover) .lock.stay { right: 2px; }

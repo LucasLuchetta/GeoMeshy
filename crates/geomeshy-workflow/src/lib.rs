@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 pub mod bake;
 pub mod run;
 pub mod studio;
+pub mod deliver;
 pub mod tracked;
 
 pub use geomeshy_project::{read_json, write_json};

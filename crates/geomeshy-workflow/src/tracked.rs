@@ -146,6 +146,11 @@ fn geometry(s: &Sources) -> Result<Model, String> {
     Ok(m)
 }
 
+/// A stored version, built again as it was.
+pub fn stored_model(store: &Store, version: &Value, scratch: &Path) -> Result<Model, String> {
+    geometry(&unpack(store, version, &[], scratch)?)
+}
+
 /// Geometry of a version with other values, and nothing else: no exports, no pictures, no
 /// record. Returns the GLB and what differs from the version.
 pub fn trial(store: &Store, version: &str, values: &Value, scratch: &Path) -> Result<(Vec<u8>, Value), String> {

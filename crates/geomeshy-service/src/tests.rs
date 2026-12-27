@@ -130,8 +130,8 @@ fn trials_replace_each_other_and_leave_nothing() {
     std::thread::scope(|sc| {
         let slow = sc.spawn(|| try_it(2.0));
         std::thread::sleep(Duration::from_millis(200));
-        // $5 is the folder given with --out.
-        engine(&d, "printf glb > \"$6\"/model.glb; echo '{\"changed\":[\"a\"]}' > \"$6\"/info.json");
+        // The last argument is the folder given with --out.
+        engine(&d, "for d; do :; done; printf glb > \"$d\"/model.glb; echo '{\"changed\":[\"a\"]}' > \"$d\"/info.json");
         let r = try_it(3.0).unwrap();
         assert_eq!(r["changed"], json!(["a"]));
         assert_eq!(s.blob(&p, "try", r["glb"].as_str().unwrap()).unwrap(), b"glb");

@@ -13,7 +13,7 @@ use std::time::Duration;
 
 use geomeshy_render::SheetOptions;
 use geomeshy_project::{scoped, Actor, Operation, Session, Store};
-use geomeshy_workflow::{read_json, studio, tracked, Run};
+use geomeshy_workflow::{deliver, read_json, studio, tracked, Run};
 use serde_json::{json, Value};
 
 /// Longest a script may run in a preview.
@@ -65,6 +65,16 @@ impl Server {
 
     fn actor(&self) -> Actor {
         self.session.borrow().as_ref().map_or_else(|| Actor::new(&self.client.borrow().0, "mcp"), Session::actor)
+    }
+
+    /// The version a call is about: `version`, or the current one of `model`.
+    fn version_of(&self, store: &Store, model: &str, a: &Value) -> Result<String, String> {
+        let asset = store.asset_of(&store.relative(&self.scoped(model)?)?).ok_or("this model has no versions yet; build it first")?;
+        match a.get("version").and_then(Value::as_str) {
+            Some(v) if store.version(v)?["asset"] != asset["id"] => Err("that version belongs to another model".into()),
+            Some(v) => Ok(v.to_string()),
+            None => Ok(asset["current"].as_str().unwrap_or_default().into()),
+        }
     }
 
     /// What an agent needs to work on a request without asking for more.
@@ -127,6 +137,12 @@ impl Server {
                 &["a", "b"],
             ),
         ];
+        t.push(tool(
+            "quality_report",
+            "Check whether a version kept by GeoMeshy Studio is ready to use: reads its GLB, LODs and collision mesh as a game engine would and lists errors, warnings and what does not apply (geometry, normals, UVs, materials, textures, hierarchy, skeleton, skin weights, animations). `model` is the path of the model file; `version` defaults to the current one. Passing is not a judgement of how it looks.",
+            json!({"model": s, "version": s}),
+            &["model"],
+        ));
         if self.allow_build {
             t.extend([
                 tool("preview_model", "Run a model and see it: returns a PNG contact sheet plus size, triangle and topology numbers. Exports nothing. Give `source` (.rhai text) or `model` (workspace path). `views`: front, side, back, three_quarter, top, game or \"YAW,PITCH\". `focus` zooms on parts whose name contains the text. Errors show the line and the accepted signatures.",
@@ -137,6 +153,8 @@ impl Server {
                     json!({"model": s, "out": s, "size": {"type": "integer", "minimum": 64, "maximum": 4096}, "remove_hidden": {"type": "boolean"}, "ao_in_color": {"type": "boolean"}}), &["model"]),
                 tool("init_project", "Make this workspace a GeoMeshy project, so that GeoMeshy Studio can follow your work live and every build_model is kept as a version. Creates a .geomeshy folder. Call it only when the user wants to use the Studio or keep history.", json!({"name": s}), &[]),
                 tool("duplicate_model", "Make an independent copy of a model that is tracked as a project asset, to try an alternative without touching the original. Copies the current version, or `version`, to a new model file and returns its path; edit and build that file. Locked parts stay locked in the copy.", json!({"model": s, "version": s, "name": s}), &["model"]),
+                tool("export_model", "Write a version kept by GeoMeshy Studio for a destination, after checking it. `profile`: glb, gltf, obj, stl, godot (collision included as a -colonly node), unity or unreal (LODs and collision as separate files). `folder` is inside the workspace, default exports/<model>/<profile>. Nothing is written when a check fails (`state: failed`) or when files would be replaced (`state: conflict`); ask the user before setting `overwrite`.",
+                    json!({"model": s, "profile": {"type": "string", "enum": deliver::PROFILES}, "version": s, "folder": s, "overwrite": {"type": "boolean"}}), &["model", "profile"]),
                 tool("next_request", "Take the next change the user asked for in GeoMeshy Studio: their words, the model and version they were looking at, the selected parts, the exact spot they pointed to, locked parts, adjustable values, and a picture of their screen. Returns `request: null` when there is none. `wait_seconds` (up to 45) waits for one: when the user asks you to attend the Studio, call it in a loop. Do the work, build_model, look at the result, then call finish_request.",
                     json!({"wait_seconds": {"type": "integer", "minimum": 0, "maximum": 45}}), &[]),
                 tool("finish_request", "Close a request taken with next_request. `reply` is shown to the user: say what changed, in their language. The last version you built is attached. Set `declined` when it cannot be done, and say why.",
@@ -176,6 +194,7 @@ impl Server {
             "bake_model",
             "init_project",
             "duplicate_model",
+            "export_model",
             "next_request",
             "finish_request",
             "init_run",
@@ -316,14 +335,25 @@ impl Server {
                 let facts = |v: &Value| json!({"asset": v["asset"], "number": v["number"], "triangles": v["triangles"], "size_m": v["size_m"], "validation": v["validation"], "note": v["note"], "variant": v["variant"]});
                 Ok(json!({"a": facts(&a), "b": facts(&b), "parts": parts, IMAGE: [sheet(&a)?, sheet(&b)?]}))
             }
+            "quality_report" => {
+                if !Store::exists(&self.root) {
+                    return Err("this workspace is not a GeoMeshy project; geomeshy check <file.glb> reads a single file".into());
+                }
+                let store = Store::open(&self.root)?;
+                deliver::quality(&store, &self.version_of(&store, s("model")?, a)?)
+            }
+            "export_model" => {
+                let store = self.project().ok_or("this workspace is not a GeoMeshy project yet; call init_project")?;
+                let version = self.version_of(&store, s("model")?, a)?;
+                let e = deliver::Export { version: &version, profile: s("profile")?, folder: a.get("folder").and_then(Value::as_str), overwrite: a.get("overwrite") == Some(&json!(true)), force: false };
+                let dir = store.scratch_once()?;
+                let r = deliver::export(&store, &self.actor(), &e, &dir);
+                let _ = std::fs::remove_dir_all(dir);
+                r
+            }
             "duplicate_model" => {
                 let store = self.project().ok_or("this workspace is not a GeoMeshy project yet; call init_project")?;
-                let asset = store.asset_of(&store.relative(&self.scoped(s("model")?)?)?).ok_or("this model has no versions yet; build it first")?;
-                let version = match a.get("version").and_then(Value::as_str) {
-                    Some(v) if store.version(v)?["asset"] != asset["id"] => return Err("that version belongs to another model".into()),
-                    Some(v) => v.to_string(),
-                    None => asset["current"].as_str().unwrap_or_default().into(),
-                };
+                let version = self.version_of(&store, s("model")?, a)?;
                 store.duplicate(&version, a.get("name").and_then(Value::as_str), &self.actor())
             }
             "next_request" => {
@@ -498,7 +528,7 @@ mod tests {
         let tools = ro
             .handle(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}))
             .unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 6);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 7);
         let found = ro.handle(&json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"discover_tools","arguments":{"query":"rosto"}}})).unwrap();
         assert_eq!(found["result"]["isError"], json!(false));
         assert!(found["result"]["structuredContent"]["categories"].as_array().unwrap().iter().any(|v|v["id"]=="facial"));

@@ -4,16 +4,16 @@ import { blob } from "./api";
 import { t } from "./i18n";
 import { sameSubject, type Shown } from "./shown";
 import { Icon, IconButton } from "./ui";
-import { Viewer, type Light, type LoadResult, type PartInfo, type Shading } from "./viewer";
+import { Viewer, type Light, type LoadResult, type PartInfo, type Point, type Shading } from "./viewer";
 import { KEYS, VIEWS } from "./views";
-
 
 export interface ViewportProps {
   project: string;
   shown: Shown | null;
   selected: string | null;
   hidden: Set<string>;
-  onSelect(key: string | null): void;
+  pin: Point | "placing" | null;
+  onSelect(key: string | null, point?: Point): void;
   onParts(parts: PartInfo[]): void;
   onViewer(v: Viewer | null): void;
 }
@@ -37,7 +37,7 @@ export function Viewport(p: ViewportProps) {
   useEffect(() => {
     try {
       const v = new Viewer(host.current!);
-      v.onPick = (k) => select.current(k);
+      v.onPick = (k, point) => select.current(k, point);
       viewer.current = v;
       p.onViewer(v);
     } catch {
@@ -67,7 +67,7 @@ export function Viewport(p: ViewportProps) {
       return;
     }
     let current = true;
-    const [kind, id] = next.kind === "version" ? (["object", next.glb] as const) : next.kind === "preview" ? (["preview", next.operation] as const) : (["file", next.path] as const);
+    const [kind, id] = next.kind === "version" ? (["object", next.glb] as const) : next.kind === "preview" ? (["preview", next.operation] as const) : next.kind === "trial" ? (["try", next.glb] as const) : (["file", next.path] as const);
     const keep = sameSubject(drawn.current, next);
     blob(p.project, kind, id)
       .then((data) => (current ? v.load(data, keep) : null))
@@ -78,7 +78,7 @@ export function Viewport(p: ViewportProps) {
         setChange(keep ? r : null);
         p.onParts(r.parts);
       })
-      .catch((e) => current && setProblem(t("loadFailed", { e: e.message })));
+      .catch((e) => current && e.code !== "superseded" && setProblem(t("loadFailed", { e: e.message })));
     return () => {
       current = false;
     };
@@ -91,6 +91,7 @@ export function Viewport(p: ViewportProps) {
   }, [change]);
 
   useEffect(() => viewer.current?.select(p.selected), [p.selected]);
+  useEffect(() => viewer.current?.setPin(p.pin === "placing" ? null : p.pin), [p.pin]);
   useEffect(() => viewer.current?.setHidden(p.hidden), [p.hidden]);
   useEffect(() => viewer.current?.setShading(shading, edges, flat), [shading, edges, flat]);
   useEffect(() => viewer.current?.setHelpers(grid, axes), [grid, axes]);
@@ -112,7 +113,7 @@ export function Viewport(p: ViewportProps) {
 
   const shadings: [Shading, string][] = [["material", t("shadingMaterial")], ["clay", t("shadingClay")], ["wire", t("shadingWire")]];
   return (
-    <section class="viewport" aria-label="3D">
+    <section class={p.pin === "placing" ? "viewport placing" : "viewport"} aria-label="3D">
       <div class="canvas" ref={host} />
       <div class="bar top">
         <div class="group" role="group">

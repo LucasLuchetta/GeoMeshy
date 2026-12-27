@@ -4,6 +4,8 @@ import type { Asset, Operation, ProjectState } from "./types";
 export type Shown =
   | { kind: "version"; asset: string; version: string; glb: string }
   | { kind: "preview"; operation: string; asset: string | null; glb: string }
+  /** A version with other values, not kept yet. */
+  | { kind: "trial"; asset: string; version: string; glb: string }
   | { kind: "file"; path: string; glb: string };
 
 export const versionOf = (a: Asset): Shown | null =>

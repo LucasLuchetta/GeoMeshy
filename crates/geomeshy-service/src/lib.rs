@@ -168,6 +168,12 @@ impl Service {
             }
             "version.influence" => self.influence(p),
             "version.adjust" => self.adjust(p),
+            "version.quality" => {
+                let s = self.store(p)?;
+                let v = s.version(text(p, "version")?)?;
+                self.tool(&s, &["quality", "--version", v["id"].as_str().unwrap_or_default()])
+            }
+            "version.export" => self.export(p),
             "request.create" => self.ask(p),
             "request.withdraw" => {
                 self.store(p)?.withdraw_request(text(p, "request")?)?;
@@ -282,7 +288,7 @@ impl Service {
         let engine = self.builder(&s)?;
         let (project, version) = (text(p, "project")?, s.version(text(p, "version")?)?);
         let values = checked_values(&s, &version, p)?;
-        let args = ["--version", version["id"].as_str().unwrap_or_default(), "--values", &values.to_string()];
+        let args = ["try", "--version", version["id"].as_str().unwrap_or_default(), "--values", &values.to_string()];
         let done = self.trials.run(&format!("{project}/try"), &engine, &s, &args, |out| {
             let glb = std::fs::read(out.join("model.glb")).map_err(|e| e.to_string())?;
             Ok((glb, read_json(&out.join("info.json"))?))
@@ -294,12 +300,42 @@ impl Service {
         Ok(info)
     }
 
+    /// Work that reads a stored version and runs no script of the project.
+    fn tool(&self, s: &Store, args: &[&str]) -> Answer<Value> {
+        let engine = self.engine.clone().ok_or_else(|| Fault::new("engine_missing", "the geomeshy program was not found"))?;
+        let done = self.trials.run(&nonce_hex(6), &engine, s, args, |out| read_json(&out.join("info.json")))?;
+        done.ok_or_else(|| "cancelled".into())
+    }
+
+    fn export(&self, p: &Value) -> Answer<Value> {
+        let s = self.store(p)?;
+        let (version, profile) = (s.version(text(p, "version")?)?, text(p, "profile")?);
+        // These two are made from the mesh, so the script runs again.
+        if matches!(profile, "obj" | "stl") {
+            self.builder(&s)?;
+        }
+        let mut args = vec!["export", "--version", version["id"].as_str().unwrap_or_default(), "--profile", profile];
+        if let Some(folder) = p["folder"].as_str().map(str::trim).filter(|f| !f.is_empty()) {
+            scoped(s.root(), folder)?;
+            if folder.starts_with('-') {
+                return Err("folder: cannot start with -".into());
+            }
+            args.extend(["--to", folder]);
+        }
+        for (k, flag) in [("overwrite", "--overwrite"), ("force", "--force")] {
+            if p[k] == json!(true) {
+                args.push(flag);
+            }
+        }
+        self.tool(&s, &args)
+    }
+
     /// Which parts each value of a version changes.
     fn influence(&self, p: &Value) -> Answer<Value> {
         let s = self.store(p)?;
         let engine = self.builder(&s)?;
         let version = s.version(text(p, "version")?)?;
-        let args = ["--version", version["id"].as_str().unwrap_or_default()];
+        let args = ["try", "--version", version["id"].as_str().unwrap_or_default()];
         // A model without a single working value writes nothing.
         let done = self.trials.run(&format!("{}/influence", text(p, "project")?), &engine, &s, &args, |out| Ok(read_json(&out.join("info.json")).unwrap_or(json!({}))))?;
         done.ok_or_else(|| Fault::new("superseded", "another version is being measured"))

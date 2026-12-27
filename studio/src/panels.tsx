@@ -1,4 +1,5 @@
 /** Left and right panels and the activity list. */
+import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { rpc } from "./api";
 import { meters, number, t, when } from "./i18n";
@@ -165,6 +166,8 @@ export function Inspector(p: {
   shown: Shown | null;
   part: PartInfo | null;
   onVersion(a: Asset, v: Version): void;
+  /** Tools for the version on screen. */
+  tools(a: Asset, v: Version): ComponentChildren;
   onIsolate(key: string): void;
   onCompare(a: Asset, v: Version): void;
   onDuplicate(a: Asset, v: Version): void;
@@ -194,7 +197,7 @@ export function Inspector(p: {
     };
   }, [project, asset?.id, asset?.modified]);
 
-  const id = shown?.kind === "version" ? shown.version : null;
+  const id = shown?.kind === "version" || shown?.kind === "trial" ? shown.version : null;
   useEffect(() => {
     let live = true;
     setReport(null);
@@ -210,10 +213,12 @@ export function Inspector(p: {
   const categories = [...new Set(state.assets.map((a) => a.category).filter(Boolean))];
   const op = shown?.kind === "preview" ? state.operations.find((o) => o.id === shown.operation) : undefined;
 
+  // Next to what they act on. The key keeps unsaved values when the place changes.
+  const tools = asset && version && <Fragment key="tools">{p.tools(asset, version)}</Fragment>;
   return (
     <>
       {p.part && (
-        <section>
+        <section key="part">
           <h2>
             {t("part")}
             <button type="button" class="link" onClick={() => p.onIsolate(p.part!.key)}>
@@ -251,6 +256,7 @@ export function Inspector(p: {
           </dl>
         </section>
       )}
+      {p.part && tools}
       {op && (
         <section>
           <h2>{t("previewTitle")}</h2>
@@ -306,6 +312,7 @@ export function Inspector(p: {
             </p>
           )}
           {version.broken_locks && <p class="warn">{t(version.id === asset.current ? "acceptedLocks" : "brokenLocks", { parts: version.broken_locks.join(", ") })}</p>}
+          {version.conflict && version.id !== asset.current && <p class="warn">{t("conflict")}</p>}
           <div class="actions">
             <button type="button" onClick={() => p.onCompare(asset, version)}>
               {t("compare")}
@@ -324,6 +331,7 @@ export function Inspector(p: {
           </div>
         </section>
       )}
+      {!p.part && tools}
       {version && <Checks v={version.validation} />}
       {asset && versions.length > 0 && (
         <section>
@@ -359,7 +367,7 @@ export function Inspector(p: {
 /** Says where a version came from when it is not simply the one before it. */
 function branch(v: Version, all: Version[], current: string | null): string {
   if (v.variant) return t("variantTag", { n: v.variant.number });
-  if (v.broken_locks && v.id !== current) return t("asideTag");
+  if ((v.broken_locks || v.conflict) && v.id !== current) return t("asideTag");
   const from = all.find((x) => x.id === v.parent);
   return from && from.number !== v.number - 1 ? t("branchTag", { n: from.number }) : "";
 }

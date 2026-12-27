@@ -43,3 +43,17 @@ export function difference(a: Report | null, b: Report | null) {
     changed: Object.keys(x).filter((k) => k in y && print(x[k]) !== print(y[k])),
   };
 }
+
+/** Whether a list of component names includes a part of the interface. */
+export function touches(components: string[], part: string): boolean {
+  return components.includes(part) || components.includes(`${part}/${part}`);
+}
+
+/** First and last position of a slider. A typed value may go beyond them. */
+export function limits(k: { value: number; whole: boolean }): [number, number] {
+  const v = k.value;
+  if (k.whole) return v > 0 ? [1, Math.max(v * 2, v + 5)] : [v - 5, v + 5];
+  return v === 0 ? [-1, 1] : v > 0 ? [v * 0.2, v * 2] : [v * 2, v * 0.2];
+}
+
+export const hex = (color: number) => `#${color.toString(16).padStart(6, "0")}`;

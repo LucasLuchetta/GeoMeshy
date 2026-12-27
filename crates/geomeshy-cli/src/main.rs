@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use geomeshy_render::photo::{gif, photo, PhotoOptions};
 use geomeshy_render::{beauty, pixel, render, view_angles, RenderOptions, Style};
 use geomeshy_validation::{critic, quality};
-use geomeshy_workflow::{default_out, read_json, studio, summary, tracked, Run};
+use geomeshy_workflow::{default_out, deliver, read_json, studio, summary, tracked, Run};
 use serde_json::{json, Value};
 
 const HELP: &str = "geomeshy — the 3D geometry engine built for AI agents
@@ -52,6 +52,8 @@ USAGE
       detailed version of the model in the same file: fn build_high().
   geomeshy api [TEXT]
       Exact signatures of the script API, all of it or what matches TEXT.
+  geomeshy check <file.glb>
+      Read a GLB the way an engine would and list errors and warnings as JSON.
   geomeshy tools [--query TEXT]
       Discover native Rhai capabilities, source locations and example recipes.
   geomeshy mcp --workspace <dir> [--allow-build]
@@ -736,6 +738,14 @@ fn cmd_critic(a: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn cmd_check(a: &Args) -> Result<ExitCode, String> {
+    a.check(&[])?;
+    let [file] = a.pos.as_slice() else { return Err("check: give one .glb file".into()) };
+    let r = deliver::check_file(Path::new(file))?;
+    print_json(&r);
+    Ok(if r["ok"] == json!(true) { ExitCode::SUCCESS } else { ExitCode::FAILURE })
+}
+
 fn cmd_tools(a: &Args) -> Result<ExitCode, String> {
     a.check(&["query"])?;
     if !a.pos.is_empty() { return Err("tools: use --query TEXT".into()); }
@@ -754,7 +764,7 @@ fn cmd_mcp(a: &Args) -> Result<ExitCode, String> {
 
 fn cmd_project(a: &Args) -> Result<ExitCode, String> {
     use geomeshy_project::{Actor, Operation, Store};
-    a.check(&["name", "project", "operation", "version", "values", "out"])?;
+    a.check(&["name", "project", "operation", "version", "values", "out", "profile", "to", "overwrite", "force"])?;
     let dir = || Path::new(a.pos.get(1).map_or(".", String::as_str));
     match a.pos.first().map(String::as_str) {
         Some("init") => print_json(&Store::init(dir(), a.one("name"))?.state()?),
@@ -789,6 +799,18 @@ fn cmd_project(a: &Args) -> Result<ExitCode, String> {
                 }
                 None => tracked::influence(&store, version, &out.join("source"), std::time::Duration::from_secs(20), |v| write("info.json", v.to_string().as_bytes()))?,
             }
+        }
+        // Report and export of a stored version. The answer goes to the folder of the caller.
+        Some(kind @ ("quality" | "export")) => {
+            let store = Store::open(Path::new(a.one("project").ok_or("give --project")?))?;
+            let (version, out) = (a.one("version").ok_or("give --version")?, Path::new(a.one("out").ok_or("give --out")?));
+            let r = if kind == "quality" {
+                deliver::quality(&store, version)?
+            } else {
+                let e = deliver::Export { version, profile: a.one("profile").ok_or("give --profile")?, folder: a.one("to"), overwrite: a.has("overwrite"), force: a.has("force") };
+                deliver::export(&store, &Actor::new("GeoMeshy Studio", "studio"), &e, &out.join("source"))?
+            };
+            std::fs::write(out.join("info.json"), r.to_string()).map_err(|e| e.to_string())?;
         }
         _ => return Err("project: geomeshy project <init|status> [dir]".into()),
     }
@@ -891,6 +913,7 @@ fn run() -> ExitCode {
                 "bake" => cmd_bake(&a),
                 "api" => cmd_api(&a),
                 "tools" => cmd_tools(&a),
+                "check" => cmd_check(&a),
                 "mcp" => cmd_mcp(&a),
                 "project" => cmd_project(&a),
                 "studio" => cmd_studio(&a),

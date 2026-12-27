@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Rpc } from "../src/api";
-import { difference, lookup, partKey, sameGeometry, type Arrays } from "../src/parts";
+import { difference, hex, limits, lookup, partKey, touches, sameGeometry, type Arrays } from "../src/parts";
 import { latest, result, sameSubject } from "../src/shown";
 import { follow } from "../src/sync";
 import type { Operation, ProjectState } from "../src/types";
@@ -46,6 +46,21 @@ describe("comparison", () => {
     const r = (c: object) => ({ quality: { components: c } }) as never;
     expect(difference(r({ a: { fingerprint: "1" }, b: { fingerprint: "2" }, c: {} }), r({ a: { fingerprint: "1" }, b: { fingerprint: "3" }, d: {} }))).toEqual({ removed: ["c"], added: ["d"], changed: ["b"] });
     expect(difference(null, null)).toEqual({ removed: [], added: [], changed: [] });
+  });
+});
+
+describe("values", () => {
+  it("belong to the parts they change", () => {
+    expect(touches(["a/a", "b/x"], "a") && touches(["a/a", "b/x"], "b/x")).toBe(true);
+    expect(touches(["a/a", "b/x"], "b")).toBe(false);
+  });
+  it("get sliders that contain them", () => {
+    for (const value of [0, 1, 4, -3, 0.02, -0.5, 1e4]) for (const whole of [true, false]) {
+      if (whole && !Number.isInteger(value)) continue;
+      const [lo, hi] = limits({ value, whole });
+      expect(lo <= value && value < hi).toBe(true);
+    }
+    expect(hex(0xff)).toBe("#0000ff");
   });
 });
 

@@ -155,7 +155,7 @@ fn run(engine: PathBuf, model: PathBuf, op: Operation, cancel: &AtomicBool) {
 pub(crate) struct Trials(Mutex<HashMap<String, Arc<AtomicBool>>>);
 
 impl Trials {
-    /// Run `geomeshy project try` and give its folder to `read`. `None` when superseded.
+    /// Run `geomeshy project <args>` and give its folder to `read`. `None` when superseded.
     pub fn run<T>(&self, key: &str, engine: &Path, store: &Store, args: &[&str], read: impl FnOnce(&Path) -> Result<T, String>) -> Result<Option<T>, String> {
         let flag = Arc::new(AtomicBool::new(false));
         if let Some(old) = self.0.lock().unwrap_or_else(|e| e.into_inner()).insert(key.into(), flag.clone()) {
@@ -164,7 +164,7 @@ impl Trials {
         let out = store.scratch_once()?;
         let result = (|| {
             let mut cmd = command(engine);
-            cmd.args(["project", "try", "--project"]).arg(store.root()).arg("--out").arg(&out).args(args);
+            cmd.arg("project").args(args).arg("--project").arg(store.root()).arg("--out").arg(&out);
             let child = cmd.spawn().map_err(|e| format!("the engine could not start: {e}"))?;
             match watch(child, &flag, TRIAL_LIMIT, Duration::from_millis(5)) {
                 (None, _) => read(&out).map(Some),

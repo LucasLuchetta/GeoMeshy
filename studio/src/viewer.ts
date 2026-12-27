@@ -15,6 +15,13 @@ export interface PartInfo {
   material: { name: string; color: string; metallic: number; roughness: number; textured: boolean };
 }
 
+/** A spot on the surface, in model coordinates: meters, Y up. */
+export interface Point {
+  part: string;
+  position: number[];
+  normal: number[];
+}
+
 export interface LoadResult {
   parts: PartInfo[];
   /** Parts whose geometry had to be sent to the graphics driver. */
@@ -59,7 +66,7 @@ function meanColor(meshes: Part[], m: THREE.MeshStandardMaterial): string {
 }
 
 export class Viewer {
-  onPick: (key: string | null) => void = () => {};
+  onPick: (key: string | null, point?: Point) => void = () => {};
   /** The camera moved, except when it followed another viewer. */
   onCamera: () => void = () => {};
   /** What `view` frames instead of the model. */
@@ -88,7 +95,8 @@ export class Viewer {
   private shape = new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide });
   private following = false;
   private edge = new THREE.MeshBasicMaterial({ color: 0x0a0c10, wireframe: true, transparent: true, opacity: 0.35 });
-  private mark = new THREE.MeshBasicMaterial({ color: 0x35b6ff, transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  private mark = new THREE.MeshBasicMaterial({ color: 0x35b6ff, transparent: true, opacity: 0.13, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+  private pin = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xff6b35, depthTest: false, transparent: true, toneMapped: false }));
   private outline = new THREE.LineBasicMaterial({ color: 0x35b6ff });
   private shading: Shading = "material";
   private edges = false;
@@ -132,6 +140,9 @@ export class Viewer {
     this.view("threeQuarter");
 
     this.resize = new ResizeObserver(() => this.fit());
+    this.pin.visible = false;
+    this.pin.renderOrder = 10;
+    this.scene.add(this.pin);
     this.resize.observe(host);
     this.fit();
     this.listen();
@@ -161,7 +172,10 @@ export class Viewer {
     let down: [number, number] | null = null;
     el.addEventListener("pointerdown", (e) => (down = e.button === 0 ? [e.clientX, e.clientY] : null));
     el.addEventListener("pointerup", (e) => {
-      if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4) this.onPick(this.pick(e.clientX, e.clientY));
+      if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4) {
+        const hit = this.pick(e.clientX, e.clientY);
+        this.onPick(hit?.part ?? null, hit ?? undefined);
+      }
       down = null;
     });
     el.addEventListener("webglcontextlost", (e) => e.preventDefault());
@@ -171,7 +185,7 @@ export class Viewer {
     });
   }
 
-  private pick(x: number, y: number): string | null {
+  private pick(x: number, y: number): Point | null {
     const r = this.renderer.domElement.getBoundingClientRect();
     const p = new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, 1 - ((y - r.top) / r.height) * 2);
     // The view may have changed since the last frame.
@@ -179,7 +193,11 @@ export class Viewer {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(p, this.camera);
     const visible = [...this.parts.values()].flat().filter((m) => m.visible);
-    return (ray.intersectObjects(visible, false)[0]?.object.userData.key as string) ?? null;
+    const hit = ray.intersectObjects(visible, false)[0];
+    if (!hit) return null;
+    const normal = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
+    const round = (v: THREE.Vector3) => v.toArray().map((x) => Math.round(x * 1e4) / 1e4);
+    return { part: hit.object.userData.key, position: round(hit.point), normal: round(normal) };
   }
 
   private setRatio(r: number) {
@@ -427,6 +445,36 @@ export class Viewer {
     this.draw();
   }
 
+  setPin(p: Point | null) {
+    this.pin.visible = !!p;
+    if (p) {
+      this.pin.position.fromArray(p.position);
+      this.pin.scale.setScalar(Math.max(this.box.getSize(new THREE.Vector3()).length() * 0.009, 1e-4));
+    }
+    this.draw();
+  }
+
+  /** What is on screen as base64 PNG, at most `side` pixels wide or high. */
+  picture(side: number, background: string): string | null {
+    // The outline says what is selected; a tint would show the agent a wrong color.
+    this.mark.visible = false;
+    this.renderer.render(this.scene, this.camera);
+    this.mark.visible = true;
+    this.draw();
+    const from = this.renderer.domElement;
+    const k = Math.min(1, side / Math.max(from.width, from.height));
+    const to = document.createElement("canvas");
+    [to.width, to.height] = [Math.max(1, Math.round(from.width * k)), Math.max(1, Math.round(from.height * k))];
+    const c = to.getContext("2d");
+    if (!c) return null;
+    c.fillStyle = background;
+    c.fillRect(0, 0, to.width, to.height);
+    c.drawImage(from, 0, 0, to.width, to.height);
+    const png = to.toDataURL("image/png").split(",")[1] ?? "";
+    // The service refuses more than 1 MiB for one request.
+    return png.length < 900_000 ? png || null : side > 200 ? this.picture(side / 2, background) : null;
+  }
+
   /** Look from a direction and frame the selection or the whole model. */
   view(v: View) {
     this.place(new THREE.Vector3(...VIEWS[v]).normalize(), this.bounds ?? this.box);
@@ -533,6 +581,8 @@ export class Viewer {
     this.controls.dispose();
     this.empty();
     this.room.dispose();
+    this.pin.geometry.dispose();
+    this.pin.material.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

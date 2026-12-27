@@ -53,7 +53,7 @@ export const rpc: Rpc = async <T>(method: string, params: Record<string, unknown
   return body.result as T;
 };
 
-export async function blob(project: string, kind: "object" | "preview" | "file", id: string): Promise<ArrayBuffer> {
+export async function blob(project: string, kind: "object" | "preview" | "file" | "try", id: string): Promise<ArrayBuffer> {
   if (desktop) {
     return invoke<ArrayBuffer>("blob", { project, kind, id }).catch((e) => {
       throw fault(e);
