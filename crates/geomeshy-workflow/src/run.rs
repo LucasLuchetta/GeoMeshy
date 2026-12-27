@@ -4,41 +4,14 @@
 //! changes only after explicit review. Source snapshots do not include imports.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
+pub use geomeshy_project::nonce_hex;
+use geomeshy_project::sha256_hex;
 use geomeshy_validation::plan::{check_plan, validate_plan};
 use geomeshy_validation::quality::{compare_reports, Scope};
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
-use crate::{build, read_json, stem, write_json};
-
-/// Hex string from time, process and a counter (unique per call, not secret).
-pub fn nonce_hex(bytes: usize) -> String {
-    static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let mut h = Sha256::new();
-    h.update(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-            .to_le_bytes(),
-    );
-    h.update(std::process::id().to_le_bytes());
-    h.update(COUNTER.fetch_add(1, Ordering::Relaxed).to_le_bytes());
-    h.finalize()
-        .iter()
-        .take(bytes)
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
-
-fn sha256_hex(data: &[u8]) -> String {
-    Sha256::digest(data)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
-}
+use crate::{build_observed, read_json, stem, write_json, Stage};
 
 pub struct Run {
     pub root: PathBuf,
@@ -122,6 +95,17 @@ impl Run {
         changes: Option<Vec<String>>,
         removals: Vec<String>,
     ) -> Result<Value, String> {
+        self.candidate_observed(model, changes, removals, &mut |_| {})
+    }
+
+    /// [`candidate`](Run::candidate), telling `observe` about each stage of the build.
+    pub fn candidate_observed(
+        &self,
+        model: &Path,
+        changes: Option<Vec<String>>,
+        removals: Vec<String>,
+        observe: &mut dyn FnMut(Stage),
+    ) -> Result<Value, String> {
         let model =
             std::fs::canonicalize(model).map_err(|e| format!("{}: {e}", model.display()))?;
         let ext = model.extension().and_then(|e| e.to_str()).unwrap_or("");
@@ -151,7 +135,7 @@ impl Run {
             let source = std::fs::read(&model).map_err(|e| e.to_string())?;
             let source_name = format!("source.{ext}.txt");
             std::fs::write(target.join(&source_name), &source).map_err(|e| e.to_string())?;
-            let built = build(&model, &target);
+            let built = build_observed(&model, &target, observe);
             let log = match &built {
                 Ok((_, rep)) => crate::summary(&model, rep, &target),
                 Err(e) => format!("build failed: {e}"),

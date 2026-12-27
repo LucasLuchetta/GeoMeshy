@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use geomeshy_render::photo::{gif, photo, PhotoOptions};
 use geomeshy_render::{beauty, pixel, render, view_angles, RenderOptions, Style};
 use geomeshy_validation::{critic, quality};
-use geomeshy_workflow::{build, default_out, read_json, studio, summary, Run};
+use geomeshy_workflow::{default_out, read_json, studio, summary, tracked, Run};
 use serde_json::{json, Value};
 
 const HELP: &str = "geomeshy — the 3D geometry engine built for AI agents
@@ -55,6 +55,12 @@ USAGE
   geomeshy tools [--query TEXT]
       Discover native Rhai capabilities, source locations and example recipes.
   geomeshy mcp --workspace <dir> [--allow-build]
+  geomeshy studio [dir] [--port N] [--no-open]
+      GeoMeshy Studio in the browser: follow agents live, inspect models and versions.
+      Listens only on this computer. The desktop application needs no port.
+  geomeshy project init [dir] [--name TEXT]
+      Keep every build of this folder as a version and show it in the Studio.
+  geomeshy project status [dir]
   geomeshy --version | --help
 ";
 
@@ -154,13 +160,17 @@ fn cmd_build(a: &Args) -> Result<ExitCode, String> {
         return Err("build: give at least one model file".into());
     }
     let mut failed = false;
+    // Codex, scripts and people that use the CLI are followed like MCP agents.
+    let name = std::env::var("GEOMESHY_AGENT").unwrap_or_else(|_| "cli".into());
+    let actor = geomeshy_project::Actor::new(&name, "cli");
     for p in &a.pos {
         let path = Path::new(p);
         let out = a
             .one("out")
             .map(PathBuf::from)
             .unwrap_or_else(|| default_out(path));
-        match build(path, &out) {
+        let store = geomeshy_project::Store::find(path);
+        match tracked::build(tracked::begin(store.as_ref(), &actor, "build", Some(path)), path, &out) {
             Ok((_, rep)) => {
                 println!("{}", summary(path, &rep, &out));
                 failed |= rep["checks"]
@@ -746,6 +756,53 @@ fn cmd_mcp(a: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn cmd_project(a: &Args) -> Result<ExitCode, String> {
+    use geomeshy_project::{Actor, Operation, Store};
+    a.check(&["name", "project", "operation"])?;
+    let dir = || Path::new(a.pos.get(1).map_or(".", String::as_str));
+    match a.pos.first().map(String::as_str) {
+        Some("init") => print_json(&Store::init(dir(), a.one("name"))?.state()?),
+        Some("status") => print_json(&Store::open(dir()).map_err(|e| format!("not a project ({e}); run geomeshy project init"))?.state()?),
+        // Started by the Studio, one process for each build.
+        Some("worker") => {
+            let [_, model] = a.pos.as_slice() else { return Err("project worker: give one model".into()) };
+            let store = Store::open(Path::new(a.one("project").ok_or("give --project")?))?;
+            let id = a.one("operation").ok_or("give --operation")?;
+            let op = Operation::adopt(&store, &Actor::new("GeoMeshy Studio", "studio"), id)?;
+            let out = store.scratch(id)?;
+            let r = tracked::build(Some(op), Path::new(model), &out);
+            let _ = std::fs::remove_dir_all(&out);
+            r?;
+        }
+        _ => return Err("project: geomeshy project <init|status> [dir]".into()),
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_studio(a: &Args) -> Result<ExitCode, String> {
+    a.check(&["port", "no-open"])?;
+    let port = u16::try_from(whole(a, "port", 0)?).map_err(|_| "--port: 0 to 65535")?;
+    let dir = a.pos.first().map(|d| std::fs::canonicalize(d).map_err(|e| format!("{d}: {e}"))).transpose()?;
+    let engine = std::env::current_exe().ok().or_else(geomeshy_service::find_engine);
+    let service = std::sync::Arc::new(geomeshy_service::Service::new(engine, None));
+    let server = geomeshy_service::http::Loopback::bind(port)?;
+    let url = server.url(dir.map(|d| d.display().to_string()).as_deref());
+    // The address carries the access token: do not share it.
+    println!("GeoMeshy Studio: {url}\nStop with Ctrl+C.");
+    if !a.has("no-open") {
+        let (cmd, args): (&str, &[&str]) = if cfg!(windows) {
+            ("rundll32", &["url.dll,FileProtocolHandler"])
+        } else if cfg!(target_os = "macos") {
+            ("open", &[])
+        } else {
+            ("xdg-open", &[])
+        };
+        let _ = std::process::Command::new(cmd).args(args).arg(&url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+    }
+    server.serve(service);
+    Ok(ExitCode::SUCCESS)
+}
+
 /// `front,35,-20,back` -> `front`, `35,-20`, `back`.
 fn split_views(text: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
@@ -795,6 +852,7 @@ fn run() -> ExitCode {
         _ => {
             let switches: &[&str] = match cmd.as_str() {
                 "mcp" => &["allow-build"],
+                "studio" => &["no-open"],
                 "photo" | "turntable" | "vary" => &["no-floor"],
                 "bake" => &["remove-hidden", "ao-in-color"],
                 _ => &[],
@@ -818,6 +876,8 @@ fn run() -> ExitCode {
                 "api" => cmd_api(&a),
                 "tools" => cmd_tools(&a),
                 "mcp" => cmd_mcp(&a),
+                "project" => cmd_project(&a),
+                "studio" => cmd_studio(&a),
                 _ => Err(format!("unknown command {cmd}; see geomeshy --help")),
             })
         }

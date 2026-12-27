@@ -16,7 +16,9 @@ use serde_json::{json, Value};
 pub mod bake;
 pub mod run;
 pub mod studio;
+pub mod tracked;
 
+pub use geomeshy_project::{read_json, write_json};
 pub use run::Run;
 
 /// Longest a model script may run in a build.
@@ -33,8 +35,26 @@ pub fn stem(path: &Path) -> String {
         .unwrap_or_else(|| "model".into())
 }
 
+/// What a build is about to do, or has just finished.
+pub enum Stage<'a> {
+    /// The script is about to run.
+    Geometry,
+    /// The GLB is ready and can be shown.
+    Exported(&'a [u8]),
+    /// The contact sheet is about to be drawn.
+    Render,
+    /// Checks are about to run.
+    Validate,
+}
+
 /// Build a model file and write exports, renders and the report into `out`.
 pub fn build(path: &Path, out: &Path) -> Result<(Model, Value), String> {
+    build_observed(path, out, &mut |_| {})
+}
+
+/// [`build`], telling `observe` about each stage.
+pub fn build_observed(path: &Path, out: &Path, observe: &mut dyn FnMut(Stage)) -> Result<(Model, Value), String> {
+    observe(Stage::Geometry);
     let t = Instant::now();
     let mut model = geomeshy_lang::load_model_limited(path, Some(BUILD_LIMIT))?;
     let secs = t.elapsed().as_secs_f64();
@@ -48,7 +68,19 @@ pub fn build(path: &Path, out: &Path) -> Result<(Model, Value), String> {
             path.display()
         ));
     }
-    write_outputs(&model, &name, out, secs)
+    write_observed(&model, &name, out, secs, observe)
+}
+
+/// GLB of a built model, as `build` exports it.
+pub fn model_glb(model: &Model) -> Result<Vec<u8>, String> {
+    let (m, meta) = (&model.mesh, &model.meta);
+    if let Some(a) = &model.asset {
+        Ok(a.glb())
+    } else if meta.materials.is_some() || meta.rig.is_some() {
+        geomeshy_export::enrich_glb(m, meta.materials.as_ref(), meta.rig.as_ref()).map_err(|e| e.to_string())
+    } else {
+        Ok(geomeshy_export::to_glb(m))
+    }
 }
 
 /// Write every output for an already-built model.
@@ -58,29 +90,28 @@ pub fn write_outputs(
     out: &Path,
     build_seconds: f64,
 ) -> Result<(Model, Value), String> {
+    write_observed(model, name, out, build_seconds, &mut |_| {})
+}
+
+fn write_observed(
+    model: &Model,
+    name: &str,
+    out: &Path,
+    build_seconds: f64,
+    observe: &mut dyn FnMut(Stage),
+) -> Result<(Model, Value), String> {
     std::fs::create_dir_all(out).map_err(io(out))?;
     let m = &model.mesh;
     let meta = &model.meta;
-    let glb = if let Some(a) = &model.asset {
-        Some(a.glb())
-    } else if meta.materials.is_some() || meta.rig.is_some() {
-        Some(
-            geomeshy_export::enrich_glb(m, meta.materials.as_ref(), meta.rig.as_ref())
-                .map_err(|e| e.to_string())?,
-        )
-    } else {
-        None
-    };
+    let glb = model_glb(model)?;
     let file = |ext: &str| out.join(format!("{name}.{ext}"));
-    match &glb {
-        Some(b) => std::fs::write(file("glb"), b).map_err(io(&file("glb")))?,
-        None => geomeshy_export::export(m, &file("glb")).map_err(|e| e.to_string())?,
-    }
+    std::fs::write(file("glb"), &glb).map_err(io(&file("glb")))?;
+    observe(Stage::Exported(&glb));
     for ext in ["obj", "stl"] {
         geomeshy_export::export(m, &file(ext)).map_err(|e| e.to_string())?;
     }
     let title = meta.title.clone().unwrap_or_else(|| name.to_string());
-    geomeshy_export::html(m, &file("html"), &title, glb.as_deref()).map_err(|e| e.to_string())?;
+    geomeshy_export::html(m, &file("html"), &title, Some(&glb)).map_err(|e| e.to_string())?;
     let style = match &meta.style {
         None => Style::Studio,
         Some(s) => Style::parse(s)
@@ -96,10 +127,12 @@ pub fn write_outputs(
     if let Some(v) = &meta.views {
         so.views = v.clone();
     }
+    observe(Stage::Render);
     sheet_of(model, &so)?
         .save(&file("png"))
         .map_err(io(&file("png")))?;
 
+    observe(Stage::Validate);
     let mut rep = check::report(m, meta.expect.as_ref())?;
     if let Some(extra) = &model.extra {
         rep["extra"] = extra.clone();
@@ -245,27 +278,6 @@ pub fn sheet_of(model: &Model, o: &SheetOptions) -> Result<Image, String> {
         y += im.h;
     }
     Ok(out)
-}
-
-/// Pretty JSON with a trailing newline, written atomically.
-pub fn write_json(path: &Path, value: &Value) -> Result<(), String> {
-    let dir = path.parent().unwrap_or(Path::new("."));
-    let tmp = dir.join(format!(
-        ".write-{}-{}",
-        std::process::id(),
-        run::nonce_hex(8)
-    ));
-    let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())? + "\n";
-    std::fs::write(&tmp, text).map_err(io(&tmp))?;
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        format!("{}: {e}", path.display())
-    })
-}
-
-pub fn read_json(path: &Path) -> Result<Value, String> {
-    let s = std::fs::read_to_string(path).map_err(io(path))?;
-    serde_json::from_str(&s).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 /// One summary line per build, like the Python CLI.

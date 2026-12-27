@@ -20,4 +20,6 @@ geomeshy-validation.workspace = true
 geomeshy-lang.workspace = true
 geomeshy-workflow.workspace = true
 geomeshy-mcp.workspace = true
+geomeshy-project.workspace = true
+geomeshy-service = { workspace = true, features = ["http"] }
 serde_json.workspace = true

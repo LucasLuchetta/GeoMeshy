@@ -1,0 +1,13 @@
+[package]
+name = "geomeshy-project"
+description = "Durable project store and event protocol shared by the engine, agents and GeoMeshy Studio"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde_json.workspace = true
+sha2.workspace = true
+fs4 = "1"

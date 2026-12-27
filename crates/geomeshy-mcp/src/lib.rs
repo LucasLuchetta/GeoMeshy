@@ -5,13 +5,15 @@
 //! and mutating local modeling runs. Models are sandboxed Rhai scripts (no file,
 //! network or process access), but builds still write artifacts inside the workspace.
 
+use std::cell::RefCell;
 use std::io::{BufRead, Write};
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 
 use std::time::Duration;
 
 use geomeshy_render::SheetOptions;
-use geomeshy_workflow::{read_json, studio, Run};
+use geomeshy_project::{scoped, Actor, Operation, Session, Store};
+use geomeshy_workflow::{read_json, studio, tracked, Run};
 use serde_json::{json, Value};
 
 /// Longest a script may run in a preview.
@@ -24,6 +26,9 @@ pub const PROTOCOL: &str = "2025-06-18";
 pub struct Server {
     root: PathBuf,
     allow_build: bool,
+    /// Name and version the client gave in `initialize`.
+    client: RefCell<(String, String)>,
+    session: RefCell<Option<Session>>,
 }
 
 fn tool(name: &str, description: &str, props: Value, required: &[&str]) -> Value {
@@ -38,32 +43,34 @@ impl Server {
         if !root.is_dir() {
             return Err("workspace must be a directory".into());
         }
-        Ok(Server { root, allow_build })
+        Ok(Server { root, allow_build, client: RefCell::new(("agent".into(), String::new())), session: RefCell::new(None) })
+    }
+
+    /// The project to report to. A read-only server writes nothing, not even its presence.
+    /// The folder may become a project while the agent is connected.
+    fn project(&self) -> Option<Store> {
+        let store = (self.allow_build && Store::exists(&self.root)).then(|| Store::open(&self.root).ok()).flatten()?;
+        let mut session = self.session.borrow_mut();
+        if session.is_none() {
+            let (name, version) = &*self.client.borrow();
+            *session = Session::connect(&store, name, version).map_err(|e| eprintln!("geomeshy project: {e}")).ok();
+        }
+        Some(store)
+    }
+
+    fn track(&self, kind: &str, model: Option<&Path>) -> Option<Operation> {
+        let store = self.project()?;
+        let actor = self.session.borrow().as_ref().map_or_else(|| Actor::new(&self.client.borrow().0, "mcp"), Session::actor);
+        tracked::begin(Some(&store), &actor, kind, model)
     }
 
     /// Resolve a workspace-relative path; reject absolute paths and escapes.
     pub fn scoped(&self, path: &str) -> Result<PathBuf, String> {
-        let rel = Path::new(path);
-        if rel.is_absolute()
-            || rel
-                .components()
-                .any(|c| !matches!(c, Component::Normal(_) | Component::CurDir))
-        {
-            return Err("use workspace-relative paths without '..'".into());
+        // The project history belongs to the store, not to the agent.
+        if path.split(['/', '\\']).any(|c| c.eq_ignore_ascii_case(geomeshy_project::DIR)) {
+            return Err("the .geomeshy folder is managed by GeoMeshy".into());
         }
-        let full = self.root.join(rel);
-        // existing paths (and symlinks) must still resolve inside the workspace
-        let mut probe = full.clone();
-        while !probe.exists() {
-            if !probe.pop() {
-                break;
-            }
-        }
-        let real = std::fs::canonicalize(&probe).map_err(|e| e.to_string())?;
-        if !real.starts_with(&self.root) {
-            return Err("path escapes workspace".into());
-        }
-        Ok(full)
+        scoped(&self.root, path)
     }
 
     pub fn tools(&self) -> Vec<Value> {
@@ -84,6 +91,12 @@ impl Server {
                 json!({"run": s, "revision": s}),
                 &["run", "revision"],
             ),
+            tool(
+                "project_status",
+                "What GeoMeshy Studio shows for this workspace: tracked assets with their current version and validation, running and recent operations, and connected agents. Give `asset` (id or model path) for its version history and the full report of the current version. Use it to learn what already exists before building.",
+                json!({"asset": s}),
+                &[],
+            ),
         ];
         if self.allow_build {
             t.extend([
@@ -93,6 +106,7 @@ impl Server {
                     json!({"model": s, "out": s}), &["model"]),
                 tool("bake_model", "Unwrap a model and bake color, ambient occlusion and, when the file defines fn build_high(), a tangent-space normal map. Writes a textured GLB, PNG maps, the UV layout and a quality report into `out`. Returns the report and the layout image.",
                     json!({"model": s, "out": s, "size": {"type": "integer", "minimum": 64, "maximum": 4096}, "remove_hidden": {"type": "boolean"}, "ao_in_color": {"type": "boolean"}}), &["model"]),
+                tool("init_project", "Make this workspace a GeoMeshy project, so that GeoMeshy Studio can follow your work live and every build_model is kept as a version. Creates a .geomeshy folder. Call it only when the user wants to use the Studio or keep history.", json!({"name": s}), &[]),
                 tool("init_run", "Initialize a new run from a workspace-relative JSON plan.", json!({"run": s, "plan": s}), &["run", "plan"]),
                 tool(
                     "build_candidate",
@@ -126,6 +140,7 @@ impl Server {
             "preview_model",
             "build_model",
             "bake_model",
+            "init_project",
             "init_run",
             "build_candidate",
             "decide_candidate",
@@ -148,14 +163,24 @@ impl Server {
                 Ok(json!(geomeshy_lang::help::reference(q)))
             }
             "preview_model" => {
-                let model = match (a.get("source").and_then(Value::as_str), a.get("model")) {
-                    (Some(src), None) => geomeshy_lang::run_model_limited(src, Some(&self.root), Some(PREVIEW_LIMIT))?,
-                    (None, Some(_)) => geomeshy_lang::load_model_limited(&self.scoped(s("model")?)?, Some(PREVIEW_LIMIT))?,
-                    _ => return Err("give either source or model".into()),
-                };
-                if model.mesh.is_empty() {
-                    return Err("build() returned an empty mesh".into());
+                let file = a.get("model").and_then(Value::as_str).map(|m| self.scoped(m)).transpose()?;
+                let op = self.track("preview", file.as_deref());
+                let loaded = match (a.get("source").and_then(Value::as_str), a.get("model")) {
+                    (Some(src), None) => geomeshy_lang::run_model_limited(src, Some(&self.root), Some(PREVIEW_LIMIT)),
+                    (None, Some(_)) => geomeshy_lang::load_model_limited(&self.scoped(s("model")?)?, Some(PREVIEW_LIMIT)),
+                    _ => Err("give either source or model".into()),
                 }
+                .and_then(|m| if m.mesh.is_empty() { Err("build() returned an empty mesh".into()) } else { Ok(m) });
+                let model = match loaded {
+                    Ok(m) => m,
+                    Err(e) => {
+                        if let Some(op) = op {
+                            op.fail(&e);
+                        }
+                        return Err(e);
+                    }
+                };
+                tracked::show(op, &model);
                 let mut o = SheetOptions {
                     focus: a.get("focus").and_then(Value::as_str).map(String::from),
                     size: a.get("size").and_then(Value::as_u64).unwrap_or(420).clamp(128, 1024) as usize,
@@ -186,7 +211,7 @@ impl Server {
                     Some(o) => self.scoped(o)?,
                     None => geomeshy_workflow::default_out(&model),
                 };
-                let (_, mut rep) = geomeshy_workflow::build(&model, &out)?;
+                let (_, mut rep) = tracked::build(self.track("build", Some(&model)), &model, &out)?;
                 // The per-part report is on disk; keep the reply short.
                 rep.as_object_mut().map(|r| r.remove("quality"));
                 let png = std::fs::read(out.join(format!("{}.png", geomeshy_workflow::stem(&model)))).map_err(|e| e.to_string())?;
@@ -204,10 +229,44 @@ impl Server {
                 let mut o = geomeshy_bake::BakeOptions { ao_in_color: flag("ao_in_color"), ..Default::default() };
                 (o.uv.size, o.uv.padding) = (size, o.uv.padding.min(size / 128).max(1));
                 let hidden = flag("remove_hidden").then(Default::default);
-                let mut rep = geomeshy_workflow::bake::bake_model(&model, &out, &o, hidden.as_ref())?;
+                let op = self.track("bake", Some(&model));
+                let baked = geomeshy_workflow::bake::bake_model(&model, &out, &o, hidden.as_ref());
+                if let Some(op) = op {
+                    match &baked {
+                        Ok(rep) => {
+                            if let Ok(glb) = std::fs::read(out.join(rep["files"]["glb"].as_str().unwrap_or_default())) {
+                                op.preview(&glb);
+                            }
+                            op.complete(None, None);
+                        }
+                        Err(e) => op.fail(e),
+                    }
+                }
+                let mut rep = baked?;
                 let png = std::fs::read(out.join(rep["files"]["uv"].as_str().unwrap_or_default())).map_err(|e| e.to_string())?;
                 rep[IMAGE] = json!(geomeshy_export::base64(&png));
                 Ok(rep)
+            }
+            "project_status" => {
+                if !Store::exists(&self.root) {
+                    return Err("this workspace is not a GeoMeshy project yet; open the folder in GeoMeshy Studio or call init_project".into());
+                }
+                let store = Store::open(&self.root)?;
+                self.project();
+                let Some(key) = a.get("asset").and_then(Value::as_str) else {
+                    return store.state();
+                };
+                let asset = match store.asset_of(key) {
+                    Some(x) => x,
+                    None => store.asset(key)?,
+                };
+                let id = asset["id"].as_str().unwrap_or_default();
+                let report = asset["current"].as_str().and_then(|c| store.report(&store.version(c).ok()?).ok());
+                Ok(json!({"asset": asset, "versions": store.versions(id), "report": report}))
+            }
+            "init_project" => {
+                Store::init(&self.root, a.get("name").and_then(Value::as_str))?;
+                self.project().ok_or("the project could not be opened")?.state()
             }
             "run_status" => run()?.status(),
             "inspect_revision" => {
@@ -216,12 +275,14 @@ impl Server {
                 Ok(json!({"metadata": r.metadata(rev)?, "report": r.report(rev)?}))
             }
             "init_run" => run()?.init(&read_json(&self.scoped(s("plan")?)?)?),
-            "build_candidate" => run()?.candidate(
-                &self.scoped(s("model")?)?,
-                list("changes"),
-                list("removals").unwrap_or_default(),
-            ),
-            "decide_candidate" => run()?.decide(
+            "build_candidate" => {
+                let model = self.scoped(s("model")?)?;
+                let op = self.track("candidate", Some(&model));
+                tracked::candidate(op, &run()?, &model, list("changes"), list("removals").unwrap_or_default())
+            }
+            "decide_candidate" => tracked::decide(
+                self.project().as_ref(),
+                &run()?,
                 a.get("accept")
                     .and_then(Value::as_bool)
                     .ok_or("missing boolean \"accept\"")?,
@@ -243,6 +304,11 @@ impl Server {
                     .as_str()
                     .unwrap_or(PROTOCOL)
                     .to_string();
+                let info = &msg["params"]["clientInfo"];
+                if let Some(name) = info["name"].as_str() {
+                    *self.client.borrow_mut() = (name.into(), info["version"].as_str().unwrap_or("").into());
+                }
+                self.project();
                 Ok(
                     json!({"protocolVersion": version, "capabilities": {"tools": {"listChanged": false}},
                           "serverInfo": {"name": "GeoMeshy", "version": env!("CARGO_PKG_VERSION")},
@@ -296,6 +362,7 @@ impl Server {
                 output.flush()?;
             }
         }
+        self.session.borrow_mut().take();
         Ok(())
     }
 }
@@ -333,13 +400,14 @@ mod tests {
         let tools = ro
             .handle(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}))
             .unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 4);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 5);
         let found = ro.handle(&json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"discover_tools","arguments":{"query":"rosto"}}})).unwrap();
         assert_eq!(found["result"]["isError"], json!(false));
         assert!(found["result"]["structuredContent"]["categories"].as_array().unwrap().iter().any(|v|v["id"]=="facial"));
         let denied = ro.handle(&json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "init_run", "arguments": {"run": "r", "plan": "p.json"}}})).unwrap();
         assert_eq!(denied["result"]["isError"], json!(true));
         assert!(ro.scoped("../x").is_err());
+        assert!(ro.scoped("a/../.geomeshy/x").is_err() && ro.scoped("./.GeoMeshy/project.json").is_err());
         assert!(ro
             .scoped(if cfg!(windows) { "C:\\x" } else { "/x" })
             .is_err());
@@ -384,6 +452,75 @@ mod tests {
         assert_eq!(r["structuredContent"]["uv"]["ok"], json!(true));
         assert!(r["content"][1]["data"].as_str().unwrap().starts_with("iVBOR"));
         assert!(d.join("o/m_baked.glb").is_file());
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    fn kinds(s: &Store) -> Vec<String> {
+        let e = s.events_after("1:0").unwrap();
+        e["events"].as_array().unwrap().iter().map(|e| e["type"].as_str().unwrap().into()).collect()
+    }
+
+    #[test]
+    fn a_project_follows_the_agent() {
+        let d = ws();
+        std::fs::write(d.join("m.geo"), "box base 1 1 1 #cccccc 0 0.5 0").unwrap();
+        let store = Store::init(&d, Some("Demo")).unwrap();
+        let init = json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "claude-code", "version": "9"}}});
+        let call = |srv: &Server, name: &str, args: Value| {
+            srv.handle(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})).unwrap()["result"]["structuredContent"].clone()
+        };
+        let ro = Server::new(&d, false).unwrap();
+        ro.handle(&init);
+        assert_eq!(call(&ro, "project_status", json!({}))["agents"], json!([]));
+        assert!(kinds(&store).is_empty(), "a read-only server writes nothing");
+
+        let srv = Server::new(&d, true).unwrap();
+        srv.handle(&init);
+        call(&srv, "preview_model", json!({"model": "m.geo", "size": 128}));
+        let built = call(&srv, "build_model", json!({"model": "m.geo", "out": "o"}));
+        assert_eq!((built["project"]["number"].clone(), built["project"]["new_version"].clone()), (json!(1), json!(true)));
+        assert_eq!(call(&srv, "build_model", json!({"model": "m.geo", "out": "o"}))["project"]["new_version"], json!(false));
+        std::fs::write(d.join("m.geo"), "box base 1 2 1 #cccccc 0 1 0").unwrap();
+        call(&srv, "build_model", json!({"model": "m.geo", "out": "o"}));
+        std::fs::write(d.join("m.geo"), "nonsense").unwrap();
+        call(&srv, "build_model", json!({"model": "m.geo", "out": "o"}));
+
+        let st = store.state().unwrap();
+        assert_eq!(st["agents"][0]["name"], json!("claude-code"));
+        assert_eq!(st["assets"][0]["version"]["number"], json!(2), "a failed build keeps the last good version");
+        let ops: Vec<_> = st["operations"].as_array().unwrap().iter().map(|o| (o["type"].as_str().unwrap(), o["state"].as_str().unwrap())).collect();
+        assert_eq!(ops, [("preview", "completed"), ("build", "completed"), ("build", "completed"), ("build", "completed"), ("build", "failed")]);
+        assert_eq!(st["operations"][1]["agent"]["name"], json!("claude-code"));
+        let info = call(&srv, "project_status", json!({"asset": "m.geo"}));
+        assert_eq!(info["versions"].as_array().unwrap().len(), 2);
+        assert_eq!(info["versions"][1]["parent"], info["versions"][0]["id"]);
+        assert!(info["report"]["quality"]["components"]["base"].is_object());
+        drop(srv);
+        let k = kinds(&store);
+        assert_eq!((k.first().unwrap().as_str(), k.last().unwrap().as_str()), ("agent.connected", "agent.disconnected"));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn only_accepted_candidates_become_versions() {
+        let d = ws();
+        std::fs::write(d.join("plan.json"), r#"{"schema": 1, "parts": [{"id": "base"}]}"#).unwrap();
+        std::fs::write(d.join("m.geo"), "box base 1 1 1 #cccccc 0 0.5 0").unwrap();
+        let srv = Server::new(&d, true).unwrap();
+        let call = |name: &str, args: Value| srv.call(name, &args).unwrap();
+        call("init_project", json!({}));
+        call("init_run", json!({"run": "run", "plan": "plan.json"}));
+        call("build_candidate", json!({"run": "run", "model": "m.geo"}));
+        let store = Store::open(&d).unwrap();
+        assert!(store.assets().is_empty());
+        call("decide_candidate", json!({"run": "run", "accept": false, "evidence": "too plain"}));
+        assert!(store.assets().is_empty());
+        let c = call("build_candidate", json!({"run": "run", "model": "m.geo"}));
+        call("decide_candidate", json!({"run": "run", "accept": true, "evidence": "good"}));
+        let st = store.state().unwrap();
+        assert_eq!(st["assets"][0]["version"]["revision"], c["id"]);
+        assert_eq!(st["assets"][0]["model"], json!("m.geo"));
+        drop(srv);
         let _ = std::fs::remove_dir_all(d);
     }
 

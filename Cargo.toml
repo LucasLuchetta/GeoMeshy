@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# The desktop shell needs system WebView packages, so it is a workspace of its own.
+exclude = ["studio/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,6 +12,8 @@ repository = "https://github.com/LucasLuchetta/GeoMeshy"
 rust-version = "1.80"
 
 [workspace.dependencies]
+geomeshy-project = { path = "crates/geomeshy-project" }
+geomeshy-service = { path = "crates/geomeshy-service" }
 geomeshy-core = { path = "crates/geomeshy-core" }
 geomeshy-mesh = { path = "crates/geomeshy-mesh" }
 geomeshy-sdf = { path = "crates/geomeshy-sdf" }
