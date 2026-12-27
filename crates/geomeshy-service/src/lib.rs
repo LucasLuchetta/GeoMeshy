@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use geomeshy_project::{discover, scoped, Actor, Operation, Store, PROTOCOL};
+use geomeshy_project::{discover, knobs, nonce_hex, sample, scoped, Actor, Operation, Store, PROTOCOL};
 use serde_json::{json, Value};
 
 mod clients;
@@ -26,6 +26,7 @@ use workers::Workers;
 
 /// How often a waiting reader looks at the journal. One `stat`, no file watcher.
 const TICK: Duration = Duration::from_millis(80);
+const MOST_VARIANTS: u64 = 12;
 const LONGEST_WAIT: Duration = Duration::from_secs(25);
 
 /// An error the interface can react to.
@@ -144,6 +145,17 @@ impl Service {
                 let s = self.store(p)?;
                 Ok(s.report(&s.version(text(p, "version")?)?)?)
             }
+            "version.knobs" => {
+                let s = self.store(p)?;
+                Ok(json!(source_knobs(&s, &s.version(text(p, "version")?)?)?.iter().map(|k| k.json()).collect::<Vec<_>>()))
+            }
+            "version.duplicate" => Ok(self.store(p)?.duplicate(text(p, "version")?, p["name"].as_str(), &me())?),
+            "version.continue" => Ok(self.store(p)?.continue_from(text(p, "version")?, &me())?),
+            "asset.lock" => {
+                let parts = p["parts"].as_array().ok_or("missing \"parts\"")?.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+                Ok(self.store(p)?.lock_parts(text(p, "asset")?, parts)?)
+            }
+            "variants.create" => self.variants(p),
             "model.build" => self.build(p),
             "operation.cancel" => {
                 if self.workers.cancel(text(p, "operation")?) {
@@ -207,14 +219,44 @@ impl Service {
         }
     }
 
-    fn build(&self, p: &Value) -> Answer<Value> {
-        let s = self.store(p)?;
-        let model = text(p, "model")?;
-        // Building runs the script, so the user decides once for each project.
+    /// Building runs the script, so the user decides once for each project.
+    fn builder(&self, s: &Store) -> Answer<PathBuf> {
         if self.config.permissions(s.root())["build"] != json!(true) {
             return Err(Fault::new("permission", "building runs the model script; allow it for this project first"));
         }
-        let engine = self.engine.clone().ok_or_else(|| Fault::new("engine_missing", "the geomeshy program was not found"))?;
+        self.engine.clone().ok_or_else(|| Fault::new("engine_missing", "the geomeshy program was not found"))
+    }
+
+    /// Queue builds of one version with other values, spread over the given limits.
+    fn variants(&self, p: &Value) -> Answer<Value> {
+        let s = self.store(p)?;
+        let engine = self.builder(&s)?;
+        let v = s.version(text(p, "version")?)?;
+        let asset = s.asset(v["asset"].as_str().unwrap_or_default())?;
+        let model = asset["model"].as_str().unwrap_or_default();
+        let count = p["count"].as_u64().filter(|n| (1..=MOST_VARIANTS).contains(n)).ok_or_else(|| Fault::from(format!("count: 1 to {MOST_VARIANTS}")))?;
+        let mut ranges = Vec::new();
+        for (name, r) in p["ranges"].as_object().into_iter().flatten() {
+            let (Some(lo), Some(hi)) = (r[0].as_f64(), r[1].as_f64()) else { return Err(format!("{name}: give two limits").into()) };
+            ranges.push((name.clone(), lo, hi));
+        }
+        let sets = sample(&source_knobs(&s, &v)?, &ranges, count as usize)?;
+        let set = nonce_hex(6);
+        let mut started = Vec::new();
+        for values in sets {
+            let op = Operation::queue(&s, &me(), "variant", Some(model))?;
+            let values: serde_json::Map<String, Value> = values.into_iter().map(|(k, x)| (k, json!(x))).collect();
+            op.annotate("variant", json!({"from": v["id"], "number": v["number"], "set": set, "values": values}));
+            started.push(op.id().to_string());
+            self.workers.start(engine.clone(), s.root().join(model), op)?;
+        }
+        Ok(json!({"set": set, "operations": started}))
+    }
+
+    fn build(&self, p: &Value) -> Answer<Value> {
+        let s = self.store(p)?;
+        let model = text(p, "model")?;
+        let engine = self.builder(&s)?;
         let path = scoped(s.root(), model)?;
         if !path.is_file() || !["rhai", "geo"].iter().any(|e| path.extension().is_some_and(|x| x == *e)) {
             return Err(Fault::new("not_found", format!("not a model file: {model}")));
@@ -223,11 +265,19 @@ impl Service {
         if s.operations().iter().any(|o| o["model"] == json!(rel) && o["type"] == json!("build") && matches!(o["state"].as_str(), Some("queued" | "running"))) {
             return Err(Fault::new("busy", "this model is already being built"));
         }
-        let op = Operation::queue(&s, &Actor::new("GeoMeshy Studio", "studio"), "build", Some(&rel))?;
+        let op = Operation::queue(&s, &me(), "build", Some(&rel))?;
         let id = op.id().to_string();
         self.workers.start(engine, path, op)?;
         Ok(json!({"operation": id}))
     }
+}
+
+fn me() -> Actor {
+    Actor::new("GeoMeshy Studio", "studio")
+}
+
+fn source_knobs(s: &Store, v: &Value) -> Result<Vec<geomeshy_project::Knob>, String> {
+    Ok(knobs(&String::from_utf8_lossy(&s.object(v["source"].as_str().unwrap_or_default())?)))
 }
 
 /// Resident memory of this process. Only Linux reports it without extra dependencies.

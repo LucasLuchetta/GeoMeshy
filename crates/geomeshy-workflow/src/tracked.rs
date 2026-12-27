@@ -4,10 +4,11 @@
 //! exactly what the plain ones do and write nothing extra.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use geomeshy_lang::Model;
-use geomeshy_project::{imports, read_json, Actor, Operation, Store, VersionInput};
+use geomeshy_project::{imports, read_json, set_knobs, Actor, Operation, Store, VersionInput};
+use geomeshy_validation::quality;
 use serde_json::{json, Map, Value};
 
 use crate::{build_observed, model_glb, stem, Run, Stage};
@@ -53,7 +54,7 @@ pub fn build(op: Option<Operation>, path: &Path, out: &Path) -> Result<(Model, V
     match before {
         Some(source) if after.as_deref() == Some(&source) => {
             let title = model.meta.title.clone().unwrap_or_else(|| stem(path));
-            if let Some(v) = record(op, source, &title, out, &stem(path), Map::new()) {
+            if let Some(v) = record(op, source, None, &title, out, &stem(path), Map::new()) {
                 report["project"] = v;
             }
         }
@@ -63,8 +64,60 @@ pub fn build(op: Option<Operation>, path: &Path, out: &Path) -> Result<(Model, V
     Ok((model, report))
 }
 
+/// Parts of `locked` that differ between two reports. A lock is the name the Studio shows,
+/// which leaves out a material that is called like its object.
+fn broken(locked: &[String], before: &Value, after: &Value) -> Vec<String> {
+    let Ok(diff) = quality::compare_reports(&before["quality"], &after["quality"], &quality::Scope::default()) else {
+        // What cannot be checked is not promised.
+        return locked.to_vec();
+    };
+    let touched: Vec<&str> = ["changed", "removed"].iter().flat_map(|k| diff[*k].as_array().into_iter().flatten()).filter_map(Value::as_str).collect();
+    locked.iter().filter(|l| touched.iter().any(|t| t == l || *t == format!("{l}/{l}"))).cloned().collect()
+}
+
+/// Build the variant described by a queued operation: a stored version with other values
+/// for its knobs. The model file of the project is neither read nor written.
+pub fn variant(op: Operation, scratch: &Path) -> Result<(), String> {
+    let r = op.record();
+    type Made = (String, Vec<(String, Vec<u8>)>, String, String);
+    let made = (|| -> Result<Made, String> {
+        let store = op.store();
+        let from = store.version(r["variant"]["from"].as_str().ok_or("the variant has no origin")?)?;
+        let text = String::from_utf8(store.object(from["source"].as_str().unwrap_or_default())?).map_err(|e| e.to_string())?;
+        let values: Vec<(String, f64)> = r["variant"]["values"].as_object().into_iter().flatten().filter_map(|(k, v)| Some((k.clone(), v.as_f64()?))).collect();
+        let source = set_knobs(&text, &values)?;
+        let root = scratch.join("source");
+        let put = |rel: &str, bytes: &[u8]| -> Result<PathBuf, String> {
+            std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+            let p = geomeshy_project::scoped(&std::fs::canonicalize(&root).map_err(|e| e.to_string())?, rel)?;
+            std::fs::create_dir_all(p.parent().unwrap_or(&root)).map_err(|e| e.to_string())?;
+            std::fs::write(&p, bytes).map_err(|e| format!("{}: {e}", p.display()))?;
+            Ok(p)
+        };
+        let mut used = Vec::new();
+        for i in from["imports"].as_array().into_iter().flatten() {
+            let (rel, bytes) = (i["path"].as_str().unwrap_or_default(), store.object(i["object"].as_str().unwrap_or_default())?);
+            put(rel, &bytes)?;
+            used.push((rel.to_string(), bytes));
+        }
+        let path = put(r["model"].as_str().unwrap_or_default(), source.as_bytes())?;
+        let (model, _) = build_observed(&path, &scratch.join("out"), &mut follow(Some(&op)))?;
+        Ok((source, used, model.meta.title.unwrap_or_else(|| stem(&path)), stem(&path)))
+    })();
+    let (source, used, title, name) = match made {
+        Ok(m) => m,
+        Err(e) => {
+            op.fail(&e);
+            return Err(e);
+        }
+    };
+    let mut extra = Map::new();
+    extra.insert("variant".into(), r["variant"].clone());
+    record(op, source.into_bytes(), Some(used), &title, &scratch.join("out"), &name, extra).map(drop).ok_or_else(|| "the variant could not be recorded".to_string())
+}
+
 /// Turn the outputs of a build into a version and finish the operation.
-fn record(op: Operation, source: Vec<u8>, title: &str, dir: &Path, name: &str, extra: Map<String, Value>) -> Option<Value> {
+fn record(op: Operation, source: Vec<u8>, used: Option<Vec<(String, Vec<u8>)>>, title: &str, dir: &Path, name: &str, mut extra: Map<String, Value>) -> Option<Value> {
     let r = op.record();
     let model = r["model"].as_str()?.to_string();
     let result = (|| {
@@ -81,14 +134,28 @@ fn record(op: Operation, source: Vec<u8>, title: &str, dir: &Path, name: &str, e
         for (key, x) in report["asset_exports"].as_object().into_iter().flatten() {
             add(key, x["file"].as_str().unwrap_or_default())?;
         }
+        let variant = r["variant"]["from"].as_str();
+        let asset = op.store().asset_of(&model).unwrap_or_default();
+        let locked: Vec<String> = asset["locked"].as_array().into_iter().flatten().filter_map(|l| l.as_str().map(String::from)).collect();
+        // Variants answer to the version they came from, builds to the current one.
+        if let (false, Some(base)) = (locked.is_empty(), variant.or(asset["current"].as_str())) {
+            let bad = broken(&locked, &op.store().version(base).and_then(|v| op.store().report(&v)).unwrap_or_default(), &report);
+            if !bad.is_empty() {
+                extra.insert("broken_locks".into(), json!(bad));
+            }
+        }
+        if r["note"].is_string() {
+            extra.insert("note".into(), r["note"].clone());
+        }
         op.store().record_version(VersionInput {
-            imports: imports(op.store(), &model, &source),
+            aside: variant.is_some() || extra.contains_key("broken_locks"),
+            imports: used.unwrap_or_else(|| imports(op.store(), &model, &source)),
             model,
             title: title.into(),
             source,
             files,
             report,
-            parent: r["base_version"].as_str().map(String::from),
+            parent: variant.or(r["base_version"].as_str()).map(String::from),
             operation: op.id().into(),
             agent: op.actor().clone(),
             extra,
@@ -97,7 +164,12 @@ fn record(op: Operation, source: Vec<u8>, title: &str, dir: &Path, name: &str, e
     match result {
         Ok((v, new)) => {
             op.complete(v["asset"].as_str(), v["id"].as_str());
-            Some(json!({"asset": v["asset"], "version": v["id"], "number": v["number"], "new_version": new}))
+            let mut out = json!({"asset": v["asset"], "version": v["id"], "number": v["number"], "new_version": new});
+            if let Some(parts) = v.get("broken_locks") {
+                out["kept_aside"] = json!("The user locked these parts and this build changed or moved them, so it did not become the current version. Leave them exactly as in the current version and build again.");
+                out["locked_parts_changed"] = parts.clone();
+            }
+            Some(out)
         }
         Err(e) => {
             eprintln!("geomeshy project: {e}");
@@ -171,6 +243,6 @@ fn accepted(store: &Store, run: &Run, rev: &str, evidence: &str) -> Result<(), S
     let mut extra = Map::new();
     extra.insert("revision".into(), json!(rev));
     extra.insert("evidence".into(), json!(evidence));
-    record(op, source, name, &dir, name, extra);
+    record(op, source, None, name, &dir, name, extra);
     Ok(())
 }

@@ -56,6 +56,8 @@ pub struct VersionInput {
     pub agent: Actor,
     /// Extra facts, for example the guarded run and revision this came from.
     pub extra: Map<String, Value>,
+    /// Keep it in the history without making it the current version.
+    pub aside: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -360,7 +362,7 @@ impl Store {
     /// `false`: rebuilding does not add noise to the history.
     pub fn record_version(&self, input: VersionInput) -> Result<(Value, bool), String> {
         // Also around the objects: emptying the trash removes those without a version.
-        let _lock = self.lock()?;
+        let lock = self.lock()?;
         let source = self.put_object(&input.source)?;
         let mut files = Map::new();
         for (k, bytes) in &input.files {
@@ -370,39 +372,80 @@ impl Store {
         for (path, bytes) in &input.imports {
             imports.push(json!({"path": path, "object": self.put_object(bytes)?}));
         }
-        let now = rfc3339(millis());
-        let known = self.asset_of(&input.model).or_else(|| self.deleted_asset_of(&input.model));
-        let created = known.is_none();
-        let mut asset = known.unwrap_or_else(|| {
-            json!({"id": new_id("ast"), "name": input.title, "category": "", "model": input.model, "created": now,
-                "modified": now, "current": null, "versions": 0, "origin": null})
-        });
-        if let Some(Ok(cur)) = asset["current"].as_str().map(|c| self.version(c)) {
-            if cur["source"] == json!(source) && cur["imports"] == json!(imports) && cur["files"]["glb"] == files.get("glb").cloned().unwrap_or_default() {
-                return Ok((cur, false));
+        if let Some(a) = self.asset_of(&input.model) {
+            let same = |v: &Value| v["source"] == json!(source) && v["imports"] == json!(imports) && v["files"]["glb"] == files.get("glb").cloned().unwrap_or_default();
+            let known = if input.aside {
+                self.versions(a["id"].as_str().unwrap_or_default())
+            } else {
+                a["current"].as_str().and_then(|c| self.version(c).ok()).into_iter().collect()
+            };
+            if let Some(v) = known.into_iter().find(same) {
+                return Ok((v, false));
             }
         }
+        let mut body = input.extra;
+        if let Some(before) = input.parent.as_ref().and_then(|p| self.object(self.version(p).ok()?["source"].as_str()?).ok()) {
+            let diff = crate::knobs::changes(&String::from_utf8_lossy(&before), &String::from_utf8_lossy(&input.source));
+            if diff.as_object().is_some_and(|d| !d.is_empty()) {
+                body.insert("parameters".into(), diff);
+            }
+        }
+        for (k, v) in [
+            ("parent", json!(input.parent)),
+            ("agent", input.agent.json()),
+            ("operation", json!(input.operation)),
+            ("source", json!(source)),
+            ("imports", json!(imports)),
+            ("files", json!(files)),
+            ("triangles", input.report["triangles"].clone()),
+            ("size_m", input.report["size_m"].clone()),
+            ("validation", crate::findings(&input.report)),
+        ] {
+            body.insert(k.into(), v);
+        }
+        Ok((self.append(&lock, &input.model, json!({"name": input.title}), body, input.aside)?, true))
+    }
+
+    /// Add a version whose objects are stored. `start` holds the first values of the asset,
+    /// if this creates it. `aside` keeps the current version of an existing asset.
+    pub(crate) fn append(&self, _lock: &File, model: &str, start: Value, mut v: Map<String, Value>, aside: bool) -> Result<Value, String> {
+        let now = rfc3339(millis());
+        let known = self.asset_of(model).or_else(|| self.deleted_asset_of(model));
+        let created = known.is_none();
+        let mut asset = known.unwrap_or_else(|| {
+            let mut a = json!({"id": new_id("ast"), "name": "", "category": "", "model": model, "created": now,
+                "modified": now, "current": null, "versions": 0, "origin": null, "locked": []});
+            for (k, x) in start.as_object().into_iter().flatten() {
+                a[k] = x.clone();
+            }
+            a
+        });
         let id = new_id("ver");
         let number = asset["versions"].as_u64().unwrap_or(0) + 1;
-        let mut v = json!({"id": id, "asset": asset["id"], "number": number, "parent": input.parent, "created": now,
-            "agent": input.agent.json(), "operation": input.operation, "source": source, "imports": imports, "files": files,
-            "triangles": input.report["triangles"], "size_m": input.report["size_m"],
-            "validation": crate::findings(&input.report)});
-        for (k, x) in input.extra {
-            v[k] = x;
+        for (k, x) in [("id", json!(id)), ("asset", asset["id"].clone()), ("number", json!(number)), ("created", json!(now))] {
+            v.insert(k.into(), x);
         }
+        let v = Value::Object(v);
         // The version is complete on disk before anything points to it.
         write_json(&self.record_path("versions", &id, "ver")?, &v)?;
-        asset["current"] = json!(id);
+        if !aside || asset["current"].is_null() {
+            asset["current"] = json!(id);
+        }
         asset["versions"] = json!(number);
         asset["modified"] = json!(now);
         let asset_id = asset["id"].as_str().unwrap_or_default().to_string();
         write_json(&self.record_path("assets", &asset_id, "ast")?, &asset)?;
         self.revived(&asset_id)?;
-        let refs = json!({"asset": asset_id, "version": id, "operation": input.operation});
-        self.emit(if created { "asset.created" } else { "asset.updated" }, refs.clone(), json!({"model": input.model, "number": number}))?;
+        let refs = json!({"asset": asset_id, "version": id, "operation": v["operation"]});
+        let kind = match () {
+            _ if !v["variant"].is_null() => "asset.variant.created",
+            _ if !created => "asset.updated",
+            _ if !asset["origin"].is_null() => "asset.duplicated",
+            _ => "asset.created",
+        };
+        self.emit(kind, refs.clone(), json!({"model": model, "number": number, "aside": aside}))?;
         self.emit("asset.validation.completed", refs, v["validation"].clone())?;
-        Ok((v, true))
+        Ok(v)
     }
 
     // Previews

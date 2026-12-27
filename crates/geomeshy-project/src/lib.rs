@@ -21,6 +21,8 @@
 //! This crate knows nothing about geometry. See docs/studio-architecture.md.
 
 mod files;
+mod knobs;
+mod lineage;
 mod models;
 mod operation;
 mod storage;
@@ -28,6 +30,7 @@ mod store;
 mod validation;
 
 pub use files::{nonce_hex, read_json, scoped, sha256_hex, write_atomic, write_json};
+pub use knobs::{knobs, sample, set_knobs, spread, Knob};
 pub use models::{discover, imports};
 pub use operation::{Operation, Session};
 pub use store::{Actor, Store, VersionInput};

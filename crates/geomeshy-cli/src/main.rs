@@ -478,14 +478,10 @@ fn variants(sets: &[String], count: Option<usize>) -> Result<Vec<Vec<(String, f6
     let sampled = count.is_some() || all.iter().any(|v| matches!(v.1, Values::Range(..)));
     let mut out = vec![Vec::new()];
     if sampled {
-        // Additive recurrence: low-discrepancy and the same on every run.
-        let mut g = 1.5f64;
-        for _ in 0..40 {
-            g = (1.0 + g).powf(1.0 / (all.len() as f64 + 1.0));
-        }
+        let spread = geomeshy_project::spread(all.len());
         out = (0..count.unwrap_or(12))
             .map(|i| {
-                let at = |k: usize| (0.5 + (i + 1) as f64 * g.powi(-(k as i32 + 1))).fract();
+                let at = |k: usize| spread(i, k);
                 all.iter()
                     .enumerate()
                     .map(|(k, (n, v))| {
@@ -770,7 +766,11 @@ fn cmd_project(a: &Args) -> Result<ExitCode, String> {
             let id = a.one("operation").ok_or("give --operation")?;
             let op = Operation::adopt(&store, &Actor::new("GeoMeshy Studio", "studio"), id)?;
             let out = store.scratch(id)?;
-            let r = tracked::build(Some(op), Path::new(model), &out);
+            let r = if op.record()["type"] == json!("variant") {
+                tracked::variant(op, &out)
+            } else {
+                tracked::build(Some(op), Path::new(model), &out).map(drop)
+            };
             let _ = std::fs::remove_dir_all(&out);
             r?;
         }

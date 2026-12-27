@@ -203,7 +203,11 @@ impl Store {
     /// The record of a deleted asset, if its model is built again: it keeps its name, its id
     /// and its numbering, so that restoring the older versions never conflicts.
     pub(crate) fn deleted_asset_of(&self, model: &str) -> Option<Value> {
-        self.records("trash/assets", usize::MAX).into_iter().find(|a| a["model"] == json!(model))
+        self.deleted_assets().into_iter().find(|a| a["model"] == json!(model))
+    }
+
+    pub(crate) fn deleted_assets(&self) -> Vec<Value> {
+        self.records("trash/assets", usize::MAX)
     }
 
     /// Forget the deleted record of an asset that is in use again.

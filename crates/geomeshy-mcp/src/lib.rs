@@ -97,16 +97,23 @@ impl Server {
                 json!({"asset": s}),
                 &[],
             ),
+            tool(
+                "compare_versions",
+                "Compare two versions kept by GeoMeshy Studio: returns the contact sheet of each (first image is `a`) and which parts were added, removed or changed. Version ids come from project_status. Use it when the user asks which version is better.",
+                json!({"a": s, "b": s}),
+                &["a", "b"],
+            ),
         ];
         if self.allow_build {
             t.extend([
                 tool("preview_model", "Run a model and see it: returns a PNG contact sheet plus size, triangle and topology numbers. Exports nothing. Give `source` (.rhai text) or `model` (workspace path). `views`: front, side, back, three_quarter, top, game or \"YAW,PITCH\". `focus` zooms on parts whose name contains the text. Errors show the line and the accepted signatures.",
                     json!({"source": s, "model": s, "views": list, "focus": s, "size": {"type": "integer", "minimum": 128, "maximum": 1024}}), &[]),
-                tool("build_model", "Build a .geo or .rhai file and write GLB, OBJ, STL, viewer, sheet and report into `out` (default: `out` next to the model). Returns the sheet and the report.",
-                    json!({"model": s, "out": s}), &["model"]),
+                tool("build_model", "Build a .geo or .rhai file and write GLB, OBJ, STL, viewer, sheet and report into `out` (default: `out` next to the model). Returns the sheet and the report. `note`: one line on what changed, shown in the history of GeoMeshy Studio. If the reply says `kept_aside`, the user locked parts that this build changed.",
+                    json!({"model": s, "out": s, "note": s}), &["model"]),
                 tool("bake_model", "Unwrap a model and bake color, ambient occlusion and, when the file defines fn build_high(), a tangent-space normal map. Writes a textured GLB, PNG maps, the UV layout and a quality report into `out`. Returns the report and the layout image.",
                     json!({"model": s, "out": s, "size": {"type": "integer", "minimum": 64, "maximum": 4096}, "remove_hidden": {"type": "boolean"}, "ao_in_color": {"type": "boolean"}}), &["model"]),
                 tool("init_project", "Make this workspace a GeoMeshy project, so that GeoMeshy Studio can follow your work live and every build_model is kept as a version. Creates a .geomeshy folder. Call it only when the user wants to use the Studio or keep history.", json!({"name": s}), &[]),
+                tool("duplicate_model", "Make an independent copy of a model that is tracked as a project asset, to try an alternative without touching the original. Copies the current version, or `version`, to a new model file and returns its path; edit and build that file. Locked parts stay locked in the copy.", json!({"model": s, "version": s, "name": s}), &["model"]),
                 tool("init_run", "Initialize a new run from a workspace-relative JSON plan.", json!({"run": s, "plan": s}), &["run", "plan"]),
                 tool(
                     "build_candidate",
@@ -141,6 +148,7 @@ impl Server {
             "build_model",
             "bake_model",
             "init_project",
+            "duplicate_model",
             "init_run",
             "build_candidate",
             "decide_candidate",
@@ -211,7 +219,11 @@ impl Server {
                     Some(o) => self.scoped(o)?,
                     None => geomeshy_workflow::default_out(&model),
                 };
-                let (_, mut rep) = tracked::build(self.track("build", Some(&model)), &model, &out)?;
+                let op = self.track("build", Some(&model));
+                if let (Some(op), Some(note)) = (&op, a.get("note").and_then(Value::as_str)) {
+                    op.annotate("note", json!(note.chars().filter(|c| !c.is_control()).take(200).collect::<String>()));
+                }
+                let (_, mut rep) = tracked::build(op, &model, &out)?;
                 // The per-part report is on disk; keep the reply short.
                 rep.as_object_mut().map(|r| r.remove("quality"));
                 let png = std::fs::read(out.join(format!("{}.png", geomeshy_workflow::stem(&model)))).map_err(|e| e.to_string())?;
@@ -263,6 +275,28 @@ impl Server {
                 let id = asset["id"].as_str().unwrap_or_default();
                 let report = asset["current"].as_str().and_then(|c| store.report(&store.version(c).ok()?).ok());
                 Ok(json!({"asset": asset, "versions": store.versions(id), "report": report}))
+            }
+            "compare_versions" => {
+                if !Store::exists(&self.root) {
+                    return Err("this workspace is not a GeoMeshy project".into());
+                }
+                let store = Store::open(&self.root)?;
+                let (a, b) = (store.version(s("a")?)?, store.version(s("b")?)?);
+                let parts = geomeshy_validation::quality::compare_reports(&store.report(&a)?["quality"], &store.report(&b)?["quality"], &Default::default())?;
+                let sheet = |v: &Value| -> Result<Value, String> { Ok(json!(geomeshy_export::base64(&store.object(v["files"]["sheet"].as_str().ok_or("this version has no sheet")?)?))) };
+                let facts = |v: &Value| json!({"asset": v["asset"], "number": v["number"], "triangles": v["triangles"], "size_m": v["size_m"], "validation": v["validation"], "note": v["note"], "variant": v["variant"]});
+                Ok(json!({"a": facts(&a), "b": facts(&b), "parts": parts, IMAGE: [sheet(&a)?, sheet(&b)?]}))
+            }
+            "duplicate_model" => {
+                let store = self.project().ok_or("this workspace is not a GeoMeshy project yet; call init_project")?;
+                let asset = store.asset_of(&store.relative(&self.scoped(s("model")?)?)?).ok_or("this model has no versions yet; build it first")?;
+                let version = match a.get("version").and_then(Value::as_str) {
+                    Some(v) if store.version(v)?["asset"] != asset["id"] => return Err("that version belongs to another model".into()),
+                    Some(v) => v.to_string(),
+                    None => asset["current"].as_str().unwrap_or_default().into(),
+                };
+                let actor = self.session.borrow().as_ref().map_or_else(|| Actor::new(&self.client.borrow().0, "mcp"), Session::actor);
+                store.duplicate(&version, a.get("name").and_then(Value::as_str), &actor)
             }
             "init_project" => {
                 Store::init(&self.root, a.get("name").and_then(Value::as_str))?;
@@ -328,7 +362,11 @@ impl Server {
                             v => serde_json::to_string_pretty(v).unwrap_or_default(),
                         };
                         let mut content = vec![json!({"type": "text", "text": text})];
-                        content.extend(image.map(|d| json!({"type": "image", "data": d, "mimeType": "image/png"})));
+                        let images = match image {
+                            Some(Value::Array(a)) => a,
+                            i => i.into_iter().collect(),
+                        };
+                        content.extend(images.into_iter().map(|d| json!({"type": "image", "data": d, "mimeType": "image/png"})));
                         json!({"content": content, "structuredContent": if v.is_object() { v } else { json!({"result": v}) }, "isError": false})
                     }
                     Err(e) => json!({"content": [{"type": "text", "text": e}], "isError": true}),
@@ -400,7 +438,7 @@ mod tests {
         let tools = ro
             .handle(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}))
             .unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 5);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 6);
         let found = ro.handle(&json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"discover_tools","arguments":{"query":"rosto"}}})).unwrap();
         assert_eq!(found["result"]["isError"], json!(false));
         assert!(found["result"]["structuredContent"]["categories"].as_array().unwrap().iter().any(|v|v["id"]=="facial"));
@@ -498,6 +536,54 @@ mod tests {
         drop(srv);
         let k = kinds(&store);
         assert_eq!((k.first().unwrap().as_str(), k.last().unwrap().as_str()), ("agent.connected", "agent.disconnected"));
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn locked_parts_hold_and_variants_stay_aside() {
+        let d = ws();
+        let src = |lid: &str| format!("const W = vary(\"width\", 1.0);\nfn build() {{ box(1, 1, 1).move(0, 0.5, 0).named(\"body\") + box({lid}, 0.1, 1).move(0, 1.05, 0).named(\"lid\") }}");
+        let put = |t: String| std::fs::write(d.join("m.rhai"), t).unwrap();
+        let store = Store::init(&d, None).unwrap();
+        let srv = Server::new(&d, true).unwrap();
+        let build = || srv.call("build_model", &json!({"model": "m.rhai", "out": "o", "note": "wider lid"})).unwrap()["project"].clone();
+        put(src("global::W"));
+        let v1 = build();
+        let a = v1["asset"].as_str().unwrap();
+        store.lock_parts(a, vec!["body".into()]).unwrap();
+        put(src("1.2"));
+        let v2 = build();
+        assert!(v2["kept_aside"].is_null(), "only the lid changed: {v2}");
+        assert_eq!(store.version(v2["version"].as_str().unwrap()).unwrap()["note"], json!("wider lid"));
+        put(src("1.2").replace("(1, 1, 1)", "(1, 1, 0.9)"));
+        let v3 = build();
+        assert_eq!(v3["locked_parts_changed"], json!(["body"]));
+        assert_eq!(build()["new_version"], json!(false), "the same rejected build is kept once");
+        assert_eq!(store.asset(a).unwrap()["current"], v2["version"]);
+
+        let me = Actor::new("studio", "studio");
+        let variant = |from: &Value, w: f64| {
+            let op = Operation::begin(&store, &me, "variant", Some("m.rhai")).unwrap();
+            op.annotate("variant", json!({"from": from, "values": {"width": w}}));
+            let dir = store.scratch(op.id()).unwrap();
+            tracked::variant(op, &dir)
+        };
+        let before = std::fs::read(d.join("m.rhai")).unwrap();
+        variant(&v1["version"], 1.5).unwrap();
+        assert_eq!(std::fs::read(d.join("m.rhai")).unwrap(), before);
+        let made = store.versions(a).pop().unwrap();
+        assert_eq!((made["size_m"]["width"].clone(), made["parent"].clone()), (json!(1.5), v1["version"].clone()));
+        assert_eq!(made["parameters"], json!({"width": {"from": 1.0, "to": 1.5}}));
+        assert!(made["broken_locks"].is_null());
+        assert_eq!(store.asset(a).unwrap()["current"], v2["version"]);
+
+        let args = json!({"a": v1["version"], "b": made["id"]});
+        let r = srv.handle(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "compare_versions", "arguments": args}})).unwrap()["result"].clone();
+        assert_eq!(r["content"].as_array().unwrap().len(), 3, "{r}");
+        assert_eq!(r["structuredContent"]["parts"]["changed"], json!(["lid"]));
+        let c = srv.call("duplicate_model", &json!({"model": "m.rhai", "version": v1["version"]})).unwrap();
+        assert_eq!(std::fs::read_to_string(d.join(c["model"].as_str().unwrap())).unwrap(), src("global::W"));
+        drop(srv);
         let _ = std::fs::remove_dir_all(d);
     }
 

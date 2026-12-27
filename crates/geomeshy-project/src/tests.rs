@@ -30,6 +30,7 @@ fn input(source: &str, glb: &str, parent: Option<String>) -> VersionInput {
         operation: "op".into(),
         agent: me(),
         extra: Map::new(),
+        aside: false,
     }
 }
 fn kinds(v: &Value) -> Vec<&str> {
@@ -292,5 +293,102 @@ fn emptying_while_others_build_breaks_no_version() {
     for v in s.versions(s.asset_of("a.rhai").unwrap()["id"].as_str().unwrap()) {
         s.object(v["files"]["glb"].as_str().unwrap()).unwrap();
         s.object(v["source"].as_str().unwrap()).unwrap();
+    }
+}
+
+#[test]
+fn knobs_are_found_and_changed_in_place() {
+    let src = "// vary(\"no\", 1)\nconst A = vary(\"a\", 0.5); /* vary(\"no\", 2) */\nlet s = \"vary(\\\"no\\\", 3)\";\nfn build() { prevary(\"no\", 1); box(vary( \"n\" , 4 ), vary(\"a\", 0.5), vary(\"e\", 1.0 + x), vary(\"d\", -1e-2)) }\nvary(\"two\", 1); vary(\"two\", 2); // é";
+    let k = knobs(src);
+    let seen: Vec<_> = k.iter().map(|k| (k.name.as_str(), k.value, k.whole, k.editable)).collect();
+    assert_eq!(seen, [("a", 0.5, false, true), ("n", 4.0, true, true), ("e", 0.0, false, false), ("d", -0.01, false, true), ("two", 1.0, true, false)]);
+    let out = set_knobs(src, &[("a".into(), 2.0), ("n".into(), 6.4), ("d".into(), 0.125)]).unwrap();
+    assert_eq!(out, src.replace("\"a\", 0.5", "\"a\", 2.0").replace("4 )", "6 )").replace("-1e-2", "0.125"));
+    assert!(set_knobs(src, &[("e".into(), 1.0)]).is_err() && set_knobs(src, &[("zz".into(), 1.0)]).is_err());
+    for broken in ["vary(", "vary(\"", "vary(\"é", "vary(\"a\",", "vary(\"a\", 1", "\"é", "/* é", "vary(\"a\", -)"] {
+        assert!(knobs(broken).is_empty() || !knobs(broken)[0].editable, "{broken}");
+    }
+    let s = sample(&k, &[("a".into(), 0.4, 0.6), ("n".into(), 3.0, 5.0)], 6).unwrap();
+    assert_eq!(s.len(), 6);
+    for v in &s {
+        assert!((0.4..=0.6).contains(&v[0].1) && [3.0, 4.0, 5.0].contains(&v[1].1), "{v:?}");
+    }
+    assert_eq!(sample(&k, &[("n".into(), 3.0, 5.0)], 9).unwrap().len(), 2, "only as many as there are, without the original");
+    assert!(sample(&k, &[("a".into(), 1.0, 0.0)], 2).is_err() && sample(&k, &[], 2).is_err());
+}
+
+#[test]
+fn a_copy_is_independent_and_an_old_version_can_be_continued() {
+    let d = dir();
+    let s = Store::init(&d.0, None).unwrap();
+    let file = |n: &str| std::fs::read_to_string(d.0.join(n)).ok();
+    let put = |n: &str, t: &str| std::fs::write(d.0.join(n), t).unwrap();
+    let id = |v: &Value| v["id"].as_str().unwrap().to_string();
+    let (v1, _) = s.record_version(input("vary(\"w\", 1.0)", "g1", None)).unwrap();
+    let (v2, _) = s.record_version(input("vary(\"w\", 2.0)", "g2", Some(id(&v1)))).unwrap();
+    assert_eq!(v2["parameters"], json!({"w": {"from": 1.0, "to": 2.0}}));
+    let a = v1["asset"].as_str().unwrap();
+    s.lock_parts(a, vec!["head".into()]).unwrap();
+
+    put("a_copy.rhai", "mine");
+    let c = s.duplicate(&id(&v1), Some("Other"), &me()).unwrap();
+    assert_eq!(c["model"], json!("a_copy2.rhai"), "an existing file is never replaced");
+    assert_eq!((file("a_copy.rhai").unwrap(), file("a_copy2.rhai").unwrap()), ("mine".into(), "vary(\"w\", 1.0)".into()));
+    let copy = s.asset(c["asset"].as_str().unwrap()).unwrap();
+    assert_eq!((copy["name"].clone(), copy["origin"]["version"].clone(), copy["locked"].clone()), (json!("Other"), v1["id"].clone(), json!(["head"])));
+    assert_eq!(s.asset(a).unwrap()["current"], v2["id"]);
+
+    // Work that was never built survives.
+    put("a.rhai", "unbuilt work");
+    let r = s.continue_from(&id(&v1), &me()).unwrap();
+    assert_eq!(file(r["kept"].as_str().unwrap()).unwrap(), "unbuilt work");
+    assert_eq!(file("a.rhai").unwrap(), "vary(\"w\", 1.0)");
+    assert_eq!(s.asset(a).unwrap()["current"], v1["id"]);
+    assert_eq!(s.continue_from(&id(&v2), &me()).unwrap()["kept"], Value::Null, "that source is a version already");
+    s.continue_from(&id(&v1), &me()).unwrap();
+    let (v3, _) = s.record_version(input("three", "g3", s.asset(a).unwrap()["current"].as_str().map(String::from))).unwrap();
+    assert_eq!((v3["number"].clone(), v3["parent"].clone()), (json!(3), v1["id"].clone()), "a branch");
+
+    // Set aside: in the history, not current, and only once.
+    let aside = || VersionInput { aside: true, ..input("four", "g4", None) };
+    let (v4, new) = s.record_version(aside()).unwrap();
+    assert!(new && !s.record_version(aside()).unwrap().1);
+    assert_eq!(s.asset(a).unwrap()["current"], v3["id"]);
+    assert_eq!(v4["number"], json!(4));
+    assert!(s.operations().iter().all(|o| o["state"] == json!("completed")));
+}
+
+#[test]
+fn copies_bring_their_imports_and_shared_files_are_not_rolled_back() {
+    let d = dir();
+    let s = Store::init(&d.0, None).unwrap();
+    std::fs::create_dir_all(d.0.join("m/lib")).unwrap();
+    std::fs::write(d.0.join("m/lib/arm.rhai"), "old").unwrap();
+    std::fs::write(d.0.join("m/a.rhai"), "src").unwrap();
+    let make = |lib: &str| VersionInput { model: "m/a.rhai".into(), imports: vec![("m/lib/arm.rhai".into(), lib.into())], ..input("src", lib, None) };
+    let (v, _) = s.record_version(make("old")).unwrap();
+    std::fs::write(d.0.join("m/lib/arm.rhai"), "new").unwrap();
+    let id = v["id"].as_str().unwrap();
+    assert!(s.continue_from(id, &me()).unwrap_err().contains("duplicate"));
+    let c = s.duplicate(id, None, &me()).unwrap();
+    assert_eq!(c["model"], json!("m/a_copy/a_copy.rhai"));
+    assert_eq!(std::fs::read(d.0.join("m/a_copy/lib/arm.rhai")).unwrap(), b"old");
+    std::fs::remove_file(d.0.join("m/lib/arm.rhai")).unwrap();
+    s.continue_from(id, &me()).unwrap();
+    assert_eq!(std::fs::read(d.0.join("m/lib/arm.rhai")).unwrap(), b"old");
+}
+
+#[test]
+fn a_hostile_record_cannot_write_elsewhere() {
+    let d = dir();
+    let s = Store::init(&d.0, None).unwrap();
+    let (v, _) = s.record_version(input("x", "g", None)).unwrap();
+    let id = v["id"].as_str().unwrap();
+    let p = d.0.join(format!(".geomeshy/assets/{}.json", v["asset"].as_str().unwrap()));
+    for bad in ["../evil.rhai", "/tmp/evil.rhai", ".bashrc", ".geomeshy/x.rhai", "a.sh"] {
+        let mut a: Value = read_json(&p).unwrap();
+        a["model"] = json!(bad);
+        write_json(&p, &a).unwrap();
+        assert!(s.continue_from(id, &me()).is_err() && s.duplicate(id, None, &me()).is_err(), "{bad}");
     }
 }
