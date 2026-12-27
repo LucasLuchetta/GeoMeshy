@@ -4,10 +4,9 @@ import { blob } from "./api";
 import { t } from "./i18n";
 import { sameSubject, type Shown } from "./shown";
 import { Icon, IconButton } from "./ui";
-import { Viewer, type Light, type LoadResult, type PartInfo, type Shading, type View } from "./viewer";
+import { Viewer, type Light, type LoadResult, type PartInfo, type Shading } from "./viewer";
+import { KEYS, VIEWS } from "./views";
 
-const VIEWS: View[] = ["threeQuarter", "front", "back", "left", "right", "top", "bottom"];
-const KEYS: Record<string, View> = { "1": "front", "2": "back", "3": "left", "4": "right", "5": "top", "6": "bottom", "0": "threeQuarter" };
 
 export interface ViewportProps {
   project: string;

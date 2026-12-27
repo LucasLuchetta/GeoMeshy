@@ -5,7 +5,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { partKey, sameGeometry, type Arrays } from "./parts";
 
-export type Shading = "material" | "clay" | "wire";
+export type Shading = "material" | "clay" | "wire" | "shape";
 export type Light = "studio" | "neutral" | "game";
 export type View = "front" | "back" | "left" | "right" | "top" | "bottom" | "threeQuarter";
 
@@ -60,6 +60,10 @@ function meanColor(meshes: Part[], m: THREE.MeshStandardMaterial): string {
 
 export class Viewer {
   onPick: (key: string | null) => void = () => {};
+  /** The camera moved, except when it followed another viewer. */
+  onCamera: () => void = () => {};
+  /** What `view` frames instead of the model. */
+  bounds: THREE.Box3 | null = null;
 
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -81,6 +85,8 @@ export class Viewer {
   private box = new THREE.Box3();
   private clay = new THREE.MeshStandardMaterial({ color: 0xb8bcc4, roughness: 0.8, metalness: 0 });
   private wire = new THREE.MeshBasicMaterial({ color: 0x8fa3b8, wireframe: true });
+  private shape = new THREE.MeshBasicMaterial({ toneMapped: false, side: THREE.DoubleSide });
+  private following = false;
   private edge = new THREE.MeshBasicMaterial({ color: 0x0a0c10, wireframe: true, transparent: true, opacity: 0.35 });
   private mark = new THREE.MeshBasicMaterial({ color: 0x35b6ff, transparent: true, opacity: 0.28, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   private outline = new THREE.LineBasicMaterial({ color: 0x35b6ff });
@@ -134,7 +140,10 @@ export class Viewer {
   private makeControls(): OrbitControls {
     const c = new OrbitControls(this.camera, this.renderer.domElement);
     c.zoomToCursor = true;
-    c.addEventListener("change", () => this.draw());
+    c.addEventListener("change", () => {
+      this.draw();
+      if (!this.following) this.onCamera();
+    });
     c.addEventListener("start", () => {
       this.moving = true;
       this.slow = 0;
@@ -311,8 +320,8 @@ export class Viewer {
         base.flatShading = this.flat;
         base.needsUpdate = true;
       }
-      m.material = this.shading === "material" ? base : ((this.shading === "clay" ? this.clay : this.wire) as THREE.MeshStandardMaterial);
-      if (this.edges && this.shading !== "wire") this.overlays.add(this.twin(m, this.edge));
+      m.material = this.shading === "material" ? base : (({ clay: this.clay, wire: this.wire, shape: this.shape }[this.shading]) as THREE.MeshStandardMaterial);
+      if (this.edges && this.shading !== "wire" && this.shading !== "shape") this.overlays.add(this.twin(m, this.edge));
     }
   }
 
@@ -360,7 +369,9 @@ export class Viewer {
     this.sun.shadow.normalBias = r * 0.01;
   }
 
-  setShading(s: Shading, edges: boolean, flat: boolean) {
+  /** `color` is for "shape", one flat color for the whole model. */
+  setShading(s: Shading, edges: boolean, flat: boolean, color = 0) {
+    this.shape.color.set(color);
     [this.shading, this.edges, this.flat] = [s, edges, flat];
     this.applyMaterials();
     this.draw();
@@ -418,13 +429,30 @@ export class Viewer {
 
   /** Look from a direction and frame the selection or the whole model. */
   view(v: View) {
-    this.place(new THREE.Vector3(...VIEWS[v]).normalize(), this.box);
+    this.place(new THREE.Vector3(...VIEWS[v]).normalize(), this.bounds ?? this.box);
+  }
+
+  get extent(): THREE.Box3 {
+    return this.box;
+  }
+
+  /** Take the camera of another viewer. */
+  follow(o: Viewer) {
+    this.following = true;
+    this.perspective.position.copy(o.perspective.position);
+    this.perspective.near = o.perspective.near;
+    this.perspective.far = o.perspective.far;
+    this.perspective.updateProjectionMatrix();
+    this.controls.target.copy(o.controls.target);
+    this.controls.update();
+    this.following = false;
+    this.draw();
   }
 
   frameSelection() {
     const box = new THREE.Box3();
     for (const m of (this.selected && this.parts.get(this.selected)) || []) box.expandByObject(m);
-    this.place(this.camera.position.clone().sub(this.controls.target).normalize(), box.isEmpty() ? this.box : box);
+    this.place(this.camera.position.clone().sub(this.controls.target).normalize(), box.isEmpty() ? (this.bounds ?? this.box) : box);
   }
 
   private place(dir: THREE.Vector3, box: THREE.Box3) {
@@ -442,6 +470,7 @@ export class Viewer {
     this.camera.position.copy(center).addScaledVector(dir, distance);
     this.controls.update();
     this.draw();
+    this.onCamera();
   }
 
   private setHeight(half: number) {

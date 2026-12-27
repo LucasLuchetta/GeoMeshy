@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { desktop, pickFolder, requestedProject, rpc } from "./api";
-import { Confirm, Connect, StorageDialog } from "./dialogs";
+import { Compare, type Pick } from "./compare";
+import { Confirm, Connect, NameDialog, StorageDialog } from "./dialogs";
 import { bytes, t } from "./i18n";
 import { Activity, AssetList, describe, Inspector, PartList } from "./panels";
 import { latest, result, running, versionOf, type Shown } from "./shown";
 import { follow } from "./sync";
-import type { ModelFile, Operation, ProjectState } from "./types";
+import type { Asset, ModelFile, Operation, ProjectState, Version } from "./types";
 import { Icon, IconButton } from "./ui";
+import { Gallery, VariantsDialog } from "./variants";
 import type { PartInfo, Viewer } from "./viewer";
 import { Viewport } from "./viewport";
 
@@ -134,6 +136,10 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
   const [asking, setAsking] = useState<string | null>(null);
   const [activity, setActivity] = useState(false);
   const [usage, setUsage] = useState("");
+  const [pair, setPair] = useState<[Pick, Pick] | null>(null);
+  const [gallery, setGallery] = useState(false);
+  const [task, setTask] = useState<{ kind: "copy" | "continue" | "variants"; asset: Asset; version: Version } | null>(null);
+  const [said, setSaid] = useState("");
   const viewer = useRef<Viewer | null>(null);
 
   useEffect(() => {
@@ -168,6 +174,11 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
     setHidden(new Set());
   }, [subject]);
 
+  const closePair = useCallback(() => setPair(null), []);
+  useEffect(() => {
+    if (state && pair?.some((x) => !state.assets.some((a) => a.id === x.asset))) setPair(null);
+  }, [state, pair]);
+
   // What is on screen may have been deleted.
   useEffect(() => {
     if (!state || live || !shown || shown.kind === "file" || !shown.asset) return;
@@ -180,7 +191,10 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
     setShown(s);
   };
   const build = async (model: string) => {
-    if (!state?.permissions.build) return setAsking(model);
+    if (!state?.permissions.build) {
+      pending.current = null;
+      return setAsking(model);
+    }
     try {
       await rpc("model.build", { project, model });
       setLive(true);
@@ -189,14 +203,61 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
     }
   };
   const permitAndBuild = async (model: string) => {
+    const wanted = pending.current;
+    pending.current = null;
     try {
       await rpc("project.permit", { project, permission: "build", allow: true });
+      if (wanted) return await wanted();
       await rpc("model.build", { project, model });
       setLive(true);
     } catch (e) {
       p.onError(e as Error);
     }
   };
+  // Work that waits for the build permission.
+  const pending = useRef<(() => Promise<void>) | null>(null);
+  const vary = async (a: Asset, v: Version, ranges: Record<string, [number, number]>, count: number) => {
+    const start = async () => {
+      await rpc("variants.create", { project, version: v.id, ranges, count });
+      setGallery(true);
+    };
+    if (!state?.permissions.build) {
+      pending.current = start;
+      return setAsking(a.model);
+    }
+    await start().catch(p.onError);
+  };
+  const duplicate = async (v: Version, name: string) => {
+    try {
+      const c = await rpc<{ asset: string; version: string; model: string }>("version.duplicate", { project, version: v.id, name });
+      // The copy must be known before it is shown, or it would look deleted.
+      setState(await rpc<ProjectState>("project.state", { project }));
+      look({ kind: "version", asset: c.asset, version: c.version, glb: v.files.glb! });
+      setSaid(t("duplicated", { model: c.model }));
+    } catch (e) {
+      p.onError(e as Error);
+    }
+  };
+  const goOn = async (a: Asset, v: Version) => {
+    try {
+      const r = await rpc<{ kept: string | null }>("version.continue", { project, version: v.id });
+      setSaid(t("continued", { n: v.number, model: a.model }) + (r.kept ? ` ${t("keptEdits", { file: r.kept })}` : ""));
+    } catch (e) {
+      p.onError(e as Error);
+    }
+  };
+  /** Against where it came from, or else the current version. */
+  const compareWith = (a: Asset, v: Version) => {
+    const now = { asset: a.id, version: v.id };
+    const origin = !v.parent && a.origin && state?.assets.some((x) => x.id === a.origin!.asset) ? { asset: a.origin.asset, version: a.origin.version } : null;
+    const from = v.id !== a.current && !v.variant && a.current ? a.current : v.parent;
+    setPair([origin ?? { asset: a.id, version: from ?? v.id }, now]);
+  };
+  useEffect(() => {
+    if (!said) return;
+    const id = setTimeout(() => setSaid(""), 9000);
+    return () => clearTimeout(id);
+  }, [said]);
   const measure = async () => {
     setDialog("storage");
     const u = await rpc<{ service: number | null }>("project.usage", { project }).catch(() => null);
@@ -207,6 +268,8 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
   if (!state) return <main class="welcome">{!online && <p>{t("offline")}</p>}</main>;
   const work = running(state);
   const now = work[work.length - 1];
+  const asset = shown && shown.kind !== "file" ? state.assets.find((a) => a.id === shown.asset) : undefined;
+  const showVersion = (a: Asset, v: Version) => look({ kind: "version", asset: a.id, version: v.id, glb: v.files.glb! });
   return (
     <div class="workspace">
       <header class="topbar">
@@ -232,35 +295,66 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
           onFile={(m) => m.built && look({ kind: "file", path: m.built, glb: m.built })}
           onBuild={build}
         />
-        <PartList parts={parts} selected={selected} hidden={hidden} onSelect={setSelected} onHidden={setHidden} />
+        <PartList parts={parts} selected={selected} hidden={hidden}
+          locked={asset ? (asset.locked ?? []) : null}
+          onLocked={(k) => rpc("asset.lock", { project, asset: asset!.id, parts: k }).catch(p.onError)}
+          onSelect={setSelected}
+          onHidden={setHidden}
+        />
       </aside>
-      <Viewport
-        project={project}
-        shown={shown}
-        selected={selected}
-        hidden={hidden}
-        onSelect={setSelected}
-        onParts={setParts}
-        onViewer={(v) => {
-          viewer.current = v;
-          if (location.search === "?debug") (window as unknown as { viewer: Viewer | null }).viewer = v;
-        }}
-      />
-      <aside class="right">
-        <Inspector
+      {pair ? (
+        <Compare state={state} a={pair[0]} b={pair[1]} onPick={(a, b) => setPair([a, b])} onClose={closePair} onError={p.onError} />
+      ) : (
+        <>
+          <Viewport
+            project={project}
+            shown={shown}
+            selected={selected}
+            hidden={hidden}
+            onSelect={setSelected}
+            onParts={setParts}
+            onViewer={(v) => {
+              viewer.current = v;
+              if (location.search === "?debug") (window as unknown as { viewer: Viewer | null }).viewer = v;
+            }}
+          />
+          <aside class="right">
+            <Inspector
+              state={state}
+              shown={shown}
+              part={parts.find((x) => x.key === selected) ?? null}
+              onVersion={showVersion}
+              onCompare={compareWith}
+              onDuplicate={(asset, version) => setTask({ kind: "copy", asset, version })}
+              onContinue={(asset, version) => setTask({ kind: "continue", asset, version })}
+              onVariants={(asset, version) => setTask({ kind: "variants", asset, version })}
+              onGallery={() => setGallery(true)}
+              onOrigin={(id) => {
+                const from = state.assets.find((a) => a.id === id);
+                if (from) look(versionOf(from));
+              }}
+              onIsolate={(k) => setHidden(new Set(parts.map((x) => x.key).filter((x) => x !== k)))}
+              onError={p.onError}
+            />
+            {state.permissions.build && (
+              <button type="button" class="link revoke" onClick={() => rpc("project.permit", { project, permission: "build", allow: false }).then(() => setState({ ...state, permissions: { build: false } }), p.onError)}>
+                {t("revoke")}
+              </button>
+            )}
+          </aside>
+        </>
+      )}
+      {gallery && !pair && asset && !activity && (
+        <Gallery
           state={state}
-          shown={shown}
-          part={parts.find((x) => x.key === selected) ?? null}
-          onVersion={(a, v) => look({ kind: "version", asset: a.id, version: v.id, glb: v.files.glb! })}
-          onIsolate={(k) => setHidden(new Set(parts.map((x) => x.key).filter((x) => x !== k)))}
+          asset={asset}
+          shown={shown?.kind === "version" ? shown.version : null}
+          onShow={(v) => showVersion(asset, v)}
+          onCompare={(v) => compareWith(asset, v)}
+          onClose={() => setGallery(false)}
           onError={p.onError}
         />
-        {state.permissions.build && (
-          <button type="button" class="link revoke" onClick={() => rpc("project.permit", { project, permission: "build", allow: false }).then(() => setState({ ...state, permissions: { build: false } }), p.onError)}>
-            {t("revoke")}
-          </button>
-        )}
-      </aside>
+      )}
       {activity && (
         <Activity
           state={state}
@@ -284,6 +378,27 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
       {dialog === "connect" && <Connect state={state} onClose={() => setDialog(null)} onError={p.onError} />}
       {dialog === "storage" && <StorageDialog project={project} modified={state.assets.map((a) => a.modified).join()} memory={usage} onClose={() => setDialog(null)} onError={p.onError} />}
       {asking && <Confirm title={t("permitTitle")} text={t("permitText", { model: asking })} action={t("allow")} onYes={() => permitAndBuild(asking)} onClose={() => setAsking(null)} />}
+      {task?.kind === "copy" && (
+        <NameDialog
+          title={t("duplicateTitle", { name: task.asset.name, n: task.version.number })}
+          text={t("duplicateText")}
+          value={t("copyName", { name: task.asset.name })}
+          action={t("duplicate")}
+          onYes={(name) => duplicate(task.version, name)}
+          onClose={() => setTask(null)}
+        />
+      )}
+      {task?.kind === "continue" && (
+        <Confirm title={t("continueTitle", { n: task.version.number })} text={t("continueText", { model: task.asset.model })} action={t("continue")} onYes={() => goOn(task.asset, task.version)} onClose={() => setTask(null)} />
+      )}
+      {task?.kind === "variants" && (
+        <VariantsDialog project={project} asset={task.asset} version={task.version} onStart={(r, n) => vary(task.asset, task.version, r, n)} onClose={() => setTask(null)} onError={p.onError} />
+      )}
+      {said && (
+        <p class="toast calm" role="status">
+          {said}
+        </p>
+      )}
     </div>
   );
 }

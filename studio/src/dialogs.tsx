@@ -186,6 +186,32 @@ export function StorageDialog(p: { project: string; modified: string; memory: st
   );
 }
 
+export function NameDialog(p: { title: string; text: string; value: string; action: string; onYes(name: string): void; onClose(): void }) {
+  const [name, setName] = useState(p.value);
+  return (
+    <Dialog title={p.title} onClose={p.onClose}>
+      <p class="hint">{p.text}</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          p.onYes(name.trim());
+          p.onClose();
+        }}
+      >
+        <input class="full" aria-label={t("name")} maxLength={80} value={name} onInput={(e) => setName(e.currentTarget.value)} />
+        <footer>
+          <button type="button" onClick={p.onClose}>
+            {t("cancel")}
+          </button>
+          <button type="submit" class="primary" disabled={!name.trim()}>
+            {p.action}
+          </button>
+        </footer>
+      </form>
+    </Dialog>
+  );
+}
+
 export function Confirm(p: { title: string; text: string; action: string; onYes(): void; onClose(): void }) {
   return (
     <Dialog title={p.title} onClose={p.onClose}>

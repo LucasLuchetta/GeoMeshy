@@ -81,6 +81,8 @@ MCP: initialize, call tools/list and use the advertised schemas. All file argume
 | build_model | path; writes GLB, OBJ, STL, HTML, PNG, JSON | `--allow-build` |
 | bake_model | model (out, size, remove_hidden, ao_in_color); writes the textured GLB, maps and report, returns the UV layout | `--allow-build` |
 | project_status | (asset: id or model path): what the [Studio](studio.md) shows, version history | Read |
+| compare_versions | a, b (version ids): both sheets and the parts that differ | Read |
+| duplicate_model | model, (version), (name): independent copy in a new file | `--allow-build` |
 | init_project | (name): track this workspace | `--allow-build` |
 | run_status | run | Read |
 | inspect_revision | run, revision | Read |

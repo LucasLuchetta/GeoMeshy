@@ -26,13 +26,14 @@ One JSON object for each line in `.geomeshy/journal/<n>.jsonl`:
 | `operation.completed` | `version` is set when a version was recorded |
 | `operation.failed`, `operation.cancelled`, `operation.interrupted` | `error` |
 | `asset.created`, `asset.updated` | `model` and `number`, or `reason` |
+| `asset.duplicated`, `asset.variant.created` | `model`, `number`, `aside` |
+| `history.changed` | `reason` (`continue`), `kept` |
 | `asset.trashed` | `versions`, `whole` |
 | `asset.restored` | `versions` |
 | `trash.emptied` | `bytes` |
 | `asset.validation.completed` | `state`, `items` |
 
-`asset.duplicated`, `asset.variant.created`, `asset.exported` and `history.changed`
-are reserved for later phases and are not sent today.
+`asset.exported` is reserved for a later phase and is not sent today.
 
 ### Cursors
 
@@ -43,7 +44,7 @@ may be seen twice but never missed.
 
 ## Operations
 
-`type`: `build`, `preview`, `bake`, `candidate`, `accept`.
+`type`: `build`, `preview`, `bake`, `candidate`, `accept`, `variant`, `duplicate`, `continue`.
 `state`: `queued` → `running` → `completed`, `failed`, `cancelled` or `interrupted`.
 
 `beat` is renewed every 5 seconds. A running operation that is silent for 30 seconds is interrupted.
@@ -54,6 +55,11 @@ An asset is one model file. Its record holds a stable `id`, `name`, `category`, 
 `modified`, `current` and `versions`. A version never changes, but it can be deleted, so `parent` may name one that is gone: `number`, `parent`, `agent`,
 `operation`, `source`, `imports`, `files`, `triangles`, `size_m`, `validation`. A build equal to the
 current version creates none.
+
+Optional fields: `note`, `parameters` (`{name: {from, to}}`, against the parent), `variant` (`from`,
+`number`, `set`, `values`) and `broken_locks`. A version with `variant` or `broken_locks` did not become
+current when it was built. An asset may have `locked` (part names) and `origin` (`asset`, `version`,
+`name`, `number`).
 
 `validation.state` is `passed`, `warnings` or `failed`. Items have a `level` (`error`, `warning`,
 `info`), a `code` and `data`. It covers only the listed checks.
@@ -74,6 +80,11 @@ current version creates none.
 | `asset.versions` | `project`, `asset` |
 | `asset.update` | `project`, `asset`, `name`, `category` |
 | `version.report` | `project`, `version` |
+| `version.knobs` | `project`, `version`. Values that `vary("name", number)` exposes |
+| `version.duplicate` | `project`, `version`, `name` |
+| `version.continue` | `project`, `version`. Writes the model file; `kept` names a copy of unbuilt edits |
+| `asset.lock` | `project`, `asset`, `parts` |
+| `variants.create` | `project`, `version`, `ranges` (`{name: [low, high]}`), `count` (1 to 12). Needs `build` |
 | `model.build` | `project`, `model`. Needs the `build` permission |
 | `operation.cancel` | `project`, `operation`. Only builds started from the Studio |
 | `storage.list` | `project`. Bytes for each asset, the trash and the previews |

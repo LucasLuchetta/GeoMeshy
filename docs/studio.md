@@ -3,8 +3,8 @@
 Watch your AI agent build 3D models, look at every version, and decide. The Studio runs on your
 computer, uses the agent you already have, and needs no API key, no cloud and no graphics card.
 
-It currently covers the first two phases of the [plan](studio-architecture.md#plan). Duplicating,
-side-by-side comparison, variants, parameter editing and export profiles are **not** there yet.
+It currently covers the first three phases of the [plan](studio-architecture.md#plan). A parameter
+editor and export profiles are **not** there yet.
 
 ## Start
 
@@ -119,6 +119,29 @@ did it.
 Parts are the named layers of the model. A model made as a single part can only be selected whole:
 ask the agent to name its parts.
 
+## Versions and alternatives
+
+Select a version on the right:
+
+- **Compare** opens two versions with one camera and one scale: side by side, in turns (`Space`),
+  overlaid, or as silhouettes. The table shows measured differences. The Studio does not judge looks;
+  **Copy question for the agent** asks your agent to look at both.
+- **Duplicate** makes an independent asset with its own model file. A model that imports others gets a
+  folder with its own copies.
+- **Continue from here** puts an older version back in the model file and makes it current. Newer
+  versions stay, so the next build starts a branch. Edits that were never built are saved to
+  `<name>_unsaved` first.
+- **Alternatives** builds up to 12 versions with other values, between limits you set, without
+  touching the model file. They become current only if you continue from one.
+
+Alternatives need adjustable values: numbers written as `vary("name", 0.5)` in the main model file.
+For changes that are not one number, such as another armor, copy the request in the same window for
+your agent. It uses `duplicate_model`, so each alternative keeps its link to the original.
+
+**Lock** a part in the parts list to protect it. A build that changes, moves or removes it is kept in
+the history but does not become current, and the agent is told why. Locks compare final positions, so
+making the legs longer also changes a locked head above them. Agents have no tool to remove a lock.
+
 ## Permissions and privacy
 
 - Looking at a project runs nothing. The first **Build** asks for permission, because it runs the
@@ -134,7 +157,7 @@ Every version keeps its files, and nothing is removed automatically. The 1.1-mil
 paladin takes about 120 MB per version. **Memory and storage**, at the bottom right, lists the
 assets with the largest first:
 
-- **Delete old versions** keeps the current one.
+- **Delete other versions** keeps the current one. Alternatives go too.
 - **Delete** removes the asset and its history. The model file stays, so it can be built again.
 - **Empty trash** frees the space for good. Until then, **Restore** brings everything back.
 - **Clear** removes previews of finished work.

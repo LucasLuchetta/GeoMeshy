@@ -44,6 +44,18 @@ export interface Version {
   triangles: number | null;
   size_m: Size | null;
   validation: Validation;
+  note?: string;
+  variant?: { from: string; number: number; set: string; values: Record<string, number> };
+  /** Locked parts this build changed; it did not become the current version. */
+  broken_locks?: string[];
+  parameters?: Record<string, { from: number; to: number }>;
+}
+
+export interface Knob {
+  name: string;
+  value: number;
+  whole: boolean;
+  editable: boolean;
 }
 
 export interface Asset {
@@ -56,6 +68,8 @@ export interface Asset {
   current: string | null;
   versions: number;
   version: Version | null;
+  locked?: string[];
+  origin?: { asset: string; version: string; name: string; number: number } | null;
 }
 
 export interface Operation {

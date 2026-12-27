@@ -1,5 +1,7 @@
 /** Geometry reuse between two loads of a model. Works on plain arrays, without WebGL. */
 
+import type { Report } from "./types";
+
 /** Component name used by the engine reports: `part`, or `object/material` for assets. */
 export function partKey(node: string, material: string): string {
   return material && material !== node ? `${node}/${material}` : node;
@@ -29,4 +31,15 @@ export function sameGeometry(a: Arrays, b: Arrays): boolean {
     const [x, y] = [a.attributes[n]!, b.attributes[n]];
     return !!y && x.itemSize === y.itemSize && same(x.array, y.array);
   });
+}
+
+/** Component names that differ between two reports. */
+export function difference(a: Report | null, b: Report | null) {
+  const [x, y] = [a?.quality?.components ?? {}, b?.quality?.components ?? {}];
+  const print = (c: object | undefined) => JSON.stringify(c);
+  return {
+    removed: Object.keys(x).filter((k) => !(k in y)),
+    added: Object.keys(y).filter((k) => !(k in x)),
+    changed: Object.keys(x).filter((k) => k in y && print(x[k]) !== print(y[k])),
+  };
 }

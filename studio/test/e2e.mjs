@@ -161,8 +161,8 @@ fn build() {
     await page.getByRole("button", { name: "Memory and storage" }).click();
     await row("Crate").getByText("Versions: 3").waitFor();
     await shot("storage");
-    await row("Crate").getByRole("button", { name: /^Delete old versions/ }).click();
-    await yes("Delete old versions", "Delete old versions");
+    await row("Crate").getByRole("button", { name: /^Delete other versions/ }).click();
+    await yes("Delete other versions", "Delete other versions");
     await row("Crate").getByText("Versions: 1").waitFor();
     await page.locator(".right .row.on", { hasText: "v3" }).waitFor();
     await row("Ball").getByRole("button", { name: "Delete", exact: true }).click();
@@ -181,6 +181,89 @@ fn build() {
     await page.locator(".assets .row", { hasText: "Crate" }).getByRole("button").first().click();
     await page.locator(".right .row.on", { hasText: "v3" }).waitFor();
     assert.equal(await page.locator(".right .row").count(), 1);
+  });
+  const knobby = (body = 1) => `const TITLE = "Lamp";
+const TALL = vary("height", 1.0);
+fn build() {
+  box(${body}, 0.2, 1, 0x444a55).move(0, 0.1, 0).named("base")
+  + box(0.2, global::TALL, 0.2, 0xe0a030).move(0, 0.2 + global::TALL / 2, 0).named("pole")
+}`;
+  const lamp = path.join(work, "lamp.rhai");
+  const right = page.locator(".right");
+  await step("a locked part holds against the agent", async () => {
+    await page.getByRole("button", { name: /^Follow/ }).getAttribute("aria-pressed").then((on) => on === "false" && page.getByRole("button", { name: "Follow", exact: true }).click());
+    fs.writeFileSync(lamp, knobby());
+    await claude.tool("build_model", { model: "lamp.rhai" });
+    const base = page.locator(".parts .row", { hasText: "base" });
+    await base.hover();
+    await base.getByRole("button", { name: /^Lock/ }).click();
+    await base.getByRole("button", { name: "Unlock" }).waitFor();
+    fs.writeFileSync(lamp, knobby(1.4));
+    const r = await claude.tool("build_model", { model: "lamp.rhai", note: "Wider base" });
+    assert.deepEqual(r.structuredContent.project.locked_parts_changed, ["base"]);
+    await right.locator(".row", { hasText: "set aside" }).click();
+    await right.getByText("Wider base").waitFor();
+    await right.getByText("Changes locked parts: base").waitFor();
+    await right.locator(".row", { hasText: "v1" }).click();
+  });
+  await step("alternatives are made from adjustable values", async () => {
+    await right.getByRole("button", { name: "Alternatives…" }).click();
+    const d = page.getByRole("dialog");
+    await d.getByLabel("height", { exact: true }).check();
+    await d.getByLabel("height: To").fill("2");
+    await d.getByLabel("How many").fill("3");
+    await shot("variants-dialog");
+    await d.getByRole("button", { name: "Make alternatives" }).click();
+    await page.waitForFunction(() => document.querySelectorAll(".gallery li img").length === 3, null, { timeout: 30000 });
+    assert.equal(fs.readFileSync(lamp, "utf8"), knobby(1.4), "the model file is not touched");
+    await page.locator(".gallery li .main").first().click();
+    await right.getByText("It becomes current only if").waitFor();
+    await shot("gallery");
+    const [view, panel] = [await page.locator(".viewport").boundingBox(), await page.locator(".gallery").boundingBox()];
+    assert(view.y + view.height <= panel.y + 1, "the panel does not cover the model");
+    assert.equal(await page.locator(".gallery .warn").count(), 0);
+  });
+  await step("two versions are compared with one camera", async () => {
+    await page.locator(".gallery li").first().getByRole("button", { name: "Compare" }).click();
+    await right.locator("tr.differs", { hasText: "Height" }).waitFor();
+    await right.getByText("Changed or moved:").waitFor();
+    await page.waitForFunction(() => window.compared?.every((v) => v.stats().triangles === 24));
+    const same = () => page.evaluate(() => {
+      const [a, b] = window.compared.map((v) => v.camera.position.toArray().concat(v.controls.target.toArray()));
+      return a.every((x, i) => Math.abs(x - b[i]) < 1e-6);
+    });
+    assert(await same());
+    await shot("compare-side");
+    const box = await page.locator(".compare .canvas").last().boundingBox();
+    const before = await page.evaluate(() => window.compared[0].camera.position.x);
+    await page.mouse.move(box.x + 100, box.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 220, box.y + 320, { steps: 4 });
+    await page.mouse.up();
+    assert.notEqual(await page.evaluate(() => window.compared[0].camera.position.x), before);
+    assert(await same());
+    await page.getByRole("button", { name: "Front", exact: true }).click();
+    for (const m of ["Take turns", "Overlay", "Silhouettes"]) {
+      await page.getByRole("button", { name: m }).click();
+      await page.waitForTimeout(150);
+      await shot(`compare-${m.split(" ")[0].toLowerCase()}`);
+    }
+    await page.keyboard.press("Escape");
+    await page.locator(".parts .row", { hasText: "pole" }).waitFor();
+  });
+  await step("an older version can be duplicated and continued", async () => {
+    await right.locator(".row", { hasText: "v1 current" }).click();
+    await right.getByRole("button", { name: "Duplicate" }).click();
+    await page.getByRole("dialog").getByLabel("Name").fill("Street lamp");
+    await page.getByRole("dialog").getByRole("button", { name: "Duplicate" }).click();
+    await page.locator(".assets .row.on", { hasText: "Street lamp" }).waitFor();
+    await right.getByRole("button", { name: "Lamp v1" }).click();
+    assert.equal(fs.readFileSync(path.join(work, "lamp_copy.rhai"), "utf8"), knobby());
+    await right.locator(".row", { hasText: "set aside" }).click();
+    await right.getByRole("button", { name: "Continue from here" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Continue from here" }).click();
+    await right.locator(".row", { hasText: "current" }).filter({ hasText: "v2" }).waitFor();
+    await shot("continued");
   });
   await step("an agent that leaves is noticed", async () => {
     claude.p.stdin.end();

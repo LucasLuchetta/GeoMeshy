@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Rpc } from "../src/api";
-import { lookup, partKey, sameGeometry, type Arrays } from "../src/parts";
-import { latest, sameSubject } from "../src/shown";
+import { difference, lookup, partKey, sameGeometry, type Arrays } from "../src/parts";
+import { latest, result, sameSubject } from "../src/shown";
 import { follow } from "../src/sync";
 import type { Operation, ProjectState } from "../src/types";
 
@@ -23,6 +23,11 @@ describe("what the viewport shows", () => {
     const s = state([asset("a", "v1", "g1")], [op("1", { asset: "a", result_version: "v1", preview: "g1" }), op("2", { state: "failed", asset: "a" }), op("3", { state: "running", asset: "a" })]);
     expect(latest(s)).toMatchObject({ kind: "version", version: "v1" });
   });
+  it("does not jump to alternatives or versions that are not current", () => {
+    const s = state([asset("a", "v1", "g1")], [op("1", { asset: "a", result_version: "v1", preview: "g1" }), op("2", { asset: "a", result_version: "v2", preview: "g2" }), op("3", { type: "variant", state: "running", asset: "a", preview: "g3" })]);
+    expect(latest(s)).toMatchObject({ kind: "version", version: "v1" });
+    expect(result(s, s.operations[1]!)).toMatchObject({ kind: "version", version: "v2", glb: "g2" });
+  });
   it("does not bring deleted assets back", () => {
     const s = state([], [op("1", { asset: "a", result_version: "v1", preview: "g1" }), op("2", { asset: "a", preview: "g2" })]);
     expect(latest(s)).toBeNull();
@@ -33,6 +38,14 @@ describe("what the viewport shows", () => {
     expect(sameSubject(v, { kind: "version", asset: "b", version: "2", glb: "y" })).toBe(false);
     expect(sameSubject(v, { kind: "preview", operation: "o", asset: null, glb: "y" })).toBe(false);
     expect(sameSubject(null, v)).toBe(false);
+  });
+});
+
+describe("comparison", () => {
+  it("lists the parts that differ", () => {
+    const r = (c: object) => ({ quality: { components: c } }) as never;
+    expect(difference(r({ a: { fingerprint: "1" }, b: { fingerprint: "2" }, c: {} }), r({ a: { fingerprint: "1" }, b: { fingerprint: "3" }, d: {} }))).toEqual({ removed: ["c"], added: ["d"], changed: ["b"] });
+    expect(difference(null, null)).toEqual({ removed: [], added: [], changed: [] });
   });
 });
 

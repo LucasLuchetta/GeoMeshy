@@ -171,15 +171,17 @@ agent reads it with a tool.
 | --- | --- | --- |
 | 1. Foundation | Done | Store, protocol, service, desktop shell, viewport, projects, monitoring |
 | 2. MCP | Done, except a test with each real client | Tracking, live viewport, setup for Claude Code, Codex and Antigravity |
-| 3. History and variants | Next | Duplicate, restore, branch, side-by-side comparison, variants from `vary` ranges with locked parts checked by `compare_reports` |
-| 4. Refinement | Planned | `PARAMS` metadata in Rhai (name, range, part), parameter panel, request inbox |
+| 3. History and variants | Done | Duplicate, restore and branch, comparison with one camera, variants from `vary` ranges, locked parts checked by `compare_reports` |
+| 4. Refinement | Next | `PARAMS` metadata in Rhai (name, range, part), parameter panel, request inbox |
 | 5. Quality and export | Planned | Checks for UVs, skeletons, weights, LODs and collision. Export profiles with real rules for each engine |
 | 6. Distribution | Planned | Signed installers, demo project, Windows and Linux test matrix |
 
-Decisions already made for later phases:
+Decisions that later phases depend on:
 
 - **Parameters** edit the literal default in `vary("name", 1.2)`. The model file stays the only
   truth, so an agent sees what the person changed. A default that is not a literal is read-only.
 - **Locked parts** are verified, not promised: a build that changes the fingerprint of a locked part
   is kept aside and does not become the current version.
-- **Restoring** never discards unsaved edits to the model file. They are copied first.
+- **Restoring** never discards unsaved edits to the model file. They are copied first. It moves the
+  current pointer instead of adding a version, so the next build has the older version as its parent.
+- **Variants** are built from the stored source and imports of a version, in a scratch folder.

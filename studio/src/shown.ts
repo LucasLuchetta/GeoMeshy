@@ -18,6 +18,8 @@ export function result(s: ProjectState, o: Operation): Shown | null {
   // Its asset was deleted: do not bring the geometry back through a preview.
   if (!asset && (o.asset || o.result_version)) return null;
   if (o.result_version && asset?.version?.id === o.result_version) return versionOf(asset);
+  // Kept aside, or no longer current. What was exported is what was previewed.
+  if (o.result_version && asset && o.preview) return { kind: "version", asset: asset.id, version: o.result_version, glb: o.preview };
   if (o.preview && o.state !== "cancelled") return { kind: "preview", operation: o.id, asset: o.asset, glb: o.preview };
   return null;
 }
@@ -28,6 +30,8 @@ export function latest(s: ProjectState): Shown | null {
     const o = s.operations[i]!;
     // Only a few previews stay on disk; an old one is not worth jumping back to.
     if (!busy(o) && o.result_version === null && i < s.operations.length - 6) continue;
+    // Alternatives and older versions are looked at on request.
+    if (o.type === "variant" || (o.result_version && !s.assets.some((a) => a.current === o.result_version))) continue;
     const r = result(s, o);
     if (r) return r;
   }

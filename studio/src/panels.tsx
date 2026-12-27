@@ -76,7 +76,7 @@ function Dot({ v, busy }: { v: Validation | undefined; busy: boolean }) {
   return <span class={`dot ${s}`} title={busy ? t("building") : v ? t(v.state) : ""} />;
 }
 
-export function PartList(p: { parts: PartInfo[]; selected: string | null; hidden: Set<string>; onSelect(k: string | null): void; onHidden(h: Set<string>): void }) {
+export function PartList(p: { parts: PartInfo[]; selected: string | null; hidden: Set<string>; locked: string[] | null; onLocked(parts: string[]): void; onSelect(k: string | null): void; onHidden(h: Set<string>): void }) {
   const [filter, setFilter] = useState("");
   const matching = p.parts.filter((x) => x.key.toLowerCase().includes(filter.trim().toLowerCase()));
   const list = matching.slice(0, MOST_PARTS);
@@ -100,6 +100,7 @@ export function PartList(p: { parts: PartInfo[]; selected: string | null; hidden
       <ul>
         {list.map((x) => {
           const off = p.hidden.has(x.key);
+          const held = p.locked?.includes(x.key) ?? false;
           return (
             <li key={x.key} class={`row ${x.key === p.selected ? "on" : ""} ${off ? "off" : ""}`}>
               <button type="button" class="main" onClick={() => p.onSelect(x.key === p.selected ? null : x.key)}>
@@ -107,6 +108,15 @@ export function PartList(p: { parts: PartInfo[]; selected: string | null; hidden
                 <span class="name">{x.key}</span>
                 <span class="note">{number(x.triangles)}</span>
               </button>
+              {p.locked && (
+                <IconButton
+                  icon={held ? "lock" : "unlock"}
+                  label={t(held ? "unlock" : "lock")}
+                  on={held}
+                  class={held ? "lock stay" : "lock"}
+                  onClick={() => p.onLocked(held ? p.locked!.filter((k) => k !== x.key) : [...p.locked!, x.key])}
+                />
+              )}
               <IconButton icon={off ? "eyeOff" : "eye"} label={t(off ? "show" : "hide")} class={off ? "stay" : ""} onClick={() => toggle(x.key)} />
             </li>
           );
@@ -156,6 +166,12 @@ export function Inspector(p: {
   part: PartInfo | null;
   onVersion(a: Asset, v: Version): void;
   onIsolate(key: string): void;
+  onCompare(a: Asset, v: Version): void;
+  onDuplicate(a: Asset, v: Version): void;
+  onContinue(a: Asset, v: Version): void;
+  onVariants(a: Asset, v: Version): void;
+  onGallery(): void;
+  onOrigin(asset: string): void;
   onError(e: Error): void;
 }) {
   const { state, shown } = p;
@@ -256,6 +272,16 @@ export function Inspector(p: {
             <Field key={`${asset.id}c`} label={t("category")} value={asset.category} placeholder={t("noCategory")} list={categories} onSave={(category) => update({ category })} />
             <dt>{t("model")}</dt>
             <dd class="path">{asset.model}</dd>
+            {asset.origin && (
+              <>
+                <dt>{t("origin")}</dt>
+                <dd>
+                  <button type="button" class="link" disabled={!state.assets.some((a) => a.id === asset.origin!.asset)} onClick={() => p.onOrigin(asset.origin!.asset)}>
+                    {asset.origin.name} v{asset.origin.number}
+                  </button>
+                </dd>
+              </>
+            )}
             {version && (
               <>
                 <dt>{t("triangles")}</dt>
@@ -267,11 +293,47 @@ export function Inspector(p: {
           </dl>
         </section>
       )}
+      {asset && version && (
+        <section>
+          <h2>{t("version", { n: version.number })}</h2>
+          {version.note && <p>{version.note}</p>}
+          {version.variant && <p class="hint">{t("variantOf", { n: version.variant.number })}</p>}
+          {version.parameters && (
+            <p class="hint">
+              {Object.entries(version.parameters)
+                .map(([k, x]) => `${k}: ${number(x.from)} → ${number(x.to)}`)
+                .join(", ")}
+            </p>
+          )}
+          {version.broken_locks && <p class="warn">{t(version.id === asset.current ? "acceptedLocks" : "brokenLocks", { parts: version.broken_locks.join(", ") })}</p>}
+          <div class="actions">
+            <button type="button" onClick={() => p.onCompare(asset, version)}>
+              {t("compare")}
+            </button>
+            <button type="button" onClick={() => p.onVariants(asset, version)}>
+              {t("makeAlternatives")}
+            </button>
+            <button type="button" onClick={() => p.onDuplicate(asset, version)}>
+              {t("duplicate")}
+            </button>
+            {version.id !== asset.current && (
+              <button type="button" onClick={() => p.onContinue(asset, version)}>
+                {t("continue")}
+              </button>
+            )}
+          </div>
+        </section>
+      )}
       {version && <Checks v={version.validation} />}
       {asset && versions.length > 0 && (
         <section>
           <h2>
             {t("versions")} <span class="note">{versions.length}</span>
+            {versions.some((v) => v.variant) && (
+              <button type="button" class="link" onClick={p.onGallery}>
+                {t("gallery")}
+              </button>
+            )}
           </h2>
           <ul>
             {versions.map((v) => (
@@ -279,7 +341,7 @@ export function Inspector(p: {
                 <button type="button" class="main" onClick={() => p.onVersion(asset, v)}>
                   <Dot v={v.validation} busy={false} />
                   <span class="name">
-                    v{v.number} {v.id === asset.current && <em>{t("current")}</em>}
+                    v{v.number} {v.id === asset.current && <em>{t("current")}</em>} <em>{branch(v, versions, asset.current)}</em>
                   </span>
                   <span class="note">
                     {v.agent.name} · {when(v.created)}
@@ -292,6 +354,14 @@ export function Inspector(p: {
       )}
     </>
   );
+}
+
+/** Says where a version came from when it is not simply the one before it. */
+function branch(v: Version, all: Version[], current: string | null): string {
+  if (v.variant) return t("variantTag", { n: v.variant.number });
+  if (v.broken_locks && v.id !== current) return t("asideTag");
+  const from = all.find((x) => x.id === v.parent);
+  return from && from.number !== v.number - 1 ? t("branchTag", { n: from.number }) : "";
 }
 
 function Checks({ v }: { v: Validation }) {
