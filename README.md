@@ -7,7 +7,7 @@
 </picture>
 
 <a href="https://github.com/LucasLuchetta/GeoMeshy/stargazers"><img src="https://img.shields.io/github/stars/LucasLuchetta/GeoMeshy?logo=github&logoColor=white&label=stars&style=flat-square&labelColor=0d1016&color=ff6b35" alt="Stars"></a>
-<a href="Cargo.toml"><img src="https://img.shields.io/badge/rust-1.80%2B-ff6b35?logo=rust&logoColor=white&style=flat-square&labelColor=0d1016&color=ff6b35" alt="Rust 1.80 or newer"></a>
+<a href="Cargo.toml"><img src="https://img.shields.io/badge/rust-1.82%2B-ff6b35?logo=rust&logoColor=white&style=flat-square&labelColor=0d1016&color=ff6b35" alt="Rust 1.82 or newer"></a>
 <a href="#use-it-with-your-ai-agent"><img src="https://img.shields.io/badge/MCP-server-ff6b35?style=flat-square&labelColor=0d1016&color=ff6b35" alt="MCP server"></a>
 <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ff6b35?style=flat-square&labelColor=0d1016&color=ff6b35" alt="MIT license"></a>
 
@@ -119,6 +119,9 @@ modeling tools, read the exact API, preview a model as an image and build it. Fo
 claude mcp add geomeshy -- geomeshy mcp --workspace "$PWD" --allow-build
 ```
 
+To watch the agent work and keep every version, open the project in
+[GeoMeshy Studio](docs/studio.md), a local viewer that needs no API key.
+
 For other MCP clients:
 
 ```json
@@ -196,6 +199,8 @@ A passing check does not prove visual quality; the [modeling method](METHOD.md) 
 | Make retro isometric RPG art | [Dark fantasy workflow](docs/dark-fantasy-rpg.md) |
 | Find the right tool for a task | [Tool discovery](docs/tool-discovery.md) |
 | Write simple assemblies in `.geo` | [Language reference](docs/geo-language.md) |
+| Give parts brick, wood, metal and 1,000+ other PBR materials | [Native materials](docs/materials.md) |
+| Watch agents work and browse versions | [GeoMeshy Studio](docs/studio.md) |
 | Run guarded, reviewable revisions | [Agent pipeline](docs/agent-pipeline.md) |
 | Rebuild a character from an image (experimental) | [Neural lab](experiments/neural-lab/README.md) |
 
@@ -220,6 +225,10 @@ geomeshy bake <model> [--out DIR] [--size N] [--maps color,ao,normal] [--remove-
 geomeshy api [TEXT]
 geomeshy tools [--query TEXT]
 geomeshy mcp --workspace <dir> [--allow-build]
+geomeshy check <file.glb>
+geomeshy materials [--query TEXT] [--category NAME] [--finish NAME] [--out SHEET.png]
+geomeshy studio [dir] [--port N] [--no-open]
+geomeshy project init|status [dir]
 ```
 
 Use `.geo` for compact static assemblies and `.rhai` for formulas, repetition, imports or procedural

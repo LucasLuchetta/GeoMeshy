@@ -25,8 +25,11 @@ For an explicit request to reconstruct a reference mesh from an RGBA image on CP
 | [geomeshy-render](../crates/geomeshy-render/src/lib.rs) | CPU renders; beauty.rs for browser PBR |
 | [geomeshy-validation](../crates/geomeshy-validation/src/lib.rs) | Geometry reports, quality comparisons, plan gates, image critic |
 | [geomeshy-export](../crates/geomeshy-export/src/lib.rs) | GLB/OBJ/STL; assets.rs for authored rigs/LODs/collision |
+| [geomeshy-materials](../crates/geomeshy-materials/src/lib.rs) | Native PBR material library: catalog, generated maps, search, `TEXTURES` |
 | [geomeshy-bake](../crates/geomeshy-bake/src/lib.rs) | Color, occlusion and normal maps, textured GLB; the UV atlas is in geomeshy-mesh `uv.rs` |
 | [geomeshy-workflow](../crates/geomeshy-workflow/src/lib.rs) | Build outputs; run.rs for revisions, studio.rs for inspection |
+| [geomeshy-project](../crates/geomeshy-project/src/lib.rs) | Tracked projects: versions, operations, events. No geometry |
+| [geomeshy-service](../crates/geomeshy-service/src/lib.rs) | Requests, permissions and workers behind the [Studio](studio.md) in `studio/` |
 | [geomeshy-mcp](../crates/geomeshy-mcp/src/lib.rs) | Local stdio tools and argument schemas |
 | [examples](../examples/) | Working source recipes; read the nearest model before inventing a new one |
 | [Rust CI](../.github/workflows/checks.yml) | Actual verification commands |
@@ -42,6 +45,7 @@ From the repository root, run `cargo run --locked -p geomeshy-cli --bin geomeshy
 | `build MODEL --out out/candidate` | Build .geo or .rhai; writes model-stem PNG, JSON, GLB, OBJ, STL and HTML |
 | `render MODEL -o out/front.png --view front` | Single fixed view; also supports size, style, sun, background |
 | `beauty MODEL -o out/beauty.png` | Browser-based PBR shot (Chrome/Edge, GEOMESHY_BROWSER); draws the full scene when the model declares `SCENE` ([scenes](scene.md)) |
+| `materials --query "mossy stone" --out sheet.png` | Ids and a picture of [native materials](materials.md) |
 | `uv MODEL -o out/layout.png` | Automatic UV layout and quality report ([texture baking](texture-baking.md)) |
 | `bake MODEL --out out --remove-hidden` | Textured GLB, color/AO/normal PNGs and report; the normal map needs `fn build_high()` |
 | `beauty MODEL.glb -o out/beauty.png` | PBR shot of a finished GLB with its own materials and textures |
@@ -52,6 +56,9 @@ From the repository root, run `cargo run --locked -p geomeshy-cli --bin geomeshy
 | `run DIR candidate MODEL --change PART` | Build and gate a candidate; repeat --change/--remove as needed |
 | `run DIR status`, `run DIR studio` | Inspect state and generate local Studio |
 | `run DIR accept "visual evidence"`, `run DIR reject "reason"`, `run DIR finish` | Record decisions; never accept a failed gate |
+| `check FILE.glb` | Read any GLB as an engine would; JSON, exit code 1 on errors |
+| `studio [DIR]` | [GeoMeshy Studio](studio.md) in the browser |
+| `project init [DIR]`, `project status [DIR]` | Track a folder: every build becomes a version |
 | `mcp --workspace DIR` | Local read-only stdio MCP; --allow-build enables mutation |
 
 Without --out, build writes under the model's parent directory/out, not necessarily the repository root. Use explicit output paths and unique stems; create parent directories for one-off exports if needed. Build returns failure for failing declared checks, but output files may already exist. Inspect the JSON as well as the exit status.
@@ -73,9 +80,16 @@ MCP: initialize, call tools/list and use the advertised schemas. All file argume
 | --- | --- | --- |
 | discover_tools | (query: string) | Read |
 | api_reference | (query: string): exact signatures and options | Read |
-| preview_model | inline source or path; returns a PNG and the report, writes nothing | `--allow-build` |
+| preview_model | inline source or path; returns a PNG and the report, exports nothing | `--allow-build` |
 | build_model | path; writes GLB, OBJ, STL, HTML, PNG, JSON | `--allow-build` |
 | bake_model | model (out, size, remove_hidden, ao_in_color); writes the textured GLB, maps and report, returns the UV layout | `--allow-build` |
+| quality_report | model; optional version: errors, warnings and what does not apply in the stored GLB, LODs and collision | Read |
+| export_model | model, profile (glb, gltf, obj, stl, godot, unity, unreal); optional version, folder, overwrite | Write |
+| next_request, finish_request | What the user asked for in the Studio, with parts, a spot and a picture; then the answer | Write |
+| project_status | (asset: id or model path): what the [Studio](studio.md) shows, version history | Read |
+| compare_versions | a, b (version ids): both sheets and the parts that differ | Read |
+| duplicate_model | model, (version), (name): independent copy in a new file | `--allow-build` |
+| init_project | (name): track this workspace | `--allow-build` |
 | run_status | run | Read |
 | inspect_revision | run, revision | Read |
 | init_run | run, plan | Write |
@@ -106,6 +120,7 @@ Use [api.rs](../crates/geomeshy-lang/src/api.rs) to check overloaded signatures 
 | Curves / profiles / skeleton | bezier_curve, catmull_rom, bspline, resample_curve, curve_length, ellipse_profile, superellipse_profile, rect_profile, profile, sweep_profile, sweep_profile_open, loft, skeleton_graph (node, edge, chain, profile, mirror_x, build, skin_wrap, skin_field) — see [skeleton-graph.md](skeleton-graph.md) |
 | Volumetric mesh operations | mesh_to_sdf, mesh_to_udf, mesh_union, mesh_difference, mesh_intersection, mesh_smooth_union, mesh_union_many, voxel_remesh, mesh_offset, mesh_shell, mesh_thicken, sdf::volume_grid, grid_extract |
 | Spatial queries | bvh, nearest_surface, raycast, shrinkwrap, project_along, surface_correspondence, transfer_face_colors — see [mesh modifiers](mesh-modifiers.md#spatial-queries-bvh) |
+| Library materials on parts | `const TEXTURES = #{ wall: "red-brick" }` — see [native materials](materials.md) |
 | Hidden faces / UV quality | remove_hidden, hidden_faces, uv_report — see [texture baking](texture-baking.md) |
 | Surface detail (no UVs) | displace, displace_noise, noise3, fbm3, grain, occlusion |
 | Guide-based strands | blend_guides, curl_guide, project_guide_root, strand_guides, hair_lock, hair_ribbon, hair_bundle |

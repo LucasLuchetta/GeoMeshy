@@ -7,6 +7,7 @@
 use std::collections::HashMap;
 
 use geomeshy_core::{Mat3, Rgb, Vec3};
+use geomeshy_materials::{pick, Use};
 use geomeshy_mesh::{rot, Axis, Mesh};
 
 pub mod beauty;
@@ -105,6 +106,8 @@ pub struct RenderOptions {
     pub style: Style,
     /// Ink thickness in output pixels for the toon style.
     pub line: f64,
+    /// Library materials on the layers. The layer must already have their mean color.
+    pub textures: Vec<Use>,
 }
 
 impl Default for RenderOptions {
@@ -120,6 +123,7 @@ impl Default for RenderOptions {
             ink: 0.75,
             style: Style::Studio,
             line: 1.6,
+            textures: Vec::new(),
         }
     }
 }
@@ -475,6 +479,29 @@ pub fn render(m: &Mesh, o: &RenderOptions) -> Image {
         }
     }
 
+    if !o.textures.is_empty() {
+        let mut worn: Vec<Option<&Use>> = vec![None; m.f.len()];
+        for g in m.grp() {
+            worn[g.start..g.end].fill(pick(&o.textures, &g.name));
+        }
+        for i in (0..wd * ht).filter(|&i| cover[i]) {
+            let fi = fid[i] as usize;
+            let Some(u) = worn[fi] else { continue };
+            let (x, y) = ((i % wd) as f64 + 0.5, (i / wd) as f64 + 0.5);
+            let p = rt.mul_vec(Vec3::new((x - wd as f64 / 2.0) / scale + cv.x, (ht as f64 / 2.0 - y) / scale + cv.y, zbuf[i]));
+            let (normal, paint) = (nw[fi].to_array(), u.material.paint());
+            // A face seen at an angle is squeezed.
+            let width = 1.0 / (scale * f64::from(u.material.meters) * u.scale * n[fi].z.max(0.2).sqrt());
+            let c = paint.at(u.uv(p.to_array(), normal), width);
+            // The face was shaded with the mean color; this puts the real one in its place.
+            for k in 0..3 {
+                let mean = f64::from(paint.average[k].max(0.02));
+                let shine = f64::from(c[3] * c[k]);
+                img[i][k] = (img[i][k] * f64::from(c[k]) / mean).max(shine).clamp(0.0, 1.0);
+            }
+        }
+    }
+
     if let Some(l) = sun {
         if cover.iter().any(|&c| c) {
             // shadow map from the sun, then test every visible pixel against it
@@ -722,6 +749,7 @@ pub struct SheetOptions {
     pub style: Style,
     /// Zoom on the parts whose name contains this text.
     pub focus: Option<String>,
+    pub textures: Vec<Use>,
 }
 
 impl Default for SheetOptions {
@@ -736,6 +764,7 @@ impl Default for SheetOptions {
             ruler: None,
             style: Style::Studio,
             focus: None,
+            textures: Vec::new(),
         }
     }
 }
@@ -781,6 +810,7 @@ pub fn sheet(m: &Mesh, o: &SheetOptions) -> Result<Image, String> {
     let tile = &|v: &String| -> Result<Image, String> {
         let view = view_angles(v).ok_or_else(|| format!("unknown view: {v}"))?;
         let base = RenderOptions {
+            textures: o.textures.clone(),
             view,
             style: o.style,
             ..Default::default()

@@ -1,0 +1,33 @@
+{
+  "name": "geomeshy-studio",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "test": "vitest run",
+    "tauri": "tauri",
+    "engine": "node scripts/engine.mjs",
+    "desktop": "npm run engine && tauri build",
+    "desktop:dev": "npm run engine && tauri dev",
+    "e2e": "node test/e2e.mjs ../target/release/geomeshy",
+    "exports": "node test/exports.mjs ../target/release/geomeshy",
+    "bench": "node test/bench.mjs ../target/release/geomeshy"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
+    "@tauri-apps/api": "^2.13.0",
+    "preact": "^11.3.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "@types/three": "^0.188.0",
+    "gltf-validator": "^2.0.0-dev.3.10",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

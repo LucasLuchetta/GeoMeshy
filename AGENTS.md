@@ -29,6 +29,7 @@ Before authoring any geometry, read the [task-to-tool routing index](docs/tool-d
 | Recreate a picture as a full lit scene | [Scenes](docs/scene.md), examples/castle/ |
 | Buildings, terrain, vegetation | [Tool map: Rhai](docs/agent-tools.md#rhai-tool-map), examples/pagoda/, examples/island/, examples/diorama/ |
 | Iterative builds, comparison, MCP | [Agent pipeline](docs/agent-pipeline.md), [tool map](docs/agent-tools.md#cli-and-mcp) |
+| Studio, project history, events | [Studio](docs/studio.md), [architecture](docs/studio-architecture.md), [protocol](docs/studio-protocol.md) |
 | Engine contributions, export or validation | [Repository map](docs/agent-tools.md#repository-map) |
 
 ## First commands (repository root)
@@ -40,7 +41,7 @@ cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/robot_arm/ro
 cargo test --locked --workspace
 ```
 
-Rust MSRV is 1.80 (workspace manifest); use stable Rust. After dependencies are cached, add `--offline` to Cargo commands. Core builds are CPU-only; `beauty` needs a supported headless browser. Do not install unrelated tools or require Blender for the default workflow.
+Rust MSRV is 1.82 (workspace manifest); use stable Rust. After dependencies are cached, add `--offline` to Cargo commands. Core builds are CPU-only; `beauty` needs a supported headless browser. Do not install unrelated tools or require Blender for the default workflow.
 
 ## Modeling and contribution rules
 

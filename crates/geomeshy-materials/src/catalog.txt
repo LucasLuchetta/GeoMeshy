@@ -1,0 +1,313 @@
+# name | pattern | meters per tile | depth | finishes | colors | values | tags
+# Finishes add variants: m mossy, s snowy, w wet, d dusty, g grimy, o worn, r rusty, x scratched, b burnt, k cracked.
+[Bricks]
+Red Brick | brick | 1.0 | 0.030 | mswdgbk | 8a3b26 9c4a30 7a3020 a65a3c b8aea0 | | wall house clay
+Old Brick | brick | 1.0 | 0.036 | mswgok | 7a4030 8e5a44 6b3a2e a37258 5e4a40 9a9184 | rag=0.016 pits=1 | wall ruin antique
+White Painted Brick | brick | 1.0 | 0.022 | mgdok | e6e2d8 dedad0 ece8e0 cfcabf | rough=0.6 | wall loft
+Black Brick | brick | 1.0 | 0.024 | swdg | 2a2a2d 333338 242427 5a5a5e | rough=0.55 | wall modern
+Yellow Brick | brick | 1.0 | 0.026 | mwdg | c9a15a b98e48 d4b070 a88040 cfc6b4 | | wall london sand
+Brown Long Brick | brick | 1.0 | 0.022 | mwdg | 6a4a38 5c3f30 785642 8d8478 | cols=3 rows=18 | wall modern roman
+Stacked Brick | brick | 1.0 | 0.022 | mwg | a8513a 9a4530 b56248 d0c8bc | layout=1 cols=4 rows=10 | wall modern
+Herringbone Brick | brick | 1.0 | 0.024 | mswd | 94452e a3553c 823824 a89c8c | layout=3 cols=6 gap=0.010 | floor path
+Basket Weave Brick | brick | 1.0 | 0.024 | mswd | 8f4a34 a05c44 7e3e2a b0a594 | layout=4 cols=4 gap=0.010 | floor patio
+Cinder Block | brick | 1.6 | 0.020 | mwgdk | 9a9a96 a5a5a0 8e8e8a 86867f | cols=4 rows=8 pits=1 rough=0.95 | wall concrete garage
+Mud Brick | brick | 1.2 | 0.045 | mdok | a47c54 b28a60 957048 8a6a48 | cols=3 rows=8 rag=0.03 bevel=0.04 rough=0.95 | wall adobe desert
+Castle Block | brick | 2.0 | 0.050 | mswdgk | 8b8880 97948b 7d7a73 a09c92 6f6c66 | cols=4 rows=7 rag=0.02 bevel=0.03 layout=5 | wall medieval stone fortress
+Sandstone Block | brick | 2.0 | 0.045 | wdok | c8a878 d4b688 b99868 a08860 | cols=4 rows=7 rag=0.014 bevel=0.025 layout=5 | wall desert temple egypt
+Dungeon Block | brick | 2.0 | 0.060 | mwgk | 4c4d50 585a5c 424346 2c2c2e | cols=3 rows=6 rag=0.024 bevel=0.04 layout=5 | wall dark fantasy cave
+Volcanic Block | brick | 2.0 | 0.055 | dbk | 2e2a2a 3a3433 252222 171414 | cols=4 rows=6 rag=0.02 bevel=0.03 pits=1.4 | wall basalt dark
+Glazed Blue Brick | brick | 1.0 | 0.018 | wgk | 235a78 2e6c8c 1c4a66 d8d4c8 | rough=0.18 pits=0 rag=0.003 | wall babylon ceramic
+[Stone]
+Cobblestone | stones | 1.6 | 0.070 | mswdg | 7d7a74 8b877f 6c6a66 96918a 4a4640 | cols=8 round=0.42 | floor street medieval
+River Stones | stones | 1.2 | 0.070 | mswd | 8c8578 6f7274 a39a88 5c5e60 b0a898 3e3a34 | cols=7 round=0.5 detail=0.15 rough=0.45 | floor garden zen
+Rubble Wall | stones | 1.8 | 0.080 | mswdg | 8a8274 9a917f 766f63 a89e8c 5f584c | cols=5 rows=7 gap=0.05 detail=1 | wall ruin rustic
+Dry Stone Wall | stones | 1.8 | 0.090 | mswd | 7f7c76 8f8b84 6c6963 2a2826 | cols=4 rows=9 gap=0.04 detail=1 | wall farm fence
+Flagstone | stones | 2.0 | 0.030 | mswdk | 8d8a86 9a948c 7e7c7a a39a8e 6e675c | cols=4 round=0.08 detail=0.4 | floor path patio slate
+Slate Paving | stones | 2.0 | 0.025 | mswk | 4a5158 556068 3f464d 5c6266 2f3236 | cols=4 round=0.06 detail=0.6 rough=0.6 | floor path
+Giant Boulder Wall | stones | 3.0 | 0.140 | mswk | 7a7871 88857c 6b6963 3a3834 | cols=3 round=0.45 gap=0.03 detail=1 | wall cyclopean inca
+Lava Stones | stones | 1.6 | 0.080 | db | 2b2725 37302d 201d1c 0f0d0c | cols=6 round=0.3 detail=1 | volcano dark
+Grey Rock | rough | 2.0 | 0.120 | mswdk | 3e3d3b 6a6862 8b8880 a5a198 | ridge=0.7 scale=3 detail=7 | cliff mountain
+Brown Rock | rough | 2.0 | 0.120 | mswdk | 3e2f24 6b5340 8d7156 a88c6e | ridge=0.7 scale=3 detail=7 | cliff canyon
+Red Canyon Rock | rough | 3.0 | 0.140 | sdok | 5a2418 8e3e26 b45a36 cc7c50 | ridge=0.35 layers=9 scale=3 detail=7 | cliff desert mars strata
+Layered Cliff | rough | 3.0 | 0.140 | mswk | 4a4640 736c62 948b7e b0a698 | ridge=0.4 layers=12 scale=3 detail=7 | strata mountain
+Dark Basalt | rough | 2.0 | 0.110 | mswb | 151517 28292b 3c3d40 505256 | ridge=0.6 scale=4 detail=7 pits=0.6 | volcano cliff
+White Limestone | rough | 2.0 | 0.070 | mwgk | a49c8c c4bcaa d8d0c0 e8e2d6 | scale=4 detail=7 pits=0.8 | cliff
+Sandstone | rough | 2.0 | 0.060 | wdok | a8834f c49c66 d6b27e e4c696 | layers=16 scale=3 detail=6 | desert strata
+Pumice | rough | 0.6 | 0.050 | wdg | 6e6c6a 8c8a86 a4a29e b8b6b0 | pits=2 scale=5 detail=5 | volcanic porous
+Granite Grey | speckle | 0.5 | 0.002 | wgx | 2e2e30 d8d4ce 8d8a88 a8a5a2 | rough=0.35 | counter polished
+Granite Pink | speckle | 0.5 | 0.002 | wgx | 3a2e2c e8d8cc b0705c b88a78 | rough=0.3 | counter polished
+Granite Black | speckle | 0.5 | 0.002 | wgx | 0e0e10 5e6066 2a2b2e 18181a | rough=0.22 | counter polished galaxy
+White Marble | marble | 1.2 | 0.004 | wgxk | d8d6d2 efeeea f6f5f2 8a8c90 | rough=0.16 | floor statue carrara polished luxury
+Black Marble | marble | 1.2 | 0.004 | wgxk | 0c0c0e 18181b 26262a d8c8a0 | rough=0.14 veins=1 | floor gold luxury
+Green Marble | marble | 1.2 | 0.004 | wgxk | 0e2a1e 1c4632 2f6248 b8d0bc | rough=0.15 veins=0.9 | floor verde luxury
+Red Marble | marble | 1.2 | 0.004 | wgk | 4a1512 6e241e 8c3a30 e0c8b8 | rough=0.15 | floor luxury
+Cream Marble | marble | 1.2 | 0.004 | wgk | cdb894 dccbac e8dcc4 a07a50 | rough=0.18 | floor crema travertine
+Blue Marble | marble | 1.2 | 0.004 | wk | 122640 1f3e62 325a86 d0dce8 | rough=0.14 | floor luxury
+Onyx Amber | marble | 0.8 | 0.003 | k | 8a4a14 c07a28 e0a850 f4e0b0 | rough=0.1 veins=1.2 scale=4 | gem luxury
+Travertine | rough | 1.2 | 0.012 | wgk | c2ab88 d2bd9c dfcdb0 e8dac2 | layers=10 pits=1.4 scale=3 detail=5 contrast=0.7 rough=0.5 | floor roman
+Terrazzo White | speckle | 1.0 | 0.001 | wgx | 9c4a34 3d5a5c c89a50 2e2e30 b8a890 ece8e0 | cols=22 rough=0.25 | floor modern
+Terrazzo Dark | speckle | 1.0 | 0.001 | wgx | d8d0c0 a86c50 6e8c88 c8a860 2c2d30 | cols=22 rough=0.25 | floor modern
+Terrazzo Pink | speckle | 1.0 | 0.001 | wg | f0e6dc 8c3c3c c88a78 5e6e6a e0b0a4 | cols=18 rough=0.25 | floor modern
+[Ground]
+Dirt | rough | 2.0 | 0.040 | mswdk | 2e2016 4a3524 654a34 7d6048 | scale=5 detail=7 speck=0.6 rough=0.97 | soil earth path
+Dark Soil | rough | 2.0 | 0.045 | msw | 140e0a 261a12 3a2a1e 4a382a | scale=6 detail=7 speck=0.3 rough=0.97 | garden farm earth
+Red Earth | rough | 2.0 | 0.040 | wdk | 5a2412 84391e a5522e b86c44 | scale=5 detail=7 rough=0.97 | savanna soil mars
+Mud | rough | 2.0 | 0.060 | mwk | 2c2118 443326 5a4534 6e5844 | scale=4 detail=5 rough=0.35 contrast=0.8 | swamp soil
+Forest Floor | leaves | 1.5 | 0.050 | mswb | 6a4a28 7c5a30 523a22 8a6a38 4e4a26 2e2218 | cols=8 rough=0.9 | leaves nature autumn
+Autumn Leaves | leaves | 1.5 | 0.050 | msw | b8501c d08a24 9c2c18 c86a1c 7a4a1e 3a2818 | cols=7 rough=0.8 | leaves nature fall
+Fallen Petals | leaves | 1.0 | 0.020 | w | f0b8c8 f4ccd8 e89ab4 f8dce4 5a6a3c | cols=8 rough=0.7 | sakura cherry spring
+Gravel | gravel | 1.0 | 0.060 | mswd | 8a8680 a09a90 6e6c6a b4aca0 5c544a | cols=12 | path road pebbles
+White Pebbles | gravel | 0.8 | 0.050 | mwg | e0dcd4 ccc8c0 f0ece6 b8b2a8 8a8276 | cols=10 rough=0.6 | garden zen
+Dark Gravel | gravel | 1.0 | 0.060 | swd | 3a3a3c 4c4c4e 2c2c2e 5e5c5a 1c1a18 | cols=13 | railway road
+Beach Pebbles | gravel | 0.8 | 0.050 | w | a89c88 7c8084 c8b89c 60666a b48870 c8b088 | cols=9 rough=0.5 | shore river
+Cracked Earth | cracked | 2.0 | 0.080 | wdo | 8a6a48 a5835e b99a74 3a2818 | cols=6 gap=0.05 rough=0.95 | desert drought mud
+Salt Flat | cracked | 3.0 | 0.030 | wd | d8d4cc e8e4de f2f0ec b8a890 | cols=5 gap=0.03 rough=0.8 | desert
+Desert Sand | ripple | 2.0 | 0.040 | wo | b98e54 cfa56a e0bc84 ecd0a0 | rough=0.95 | dune
+White Sand | ripple | 2.0 | 0.035 | w | cfc2a8 e0d6c0 eee6d6 f6f0e4 | waves=8 rough=0.95 | beach dune
+Black Sand | ripple | 2.0 | 0.035 | w | 1a1a1c 2a2a2c 3c3c3e 505052 | waves=8 rough=0.9 | beach volcanic
+Red Dune | ripple | 2.0 | 0.045 | o | 8a3c18 ac5426 c8703a dc9058 | waves=7 rough=0.95 | desert mars
+Smooth Sand | rough | 2.0 | 0.012 | w | c0a070 d0b284 dcc298 e8d2ac | scale=3 detail=4 contrast=0.5 speck=0.5 rough=0.95 | beach
+Asphalt | rough | 1.5 | 0.010 | mswgk | 1c1c1e 2c2c2e 3a3a3c 565658 | scale=6 detail=5 contrast=0.4 speck=0.9 pits=0.5 rough=0.9 | road street
+Old Asphalt | rough | 1.5 | 0.014 | mswgk | 3c3b3a 4e4d4b 5e5c5a 8a8884 | scale=5 detail=6 contrast=0.6 speck=1 pits=1 rough=0.95 | road street
+Ash | rough | 1.5 | 0.030 | wk | 3c3a38 56534f 706c67 8a857e | scale=5 detail=6 contrast=0.7 speck=0.4 rough=1 | volcano fire
+[Vegetation]
+Grass | grass | 1.0 | 0.050 | swdb | 22380f 3a5a1a 55781f 7a9a34 | | lawn field meadow
+Dry Grass | grass | 1.0 | 0.050 | sdb | 5a4a22 7e6a30 a08a48 c0aa68 | | savanna hay field
+Lush Grass | grass | 1.0 | 0.055 | sw | 143a12 22581c 34782a 58a040 | cols=40 long=2.6 | lawn jungle
+Blue Fantasy Grass | grass | 1.0 | 0.055 | sw | 0e2e4a 185a78 2a8a9c 62c4c4 | long=2.8 | alien magic
+Meadow | grass | 1.2 | 0.055 | sw | 26400f 3e601c 5a8028 f0f0ea | flowers=0.5 | flowers daisies field spring
+Poppy Field | grass | 1.2 | 0.055 | w | 26400f 3e601c 5a8028 c82818 | flowers=0.6 | flowers red field
+Lavender Field | grass | 1.0 | 0.055 | w | 2a3a1c 5a4a8a 7c64b4 a48cd8 | cols=26 long=3 | flowers purple
+Moss | pile | 0.6 | 0.035 | swd | 1c2a0a 344a14 50681e 7a9230 | cols=70 rough=1 | forest green
+Hanging Vines | leaves | 1.0 | 0.080 | swd | 2c5a20 3c6e28 1e4418 4e8434 18240e | cols=9 rough=0.6 | ivy wall jungle
+Clover | leaves | 0.6 | 0.040 | w | 2e6a24 3c7e2e 245a1e 4c9038 1a2e10 | cols=11 rough=0.75 | field green
+Oak Bark | bark | 1.0 | 0.080 | mswb | 1e1610 3e3024 5c4a38 7a6650 | | tree trunk
+Pine Bark | bark | 1.0 | 0.090 | mswb | 2a1810 5a3422 80503a a07050 | cols=6 | tree trunk
+Birch Bark | bark | 1.0 | 0.020 | msg | 3a3632 c8c2b8 e2ded6 f0ece6 | cols=4 rough=0.7 | tree trunk white
+Dead Bark | bark | 1.0 | 0.080 | msb | 2c2a28 504c48 726d66 948e86 | cols=8 | tree trunk grey
+Alien Flesh Plant | bubbles | 0.8 | 0.050 | w | 6a2c6e 8a3c80 a8509a 2c4a3a | cols=7 rough=0.3 | organic alien
+[Wood]
+Oak Planks | planks | 1.2 | 0.014 | mwdgoxb | 8a5e34 a87a48 c49a64 3a2614 | cols=6 rough=0.55 | floor wall
+Pine Planks | planks | 1.2 | 0.014 | mwdgob | b88a50 d0a468 e2bc84 4a3018 | cols=6 rough=0.6 | floor wall
+Walnut Planks | planks | 1.2 | 0.012 | wdgx | 3c2416 5a3822 744c30 1a0e08 | cols=7 rough=0.4 | floor luxury dark
+Weathered Planks | planks | 1.2 | 0.026 | mswgb | 6c665e 868076 a09a8e 2c2824 | cols=6 rough=0.95 wear=0.8 gap=0.014 | barn dock grey old
+Dark Ship Planks | planks | 1.4 | 0.024 | mwgb | 2c1c12 422c1c 5a3e28 120a06 | cols=6 rough=0.7 gap=0.014 wear=0.6 | pirate medieval
+Barn Red Planks | planks | 1.4 | 0.020 | swdo | 6e1c14 84281e 9a382a 2a0e0a | cols=7 rough=0.8 wear=0.8 | farm painted
+Blue Painted Planks | planks | 1.2 | 0.016 | wdox | 3a6a80 4c8098 6094ac 1a2c34 | cols=7 rough=0.7 wear=0.7 | beach house
+White Painted Planks | planks | 1.2 | 0.014 | wdgo | d4d0c8 e2deda eeebe6 8a867e | cols=7 rough=0.6 | house siding
+Parquet | planks | 1.2 | 0.004 | wdgx | 8c5c30 a87444 c08e5a 3a2412 | cols=6 rows=4 rough=0.3 gap=0.003 | floor house
+Herringbone Parquet | planks | 1.2 | 0.004 | wdgx | 8c5c30 a87444 c08e5a 3a2412 | layout=3 cols=6 rough=0.3 gap=0.003 | floor luxury
+Basket Parquet | planks | 1.2 | 0.004 | wdgx | 6e4424 8a5a34 a4724a 2a180c | layout=4 cols=5 rough=0.3 gap=0.003 | floor classic
+Ebony Parquet | planks | 1.2 | 0.004 | wdx | 1c1410 2a1e18 3a2a20 0a0604 | layout=3 cols=7 rough=0.25 gap=0.003 | floor luxury dark
+Oak Wood | wood | 1.0 | 0.006 | wdgoxb | 8a5e34 a87a48 c49a64 | rough=0.5 | furniture grain
+Pine Wood | wood | 1.0 | 0.006 | wdgob | c09058 d8ac70 e8c890 | rough=0.55 knots=1 | furniture grain
+Mahogany | wood | 1.0 | 0.004 | wgx | 3e140c 5e2416 7c3824 | rough=0.3 knots=0.2 | furniture luxury red
+Ebony | wood | 1.0 | 0.004 | wgx | 0e0a08 1e1612 30241c | rough=0.28 knots=0.1 | furniture luxury black
+Maple | wood | 1.0 | 0.004 | wgx | d0a878 dcb88c ecd0ac | rough=0.35 knots=0.2 bands=8 | furniture light
+Teak | wood | 1.0 | 0.005 | wgox | 6e4420 8a5a2e a87444 | rough=0.45 bands=16 | boat furniture
+Bamboo | planks | 0.8 | 0.040 | mwdo | a89a4c bcae62 d0c47e 4a4418 | cols=12 rows=3 rough=0.35 bands=3 knots=0 bevel=0.05 | asia fence
+Cut Logs | logs | 1.2 | 0.060 | mswb | b08850 c8a068 dcba84 3e2a18 | rough=0.85 | firewood end grain
+Plywood | wood | 1.2 | 0.004 | wdg | c8a470 d4b484 e0c49a | rough=0.7 bands=5 knots=0.9 | workshop
+Charred Wood | planks | 1.2 | 0.030 | md | 0c0b0a 1c1a18 302c28 040404 | cols=6 rough=0.8 gap=0.012 wear=1 | burnt shou sugi ban
+[Metal]
+Steel | metal | 1.0 | 0.004 | wdgrx | 8c9096 a8acb2 c0c4c8 | rough=0.35 | iron plate
+Brushed Steel | brushed | 0.5 | 0.002 | wgrx | 80848a a4a8ae c4c8cc | rough=0.35 | kitchen appliance
+Dark Steel | metal | 1.0 | 0.005 | wdgrx | 2c2e32 404348 565a60 | rough=0.42 | gunmetal weapon armor
+Cast Iron | metal | 0.8 | 0.010 | dgrk | 1c1c1e 2e2e30 424244 | rough=0.7 dents=1 grime=0.5 scratch=0.2 | stove anvil
+Polished Chrome | metal | 1.0 | 0.001 | wgx | d0d2d6 dee0e4 ecedf0 | rough=0.06 dents=0 grime=0 scratch=0.2 | mirror car
+Gold | metal | 1.0 | 0.004 | dgx | c08a28 e0ac44 f4cc70 | rough=0.22 grime=0.1 | treasure luxury
+Hammered Gold | hammered | 0.5 | 0.012 | dgx | b88224 dca640 f0c868 | rough=0.25 | treasure crown
+Brushed Gold | brushed | 0.5 | 0.002 | gx | b88224 dca640 f0c868 | rough=0.3 | luxury
+Copper | metal | 1.0 | 0.004 | wdgx | a0523a c46e50 e09070 | rough=0.3 | pipe roof
+Hammered Copper | hammered | 0.5 | 0.012 | wgx | 9c4e36 c06a4c dc8c6c | rough=0.3 | pot kettle
+Aged Copper | rust | 1.0 | 0.010 | wdg | a0583e 5e4434 2e6e5c 4e9c84 8cc8b0 | bare=1 amount=0.65 rough=0.4 | verdigris patina statue roof
+Bronze | metal | 1.0 | 0.005 | wdgx | 5e4020 80592e a4783e | rough=0.38 grime=0.5 | statue bell weapon
+Brass | metal | 1.0 | 0.004 | wdgx | 9c7a2c bc983e d8b85c | rough=0.28 | instrument steampunk
+Silver | metal | 1.0 | 0.004 | dgx | b4b4b8 cccccf e2e2e4 | rough=0.2 grime=0.35 | jewelry coin
+Titanium | brushed | 0.6 | 0.002 | wgx | 6c6a6c 868486 a09e9e | rough=0.42 | aerospace
+Blued Steel | metal | 1.0 | 0.003 | wgrx | 16203a 24365a 3c5480 | rough=0.25 | gun sword
+Rusted Iron | rust | 1.0 | 0.020 | mwdg | 6e6e70 58585a 3c1a0c 7a3a18 b06428 | bare=1 amount=0.75 rough=0.5 | old scrap
+Light Rust | rust | 1.0 | 0.012 | wdg | 8a8c8e 6c6e70 4a2412 8c4a20 b87038 | bare=1 amount=0.35 rough=0.4 | old
+Peeling Blue Paint | rust | 1.0 | 0.016 | wdg | 2c5a7c 8a8a88 4a2412 8c4a20 b87038 | amount=0.4 rough=0.45 | painted ship container
+Peeling Green Paint | rust | 1.0 | 0.016 | wdg | 3a5c3c 8a8a88 4a2412 8c4a20 b87038 | amount=0.4 rough=0.5 | painted military
+Peeling Red Paint | rust | 1.0 | 0.016 | wdg | 8c2018 8a8a88 3c1c10 7a3c1c a86030 | amount=0.4 rough=0.4 | painted truck barrel
+Peeling Yellow Paint | rust | 1.0 | 0.016 | wdg | d09a1c 8a8a88 4a2412 8c4a20 b87038 | amount=0.4 rough=0.45 | painted machine construction
+Peeling White Paint | rust | 1.0 | 0.016 | wdg | d8d6d0 8a8a88 4a2412 8c4a20 b87038 | amount=0.4 rough=0.45 | painted hospital fridge
+Diamond Plate | plate | 0.5 | 0.012 | wdgrx | 7a7e84 9ca0a6 bcc0c6 | rough=0.35 | tread floor truck industrial
+Black Diamond Plate | plate | 0.5 | 0.012 | wdgrx | 1e2022 303236 484a50 | rough=0.42 | tread floor industrial
+Corrugated Steel | corrugated | 1.2 | 0.050 | mswdgr | 7e868c 98a0a6 b4bac0 | rough=0.42 | roof shed warehouse
+Red Corrugated Roof | corrugated | 1.2 | 0.050 | mswdgr | 5e1c14 7a2a1e 943c2c | rough=0.5 | roof barn
+Green Corrugated Roof | corrugated | 1.2 | 0.050 | mswdgr | 1c3a2a 28503a 38664c | rough=0.5 | roof container
+Steel Grate | grate | 0.6 | 0.030 | wgrx | 6e7278 8c9096 0a0a0c | round=0 cols=10 hole=0.34 rough=0.45 | floor industrial catwalk
+Perforated Metal | grate | 0.4 | 0.010 | wgrx | 8c9096 acb0b6 0c0c0e | cols=10 hole=0.28 rough=0.35 | speaker industrial
+Gold Leaf | rough | 0.6 | 0.004 | gk | b07a1c d8a83c f2d070 | scale=6 detail=5 rough=0.3 pits=0.3 metal=1 | luxury temple
+Damascus Steel | marble | 0.4 | 0.002 | gx | 34373c 565a60 7c8086 b8bcc2 | rough=0.3 veins=1.4 scale=6 metal=1 | sword blade knife
+Meteorite Iron | facets | 0.4 | 0.006 | gx | 4a4c50 6e7074 94969a b8babe | cols=8 rough=0.35 metal=1 | space sword
+[Tiles]
+White Ceramic Tile | tile | 0.8 | 0.006 | wgmk | e4e4e0 ececea dcdcd8 a8a49c | cols=5 rows=5 rough=0.12 | bathroom kitchen
+Subway Tile | tile | 0.8 | 0.008 | wgk | ecebe6 e4e3de f2f1ee b4b0a8 | cols=4 rows=8 layout=0 rough=0.1 bevel=0.016 | kitchen metro
+Green Subway Tile | tile | 0.8 | 0.008 | wgk | 1e5a48 28684e 184c3e d0ccc0 | cols=4 rows=8 layout=0 rough=0.1 bevel=0.016 | kitchen metro
+Checkerboard Floor | tile | 1.6 | 0.003 | wgxk | 141416 e8e6e0 6a6864 | cols=4 rows=4 checker=1 gap=0.004 rough=0.14 vein=0.25 | floor black white classic
+Terracotta Tile | tile | 1.2 | 0.014 | mwdgk | b0603c a05030 c0724c 8f8578 | cols=4 rows=4 rough=0.75 stain=0.5 | floor clay mediterranean
+Marble Tile | tile | 1.6 | 0.003 | wgk | e8e6e2 f0eeea dedcd8 8a8c90 | cols=3 rows=3 gap=0.004 rough=0.12 vein=0.8 stain=0.2 | floor luxury
+Slate Tile | tile | 1.6 | 0.010 | mwgk | 3c4248 484e54 32383e 23272a | cols=3 rows=6 layout=2 rough=0.6 stain=0.7 | floor bathroom
+Blue Mosaic | tile | 0.4 | 0.008 | wgk | 1a5a8c 2a7ab0 4a9ac8 12446c 7cc0dc dcdcd8 | cols=12 rows=12 gap=0.012 rough=0.1 | pool bathroom
+Gold Mosaic | tile | 0.4 | 0.008 | gk | c08a28 e0ac44 9c6c18 f0c868 5a4a30 | cols=14 rows=14 gap=0.010 rough=0.18 metal=0.9 | byzantine temple
+Roman Mosaic | stones | 0.6 | 0.010 | mdgk | c8b89a a8583a 3a3a3c e0d6c0 7a8c8c 9c927e | cols=20 gap=0.06 round=0.08 jitter=0.5 detail=0.1 rough=0.5 | floor ancient
+Hexagon Tile White | hex | 0.8 | 0.006 | wgk | e8e6e0 f0eeea dedcd6 8c8a84 | cols=8 rough=0.15 | bathroom floor
+Hexagon Tile Black | hex | 0.8 | 0.006 | wgk | 1e1f22 28292c 18191b 6c6a66 | cols=8 rough=0.2 | bathroom floor
+Honey Hexagon Tile | hex | 0.8 | 0.010 | wgk | c88a2c dca040 b07420 e8b858 5a4a30 | cols=7 rough=0.2 dome=0.3 | kitchen
+Teal Fish Scale Tile | scales | 0.8 | 0.012 | wgk | 0e5a5e 1a7a7c 3aa09c | cols=7 rough=0.1 keel=0 | bathroom art deco
+Clay Roof Tile | scales | 1.4 | 0.060 | mswdg | 8a3e24 a85434 c46e48 | cols=8 rows=8 rough=0.8 keel=0 | roof mediterranean house
+Slate Roof | scales | 1.4 | 0.030 | mswg | 2e343a 404850 545c64 | cols=8 rows=12 shape=2 rough=0.6 keel=0 | roof house
+Wood Shingles | scales | 1.4 | 0.035 | mswgb | 5a4430 785c42 967656 | cols=10 rows=12 shape=2 rough=0.9 keel=0 | roof cabin
+Blue Roof Tile | scales | 1.4 | 0.055 | mswd | 1c3c64 2a5486 4070a8 | cols=8 rows=8 rough=0.35 keel=0 | roof japan stylized
+[Walls]
+Concrete | rough | 2.0 | 0.008 | mswgdk | 84847f 94948f a2a29d b0b0aa | scale=3 detail=6 contrast=0.55 pits=0.8 rough=0.88 | wall floor modern
+Dark Concrete | rough | 2.0 | 0.008 | mwgk | 3e3e40 4c4c4e 5a5a5b 686868 | scale=3 detail=6 contrast=0.55 pits=0.7 rough=0.85 | wall floor modern
+Concrete Panels | tile | 2.4 | 0.008 | mwgk | 8c8c88 989894 a2a29e 6e6e6a | cols=2 rows=2 gap=0.005 bevel=0.004 rough=0.85 stain=0.5 | wall brutalism
+White Plaster | rough | 2.0 | 0.008 | mwgdk | d4d0c8 e0dcd4 e8e5de f0ede8 | scale=4 detail=6 contrast=0.4 rough=0.95 | wall house interior
+Stucco Beige | rough | 1.5 | 0.020 | mwgk | c4a884 d0b694 dcc4a4 e6d2b6 | scale=14 detail=4 contrast=0.4 rough=0.95 | wall house exterior
+Stucco Terracotta | rough | 1.5 | 0.020 | mwgk | a85a3a b86a48 c67a58 d08c6a | scale=14 detail=4 contrast=0.4 rough=0.95 | wall house exterior mexico
+Blue Plaster | rough | 2.0 | 0.008 | wgok | 4c7894 5a88a4 6a98b2 7ca8c0 | scale=4 detail=6 contrast=0.5 rough=0.95 | wall greece
+Venetian Plaster | rough | 2.0 | 0.003 | gk | 8c7a64 a08c74 b29e84 c4b096 | scale=3 detail=4 contrast=0.9 rough=0.3 | wall luxury
+Clay Wall | rough | 2.0 | 0.030 | mwdk | 8a6440 a07a52 b48e64 c4a07a | scale=6 detail=6 contrast=0.6 speck=0.6 rough=0.97 | hut adobe wattle
+Striped Wallpaper | print | 0.6 | 0.001 | gok | 7c8c78 e4dcc8 7c8c78 dcd4c0 | cols=8 weave=0.2 rough=0.85 | interior victorian
+Damask Wallpaper | print | 0.6 | 0.001 | gok | 5c1a24 6e2630 | cols=8 kind=6 weave=0.2 rough=0.7 | interior victorian
+Straw Thatch | thatch | 1.4 | 0.090 | mswb | a07c3c c09a54 dcba78 4a3414 | rough=0.95 | roof hut medieval
+Reed Mat | thatch | 0.8 | 0.030 | wdg | 8c7c44 a8985c c4b67c 3e3418 | rows=8 cols=40 rough=0.9 | wall tropical
+[Fabric]
+White Linen | weave | 0.12 | 0.0020 | wdg | dcd6c8 e8e2d6 e2dccf | cols=48 rough=0.95 | cloth sheet curtain
+Natural Burlap | weave | 0.20 | 0.0050 | wdgb | 8c6c40 a88854 947448 | cols=28 fuzz=1 rough=1 | sack medieval
+Black Cotton | weave | 0.12 | 0.0018 | wdg | 18181a 222224 1c1c1e | cols=52 rough=0.95 | cloth shirt
+Red Cotton | weave | 0.12 | 0.0018 | wdg | 8c1c1c a02828 941f20 | cols=52 rough=0.95 | cloth cape
+Blue Cotton | weave | 0.12 | 0.0018 | wdg | 1c3a6e 2a4c84 224278 | cols=52 rough=0.95 | cloth shirt
+Green Canvas | weave | 0.20 | 0.0035 | mwdg | 4a5230 5a6240 525a38 | cols=36 rough=0.95 | tent military bag
+Denim | weave | 0.12 | 0.0025 | wdgo | 1c2e50 2c4470 b0b8c8 | cols=44 kind=1 rough=0.95 | jeans cloth
+Black Denim | weave | 0.12 | 0.0025 | wdgo | 141418 202026 6c6c74 | cols=44 kind=1 rough=0.95 | jeans cloth
+Khaki Twill | weave | 0.12 | 0.0022 | wdg | a08c64 b09c74 c0ae88 | cols=44 kind=1 rough=0.95 | uniform pants
+Purple Silk | weave | 0.10 | 0.0008 | wg | 4a1c6e 6a3490 8c54b4 | cols=60 kind=2 rough=0.28 fuzz=0 | satin royal
+Red Silk | weave | 0.10 | 0.0008 | wg | 8c1020 b02434 d04858 | cols=60 kind=2 rough=0.28 fuzz=0 | satin royal
+Gold Brocade | weave | 0.10 | 0.0015 | g | b08830 d8b050 6e4a14 | cols=40 kind=3 rough=0.35 metal=0.7 | royal luxury
+Grey Knit | knit | 0.25 | 0.0120 | wdg | 6c6e72 86888c a0a2a6 | rough=1 | sweater wool
+Red Knit | knit | 0.25 | 0.0120 | wdg | 7c1818 9c2828 b83c3c | rough=1 | sweater wool christmas
+Cream Chunky Knit | knit | 0.40 | 0.0250 | wdg | c8bca4 dccfb8 ece2d0 | cols=10 rough=1 | blanket wool
+Striped Knit | knit | 0.40 | 0.0120 | wg | 1c2c50 e0dccf 1c2c50 b03030 | cols=20 stripes=10 rough=1 | sweater wool
+Red Tartan | print | 0.30 | 0.0008 | wdg | 8c1a1c 142a1c 0e1420 d8c038 | cols=8 kind=2 weave=0.7 rough=0.95 | plaid scotland kilt
+Green Tartan | print | 0.30 | 0.0008 | wdg | 1c4028 141c38 0c1a14 c8c8b8 | cols=8 kind=2 weave=0.7 rough=0.95 | plaid scotland kilt
+Gingham | print | 0.20 | 0.0008 | wg | b82828 ecebe6 | cols=16 kind=1 weave=0.6 rough=0.95 | picnic tablecloth
+Polka Dots | print | 0.30 | 0.0008 | wg | f0ece4 f0ece4 b82c3c | cols=8 kind=3 weave=0.5 rough=0.95 | dress retro
+Zigzag Fabric | print | 0.30 | 0.0008 | wg | e0dccf 2c5a6a c88a30 | cols=9 kind=4 weave=0.6 rough=0.95 | carpet boho
+Argyle | print | 0.30 | 0.0008 | g | 2c3a5c 6c2c34 d8d0bc | cols=6 kind=6 weave=0.6 rough=0.95 | sweater golf
+Forest Camouflage | print | 0.80 | 0.0010 | mwdg | 4c5232 2e3a20 5c4630 1a1a16 | kind=5 weave=0.6 rough=0.95 | military uniform
+Desert Camouflage | print | 0.80 | 0.0010 | wdg | c0a47c a4865c 8c7048 d8c4a0 | kind=5 weave=0.6 rough=0.95 | military uniform
+Arctic Camouflage | print | 0.80 | 0.0010 | wdg | e0e4e8 b4bcc4 8c969e f0f2f4 | kind=5 weave=0.6 rough=0.95 | military uniform snow
+Digital Purple Camouflage | print | 0.80 | 0.0010 | g | 3a2050 6a3a8c 1c1028 a060c8 | kind=5 weave=0.6 rough=0.9 | scifi uniform
+Persian Red Carpet | pile | 0.60 | 0.0080 | wdgb | 5a1014 7c1c20 9c3230 | cols=110 rough=1 | rug floor
+Grey Carpet | pile | 0.60 | 0.0080 | wdgb | 56585c 6e7074 888a8e | cols=110 rough=1 | rug floor office
+Green Felt | pile | 0.40 | 0.0020 | g | 0e4a28 1a6238 2a7a4a | cols=128 rough=1 | billiard poker
+Wicker | weave | 0.30 | 0.0180 | mwdgo | 8a6234 a87c48 70502a | cols=16 rough=0.7 fuzz=0.6 | basket chair
+Carbon Fiber | weave | 0.10 | 0.0010 | gx | 0e0f11 2c2e32 1a1b1e | cols=32 kind=1 rough=0.22 fuzz=0 | car sport modern
+Chainmail | scales | 0.20 | 0.0120 | grx | 5c6066 848890 a8acb4 | cols=14 rows=20 metal=1 rough=0.35 keel=0 | armor medieval knight
+[Leather and Hide]
+Brown Leather | leather | 0.30 | 0.0040 | wdgox | 4a2814 6a3c20 8a5230 | rough=0.5 | bag armor belt
+Black Leather | leather | 0.30 | 0.0040 | wdgox | 0e0e0f 1a1a1c 28282a | rough=0.42 | jacket sofa
+Tan Leather | leather | 0.30 | 0.0040 | wdgox | a06c3c b88450 cc9c68 | rough=0.5 | saddle western
+Red Leather | leather | 0.30 | 0.0035 | wdgox | 5a0e10 7a181a 982a2a | rough=0.4 | sofa book
+White Leather | leather | 0.30 | 0.0035 | wdgo | c8c4bc d8d5ce e6e4de | rough=0.42 | sofa car
+Aged Leather | leather | 0.30 | 0.0060 | wdgx | 2e1a0e 5a381e 946438 | rough=0.7 crease=1 | book medieval
+Suede | pile | 0.30 | 0.0010 | wdg | 6e4a30 86603f 9c7650 | cols=120 rough=1 | shoe jacket
+Crocodile Skin | stones | 0.50 | 0.0200 | wdg | 2e3a1e 3e4c28 4e5c34 141a0c | cols=8 rows=11 gap=0.05 round=0.3 jitter=0.45 detail=0.3 rough=0.45 | reptile bag
+Snake Skin | scales | 0.30 | 0.0060 | wd | 5c5030 8c7c4a b8a870 2c2818 | cols=14 shape=1 rough=0.4 | reptile
+Green Dragon Scales | scales | 0.80 | 0.0400 | wdgb | 0e3a1c 1c5a2c 3c8a48 | cols=8 shape=1 keel=1 rough=0.4 | monster fantasy reptile
+Red Dragon Scales | scales | 0.80 | 0.0400 | wdgb | 3e0a0a 6e1414 a82a1e | cols=8 shape=1 keel=1 rough=0.4 | monster fantasy fire
+Black Dragon Scales | scales | 0.80 | 0.0400 | wdgb | 0c0c10 1c1c24 34343e | cols=8 shape=1 keel=1 rough=0.3 | monster fantasy
+Gold Dragon Scales | scales | 0.80 | 0.0400 | dgb | 8a5a14 c08a2c ecc05a | cols=8 shape=1 keel=1 rough=0.3 metal=1 | monster fantasy
+Fish Scales | scales | 0.30 | 0.0060 | w | 4a6a7c 7c9cac b8d0d8 | cols=12 rough=0.18 keel=0 metal=0.4 | fish mermaid
+Brown Fur | pile | 0.40 | 0.0250 | swdg | 2c1a0e 543620 80583a | cols=80 long=6 rough=1 | animal bear hair
+Grey Wolf Fur | pile | 0.40 | 0.0250 | swdg | 2c2c2e 5c5c5e 9a9a9a | cols=80 long=6 rough=1 | animal hair
+White Fur | pile | 0.40 | 0.0250 | wdg | a8a49c d4d0c8 f2f0ea | cols=80 long=6 rough=1 | animal polar rabbit
+Orange Fur | pile | 0.40 | 0.0250 | swdg | 7c3410 b05c20 dc8c40 | cols=80 long=6 rough=1 | animal fox
+Monster Skin | leather | 0.60 | 0.0200 | wdg | 3a4a2c 566a3c 7a8c54 | cols=20 crease=1 rough=0.55 | orc troll creature
+Zombie Skin | leather | 0.50 | 0.0100 | wdg | 4a5a4a 6e7a62 94987c | cols=26 crease=0.8 rough=0.6 | undead creature
+Elephant Skin | leather | 0.60 | 0.0200 | dg | 4a4644 625e5a 7a756f | cols=18 crease=1 rough=0.95 | animal rhino
+Alien Skin | bubbles | 0.50 | 0.0150 | w | 1c5a6a 2c7a80 4aa09a 183040 | cols=10 rough=0.25 | creature organic
+Bone | rough | 0.40 | 0.0060 | dgk | b8a888 ccbc9c dccfb4 e8dec8 | scale=4 detail=5 pits=1 contrast=0.6 rough=0.7 | skull skeleton ivory
+[Snow and Ice]
+Fresh Snow | rough | 2.0 | 0.030 | - | ccd6e4 e0e8f0 eef2f8 f8fafc | scale=3 detail=6 contrast=0.5 speck=0.5 rough=0.75 | winter
+Wind Snow | ripple | 2.0 | 0.030 | - | bcc8da d8e2ee ecf0f6 fafbfd | waves=6 rough=0.8 | winter drift
+Dirty Snow | rough | 2.0 | 0.040 | wg | 6c665e a8a49e d0d0ce e8eaec | scale=4 detail=6 speck=0.6 rough=0.85 | winter road
+Clear Ice | facets | 2.0 | 0.010 | sx | 4a7c9c 7cacc8 b0d4e4 e8f4f8 | cols=4 rough=0.08 | winter lake frozen
+Cracked Ice | cracked | 2.0 | 0.012 | sx | 5a8cac 84b4cc b4d8e6 eef6fa | cols=4 gap=0.012 rough=0.1 | winter lake frozen
+Glacier | rough | 3.0 | 0.120 | s | 2c5c80 5c94b4 9cc8dc e0f0f6 | ridge=0.8 scale=3 detail=6 rough=0.25 | cliff winter
+Frost | facets | 0.5 | 0.004 | - | 9cb8cc c4d8e4 e4eef4 ffffff | cols=14 rough=0.5 | winter window
+[Liquid and Lava]
+Water | water | 3.0 | 0.040 | - | 06263a 0e4a64 2a7c94 a4d8e0 | rough=0.05 | sea lake pool
+Tropical Water | water | 3.0 | 0.030 | - | 0a6a7c 1c9ca4 5cccc4 d8f8ec | rough=0.05 | sea pool caustics
+Swamp Water | water | 3.0 | 0.030 | - | 1a2210 2e3a1a 4a5428 7a7c44 | rough=0.12 | bog
+Blood | water | 1.0 | 0.020 | - | 2c0204 5a0608 8a0e10 b82420 | rough=0.08 | gore horror
+Toxic Slime | bubbles | 1.0 | 0.040 | - | 5ab01c 7cd02c a4ec4c 2c7010 | cols=6 rough=0.08 | acid poison radioactive
+Glowing Slime | water | 1.0 | 0.030 | - | 0c4a10 1c8c1c 5cdc34 d0ff8c | glow=0.8 rough=0.1 | acid radioactive magic
+Lava | cracked | 3.0 | 0.120 | - | 1a1210 2a1c18 3c2a24 ff5a10 | cols=5 gap=0.09 glow=1 rough=0.9 | volcano fire hot
+Molten Lava | water | 3.0 | 0.060 | - | 5a0c02 b82c04 f4780c ffe070 | glow=1 rough=0.4 | volcano fire hot
+Cooling Magma | cracked | 2.0 | 0.080 | - | 0e0c0c 1a1616 262020 e03808 | cols=8 gap=0.03 glow=0.9 rough=0.8 | volcano fire
+Magic Portal | water | 2.0 | 0.030 | - | 1c0a4a 4a1c9c 8c4ce4 e4c0ff | glow=1 rough=0.2 | energy fantasy
+Blue Plasma | water | 2.0 | 0.030 | - | 041c5a 0c4cb8 2c9cf4 c4f0ff | glow=1 rough=0.2 | energy scifi
+Chocolate | smooth | 0.3 | 0.002 | k | 2a140a 3c1e10 4e2a18 | rough=0.3 | food candy
+[Sci-fi]
+White Hull Panels | panel | 3.0 | 0.020 | dgxb | d4d6d8 c4c6ca e2e4e6 b0b4b8 2c9cf4 | rough=0.4 metal=0.2 | spaceship wall
+Grey Hull Panels | panel | 3.0 | 0.024 | dgxrb | 6c7076 7c8086 5c6066 8c9096 f49c2c | rough=0.42 | spaceship wall
+Dark Hull Panels | panel | 3.0 | 0.024 | dgxb | 24262a 303338 1c1e22 3c4046 f4401c | rough=0.4 | spaceship wall
+Lit Blue Panels | panel | 3.0 | 0.024 | dgx | 2a2e36 363c46 20242c 2c9cff | light=1 rough=0.35 | spaceship neon corridor
+Lit Red Panels | panel | 3.0 | 0.024 | dgx | 2a2628 362e30 201c1e ff3018 | light=1 rough=0.35 | spaceship neon alert
+Lit Green Panels | panel | 3.0 | 0.024 | dgx | 242c28 303a34 1c221e 30ff80 | light=1 rough=0.35 | spaceship neon alien
+Orange Industrial Panels | panel | 3.0 | 0.024 | dgxr | b8601c c87024 3c3e42 a05014 f4f4f0 | rough=0.5 metal=0.3 | machine robot mecha
+Military Panels | panel | 3.0 | 0.024 | mdgxr | 4a5038 565c42 3e442e 626848 f4c02c | rough=0.6 metal=0.3 | tank mecha
+Gold Panels | panel | 2.0 | 0.020 | dgx | b88a34 cca048 a07424 f4f0e0 | rough=0.28 metal=1 | temple alien luxury
+Hexagon Armor | hex | 0.8 | 0.020 | dgx | 2c3036 383d44 23262b 0c0e10 | cols=7 rough=0.35 metal=1 dome=0.2 | suit shield scifi
+White Hexagon Panels | hex | 1.2 | 0.012 | dgx | d8dade c8cace e4e6e8 4a4e54 | cols=5 rough=0.35 | scifi floor lab
+Green Circuit Board | circuit | 0.3 | 0.0010 | dgx | 0a3a1c 1c6a34 d0a040 | rough=0.4 | electronics computer
+Blue Circuit Board | circuit | 0.3 | 0.0010 | dgx | 0a1c3c 1c3c74 c8c8cc | rough=0.4 | electronics computer
+Neon Circuit | circuit | 0.6 | 0.0010 | x | 08080c 143c50 20e0ff | glow=1 rough=0.35 | tron cyberpunk
+Hazard Stripes | print | 1.0 | 0.0010 | dgxr | e8b010 161616 | cols=8 kind=4 weave=0 rough=0.5 | warning industrial yellow black
+Alien Hive | comb | 1.0 | 0.0800 | w | 2c1c2c 4a2c40 6c4458 0c060c | cols=6 jitter=0.6 wall=0.12 rough=0.3 | organic horror
+[Crystal and Gem]
+Amethyst | facets | 0.6 | 0.030 | d | 3a1460 6a2ca0 a05cd4 e0c0f8 | rough=0.08 | gem purple magic
+Emerald | facets | 0.6 | 0.030 | d | 043c20 0c6c3c 24a464 a8f0c8 | rough=0.06 | gem green
+Ruby | facets | 0.6 | 0.030 | d | 4a0410 8c0c20 d02840 ffb0b8 | rough=0.06 | gem red
+Sapphire | facets | 0.6 | 0.030 | d | 06124a 0c2c8c 2c5cd0 b0ccff | rough=0.06 | gem blue
+Diamond Crystal | facets | 0.6 | 0.030 | d | b0c4d0 d0e0e8 e8f2f6 ffffff | rough=0.03 | gem clear
+Topaz | facets | 0.6 | 0.030 | d | 7c3c04 c47414 f0ac3c ffe8b0 | rough=0.06 | gem amber
+Obsidian | facets | 0.8 | 0.030 | d | 060608 101014 1e1e24 4a4a54 | cols=4 rough=0.05 | volcanic glass black
+Glowing Blue Crystal | facets | 0.6 | 0.030 | - | 0c3c7c 1c74c8 5cbcf4 d8f8ff | glow=0.8 rough=0.1 | magic energy
+Glowing Purple Crystal | facets | 0.6 | 0.030 | - | 3c0c6c 7c24c8 b868f4 f4d8ff | glow=0.8 rough=0.1 | magic energy
+Turquoise | marble | 0.4 | 0.004 | dk | 1c8c8c 34a8a4 5cc4bc 3c2c1c | rough=0.25 scale=4 veins=1 | gem jewelry
+Jade | marble | 0.4 | 0.002 | k | 2c6c48 4c8c64 7cac84 c0dcc0 | rough=0.15 veins=0.5 | gem asia statue
+Lapis Lazuli | speckle | 0.4 | 0.002 | k | d0a84c e8ecf0 1c3c8c 14307c | rough=0.2 size=0.25 cols=26 | gem blue gold
+[Plastic and Paint]
+White Plastic | smooth | 0.5 | 0.0006 | dgx | dcdcda e4e4e2 ececea | rough=0.35 | toy appliance
+Black Plastic | smooth | 0.5 | 0.0010 | dgx | 121214 18181a 202022 | rough=0.42 peel=0.6 | device dashboard
+Red Plastic | smooth | 0.5 | 0.0006 | dgx | b01818 bc2020 c82c2c | rough=0.3 | toy
+Blue Plastic | smooth | 0.5 | 0.0006 | dgx | 144cb0 1c58bc 2864c8 | rough=0.3 | toy
+Yellow Plastic | smooth | 0.5 | 0.0006 | dgx | e0a80c e8b418 f0c02c | rough=0.3 | toy
+Green Plastic | smooth | 0.5 | 0.0006 | dgx | 188c34 20983c 2ca448 | rough=0.3 | toy
+Black Rubber | smooth | 0.4 | 0.0020 | dgk | 141415 1a1a1b 222223 | rough=0.92 peel=1 | tire seal
+Red Car Paint | smooth | 1.0 | 0.0002 | dgx | 8c0810 a80c18 c01824 | rough=0.14 flake=1 metal=0.4 | vehicle metallic
+Blue Car Paint | smooth | 1.0 | 0.0002 | dgx | 081c5c 0c2c84 1840a8 | rough=0.14 flake=1 metal=0.4 | vehicle metallic
+Black Car Paint | smooth | 1.0 | 0.0002 | dgx | 08080a 0e0e12 16161c | rough=0.1 flake=0.8 metal=0.4 | vehicle metallic
+Silver Car Paint | smooth | 1.0 | 0.0002 | dgx | 8c9094 a0a4a8 b4b8bc | rough=0.18 flake=1 metal=0.7 | vehicle metallic
+White Porcelain | smooth | 0.5 | 0.0002 | gk | e6e6e2 eeeeea f4f4f2 | rough=0.07 | ceramic vase
+Celadon Glaze | smooth | 0.5 | 0.0010 | gk | 7ca088 90b098 a4c0aa | rough=0.1 peel=0.4 | ceramic vase asia
+Glitter Pink | smooth | 0.3 | 0.0010 | - | c83c84 dc5498 f078b4 | rough=0.3 flake=2 metal=0.6 | toy fashion
+Bubble Wrap | bubbles | 0.3 | 0.0080 | dg | c8d4dc d8e2e8 e4ecf0 b8c4cc | cols=8 rough=0.12 | packaging
+[Paper and Food]
+White Paper | rough | 0.3 | 0.0004 | wdgb | dedbd2 e8e5dd eeece6 f4f3ee | scale=8 detail=5 contrast=0.3 rough=0.95 | book letter
+Old Parchment | rough | 0.4 | 0.0010 | wdgb | a07c48 c09c64 d4b480 e0c698 | scale=3 detail=6 contrast=0.9 rough=0.95 | map scroll medieval
+Cardboard | corrugated | 0.3 | 0.0010 | wdgob | 9c7448 ac8456 bc9466 | cols=40 rough=0.95 metal=0 | box packaging
+Cork | speckle | 0.4 | 0.0040 | wdg | 6c4424 c89c64 8c5c34 b0845a | cols=30 rough=0.95 size=0.5 | board bottle
+Emmental Cheese | bubbles | 0.3 | 0.0400 | - | d89c30 e0a83c c88c24 f0c860 | holes=1 cols=4 rough=0.5 | food
+Honeycomb | comb | 0.2 | 0.0200 | - | b06c10 d8942c f0b84c 7c3c04 | cols=9 rough=0.25 | food bee hive
+Bread Crust | rough | 0.3 | 0.0100 | b | 6c3410 a05c24 c8843c e0ac64 | scale=5 detail=6 pits=0.8 rough=0.85 | food
+Biscuit | rough | 0.2 | 0.0040 | b | b07c3c c8944c d8a860 e4bc7c | scale=10 detail=4 pits=1.2 contrast=0.5 rough=0.95 | food cookie
+Pink Frosting | ripple | 0.3 | 0.0150 | - | d86c94 e888a8 f4a8c0 fcc8d8 | waves=6 rough=0.35 bend=0.6 | food cake candy
+Watermelon Rind | print | 0.6 | 0.0010 | - | 2c5c24 7cac4c 1c4418 98c064 | kind=5 weave=0 rough=0.35 | food fruit

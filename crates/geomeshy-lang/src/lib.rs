@@ -12,6 +12,7 @@
 //! const NOTES = ["what changed"];
 //! const VIEWS = ["front", "side", "three_quarter"];
 //! const MATERIALS = #{ base: #{ metallic: 0.7, roughness: 0.3 } };
+//! const TEXTURES = #{ base: #{ material: "brushed-steel", scale: 1.0 } };  // docs/materials.md
 //! const RIG = #{ joints: #{ arm: #{ parent: "base", pivot: [0, 0.2, 0] } }, animations: [] };
 //!
 //! fn build() { box(0.6, 0.2, 0.5).move(0, 0.1, 0).named("base") }
@@ -32,6 +33,7 @@ use std::time::{Duration, Instant};
 use rhai::{Dynamic, Engine, Scope, AST};
 use serde_json::Value;
 
+use geomeshy_materials::{pick, Use};
 use geomeshy_mesh::Mesh;
 
 mod api;
@@ -56,6 +58,8 @@ pub struct Meta {
     pub rig: Option<Value>,
     /// Camera, ground, lights and materials for `geomeshy beauty` (docs/scene.md).
     pub scene: Option<Value>,
+    /// Library materials on parts (docs/materials.md).
+    pub textures: Vec<Use>,
 }
 
 /// A built model.
@@ -158,6 +162,10 @@ fn read_meta(scope: &Scope) -> Result<Meta, String> {
         scene: scope_value(scope, "SCENE")
             .map(|d| to_json(&d))
             .transpose()?,
+        textures: match scope_value(scope, "TEXTURES") {
+            Some(d) => geomeshy_materials::uses(&to_json(&d)?)?,
+            None => Vec::new(),
+        },
     })
 }
 
@@ -361,6 +369,12 @@ fn run_variant(
     } else {
         None
     };
+    let mut mesh = mesh;
+    let layers: Vec<String> = mesh.layers().into_iter().map(|l| l.0).collect();
+    if let Some(u) = meta.textures.iter().find(|u| !layers.iter().any(|l| u.covers(l))) {
+        return Err(format!("TEXTURES: the model has no part \"{}\"; parts: {}", u.part, layers.join(", ")));
+    }
+    dress(&mut mesh, &meta.textures);
     Ok(Model {
         mesh,
         meta,
@@ -370,6 +384,19 @@ fn run_variant(
         asset,
         data,
     })
+}
+
+/// Give textured layers the mean color of their material: what renders and formats without
+/// textures show, and what makes a change of material count as a change of the part.
+pub fn dress(mesh: &mut Mesh, uses: &[Use]) {
+    if uses.is_empty() {
+        return;
+    }
+    for g in mesh.grp() {
+        if let Some(u) = pick(uses, &g.name) {
+            mesh.c[g.start..g.end].fill(u.color());
+        }
+    }
 }
 
 /// Evaluate an expression or script and return the mesh it produces (for quick

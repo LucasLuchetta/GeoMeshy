@@ -12,6 +12,8 @@ use geomeshy_mesh::{q5, Mesh};
 use serde_json::{json, Map, Value};
 
 pub mod assets;
+pub mod audit;
+pub mod texture;
 pub mod viewer;
 pub mod skin;
 mod atlas;
@@ -19,6 +21,7 @@ pub use atlas::{to_textured_glb, Atlas};
 pub use skin::{to_skinned_glb,to_animated_glb};
 
 pub use assets::{enrich_glb, pack_glb, unpack_glb};
+pub use texture::{texture_glb, texture_glb_at};
 pub use viewer::html;
 
 #[derive(Debug)]
@@ -110,6 +113,12 @@ fn linear(c: [f64; 3]) -> [f64; 3] {
     c.map(|x| x.clamp(0.0, 1.0).powf(2.2))
 }
 
+/// A direction of length 1. A face without area has none, and glTF does not allow zero: up.
+fn unit(v: Vec3) -> Vec3 {
+    let l = v.length();
+    if l < 1e-12 { Vec3::new(0.0, 1.0, 0.0) } else { v / l }
+}
+
 /// Welded, area-weighted normals and color blending for a smooth layer.
 fn smooth_arrays(m: &Mesh, idx: &[usize]) -> (Vec<Vec3>, Vec<Vec3>, Vec<[f64; 3]>) {
     let mut ids: HashMap<[i64; 3], usize> = HashMap::new();
@@ -152,7 +161,7 @@ fn smooth_arrays(m: &Mesh, idx: &[usize]) -> (Vec<Vec3>, Vec<Vec3>, Vec<[f64; 3]
         for &vi in &m.f[i] {
             let k = weld[vi as usize];
             p.push(pos[k]);
-            n.push(nrm[k] / nrm[k].length().max(1e-12));
+            n.push(unit(nrm[k]));
             let ww = w[k].max(1e-12);
             c.push(linear([col[k][0] / ww, col[k][1] / ww, col[k][2] / ww]));
         }
@@ -182,7 +191,7 @@ pub fn corner_arrays(m: &Mesh, layer: &str, idx: &[usize]) -> (Vec<Vec3>, Vec<Ve
         let cross = m.face_cross(i);
         for v in m.tri(i) {
             p.push(v);
-            n.push(cross / cross.length().max(1e-12));
+            n.push(unit(cross));
             c.push(linear(m.c[i]));
         }
     }

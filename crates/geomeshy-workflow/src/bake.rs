@@ -120,11 +120,7 @@ pub fn bake_model(path: &Path, out: &Path, o: &BakeOptions, hidden: Option<&Hidd
         return Err(format!("{}: build_high() returned an empty mesh", path.display()));
     }
     let b = bake(&low, &detail, &spaces, o)?;
-    let base = match &model.asset {
-        Some(a) => a.glb(),
-        None => geomeshy_export::enrich_glb(&model.mesh, model.meta.materials.as_ref(), model.meta.rig.as_ref())
-            .map_err(|e| e.to_string())?,
-    };
+    let base = crate::model_glb(&model)?;
     let glb = textured_glb(&base, &low, &b)?;
     std::fs::create_dir_all(out).map_err(io(out))?;
     let name = stem(path);

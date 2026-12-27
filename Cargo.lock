@@ -161,6 +161,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826"
 
 [[package]]
+name = "errno"
+version = "0.3.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776"
+dependencies = [
+ "libc",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "fdeflate"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -191,6 +201,16 @@ name = "font8x8"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "875488b8711a968268c7cf5d139578713097ca4635a76044e8fe8eedf831d07e"
+
+[[package]]
+name = "fs4"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ef21c1191fc66f6f0b6d38ce4b22d589e42980abb4e27bb6c94e4ff4076d5a"
+dependencies = [
+ "rustix",
+ "windows-sys 0.101.0",
+]
 
 [[package]]
 name = "futures-core"
@@ -256,9 +276,12 @@ dependencies = [
  "geomeshy-core",
  "geomeshy-export",
  "geomeshy-lang",
+ "geomeshy-materials",
  "geomeshy-mcp",
  "geomeshy-mesh",
+ "geomeshy-project",
  "geomeshy-render",
+ "geomeshy-service",
  "geomeshy-validation",
  "geomeshy-workflow",
  "serde_json",
@@ -281,6 +304,7 @@ name = "geomeshy-export"
 version = "0.1.0"
 dependencies = [
  "geomeshy-core",
+ "geomeshy-materials",
  "geomeshy-mesh",
  "serde_json",
 ]
@@ -292,6 +316,7 @@ dependencies = [
  "geomeshy-asset",
  "geomeshy-core",
  "geomeshy-curves",
+ "geomeshy-materials",
  "geomeshy-mesh",
  "geomeshy-procedural",
  "geomeshy-sdf",
@@ -302,12 +327,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "geomeshy-materials"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "serde_json",
+]
+
+[[package]]
 name = "geomeshy-mcp"
 version = "0.1.0"
 dependencies = [
  "geomeshy-bake",
  "geomeshy-export",
  "geomeshy-lang",
+ "geomeshy-materials",
+ "geomeshy-project",
  "geomeshy-render",
  "geomeshy-validation",
  "geomeshy-workflow",
@@ -330,12 +365,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "geomeshy-project"
+version = "0.1.0"
+dependencies = [
+ "fs4",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "geomeshy-render"
 version = "0.1.0"
 dependencies = [
  "font8x8",
  "geomeshy-core",
  "geomeshy-export",
+ "geomeshy-materials",
  "geomeshy-mesh",
  "gif",
  "png",
@@ -348,6 +393,16 @@ version = "0.1.0"
 dependencies = [
  "geomeshy-core",
  "geomeshy-mesh",
+]
+
+[[package]]
+name = "geomeshy-service"
+version = "0.1.0"
+dependencies = [
+ "geomeshy-materials",
+ "geomeshy-project",
+ "getrandom",
+ "serde_json",
 ]
 
 [[package]]
@@ -380,11 +435,12 @@ dependencies = [
  "geomeshy-core",
  "geomeshy-export",
  "geomeshy-lang",
+ "geomeshy-materials",
  "geomeshy-mesh",
+ "geomeshy-project",
  "geomeshy-render",
  "geomeshy-validation",
  "serde_json",
- "sha2",
 ]
 
 [[package]]
@@ -445,9 +501,15 @@ dependencies = [
 
 [[package]]
 name = "libc"
-version = "0.2.191"
+version = "0.2.192"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65cd87c9a6d60536580b316ad985726104730a5151c99845f2490428ef91240a"
+checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
+
+[[package]]
+name = "linux-raw-sys"
+version = "0.12.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
 
 [[package]]
 name = "memchr"
@@ -570,6 +632,19 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "rustix"
+version = "1.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "78fc28619c8989d5a51b5e9d2aa50debdfbb0ede0659b117f31a1bf800072f51"
+dependencies = [
+ "bitflags 2.13.2",
+ "errno",
+ "libc",
+ "linux-raw-sys",
+ "windows-sys 0.101.0",
 ]
 
 [[package]]
@@ -786,6 +861,36 @@ name = "weezl"
 version = "0.1.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
+
+[[package]]
+name = "windows-link"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5"
+
+[[package]]
+name = "windows-link"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4e57b2aae53a240c62b65069a63eaf8d5fa747f5d0d8e670c5210a98847bce4"
+
+[[package]]
+name = "windows-sys"
+version = "0.61.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ae137229bcbd6cdf0f7b80a31df61766145077ddf49416a728b02cb3921ff3fc"
+dependencies = [
+ "windows-link 0.2.1",
+]
+
+[[package]]
+name = "windows-sys"
+version = "0.101.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eed2df9f5f458664c87437f6758f0d93085b06433bf66b2b84c23c19f3d2012c"
+dependencies = [
+ "windows-link 0.101.0",
+]
 
 [[package]]
 name = "zerocopy"

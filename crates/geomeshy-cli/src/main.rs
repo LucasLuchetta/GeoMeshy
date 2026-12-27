@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use geomeshy_render::photo::{gif, photo, PhotoOptions};
 use geomeshy_render::{beauty, pixel, render, view_angles, RenderOptions, Style};
 use geomeshy_validation::{critic, quality};
-use geomeshy_workflow::{build, default_out, read_json, studio, summary, Run};
+use geomeshy_workflow::{default_out, deliver, read_json, studio, summary, tracked, Run};
 use serde_json::{json, Value};
 
 const HELP: &str = "geomeshy — the 3D geometry engine built for AI agents
@@ -52,9 +52,18 @@ USAGE
       detailed version of the model in the same file: fn build_high().
   geomeshy api [TEXT]
       Exact signatures of the script API, all of it or what matches TEXT.
+  geomeshy check <file.glb>
+      Read a GLB the way an engine would and list errors and warnings as JSON.
+  geomeshy materials [--query TEXT] [--category NAME] [--finish NAME] [--out SHEET.png]   native PBR materials
   geomeshy tools [--query TEXT]
       Discover native Rhai capabilities, source locations and example recipes.
   geomeshy mcp --workspace <dir> [--allow-build]
+  geomeshy studio [dir] [--port N] [--no-open]
+      GeoMeshy Studio in the browser: follow agents live, inspect models and versions.
+      Listens only on this computer. The desktop application needs no port.
+  geomeshy project init [dir] [--name TEXT]
+      Keep every build of this folder as a version and show it in the Studio.
+  geomeshy project status [dir]
   geomeshy --version | --help
 ";
 
@@ -154,13 +163,17 @@ fn cmd_build(a: &Args) -> Result<ExitCode, String> {
         return Err("build: give at least one model file".into());
     }
     let mut failed = false;
+    // Codex, scripts and people that use the CLI are followed like MCP agents.
+    let name = std::env::var("GEOMESHY_AGENT").unwrap_or_else(|_| "cli".into());
+    let actor = geomeshy_project::Actor::new(&name, "cli");
     for p in &a.pos {
         let path = Path::new(p);
         let out = a
             .one("out")
             .map(PathBuf::from)
             .unwrap_or_else(|| default_out(path));
-        match build(path, &out) {
+        let store = geomeshy_project::Store::find(path);
+        match tracked::build(tracked::begin(store.as_ref(), &actor, "build", Some(path)), path, &out) {
             Ok((_, rep)) => {
                 println!("{}", summary(path, &rep, &out));
                 failed |= rep["checks"]
@@ -468,14 +481,10 @@ fn variants(sets: &[String], count: Option<usize>) -> Result<Vec<Vec<(String, f6
     let sampled = count.is_some() || all.iter().any(|v| matches!(v.1, Values::Range(..)));
     let mut out = vec![Vec::new()];
     if sampled {
-        // Additive recurrence: low-discrepancy and the same on every run.
-        let mut g = 1.5f64;
-        for _ in 0..40 {
-            g = (1.0 + g).powf(1.0 / (all.len() as f64 + 1.0));
-        }
+        let spread = geomeshy_project::spread(all.len());
         out = (0..count.unwrap_or(12))
             .map(|i| {
-                let at = |k: usize| (0.5 + (i + 1) as f64 * g.powi(-(k as i32 + 1))).fract();
+                let at = |k: usize| spread(i, k);
                 all.iter()
                     .enumerate()
                     .map(|(k, (n, v))| {
@@ -730,10 +739,36 @@ fn cmd_critic(a: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+fn cmd_check(a: &Args) -> Result<ExitCode, String> {
+    a.check(&[])?;
+    let [file] = a.pos.as_slice() else { return Err("check: give one .glb file".into()) };
+    let r = deliver::check_file(Path::new(file))?;
+    print_json(&r);
+    Ok(if r["ok"] == json!(true) { ExitCode::SUCCESS } else { ExitCode::FAILURE })
+}
+
 fn cmd_tools(a: &Args) -> Result<ExitCode, String> {
     a.check(&["query"])?;
     if !a.pos.is_empty() { return Err("tools: use --query TEXT".into()); }
     print_json(&geomeshy_lang::discovery::discover(a.one("query").unwrap_or("")));
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Names of the native materials, and a picture of the first ones with `--out`.
+fn cmd_materials(a: &Args) -> Result<ExitCode, String> {
+    a.check(&["query", "category", "finish", "out"])?;
+    let found = geomeshy_materials::search(a.one("query").unwrap_or(""), a.one("category"), a.one("finish"));
+    if found.is_empty() {
+        return Err(format!("no material found; categories: {}; finishes: plain, {}", geomeshy_materials::categories().join(", "), geomeshy_materials::finishes().join(", ")));
+    }
+    for m in &found {
+        println!("{:<36} {:<18} {} m", m.id, m.category, m.meters);
+    }
+    if let Some(out) = a.one("out") {
+        let first = &found[..found.len().min(64)];
+        std::fs::write(out, geomeshy_materials::sheet(first, 8, 160)).map_err(|e| format!("{out}: {e}"))?;
+        println!("{out}: the first {} in this order, 8 in each row", first.len());
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -743,6 +778,86 @@ fn cmd_mcp(a: &Args) -> Result<ExitCode, String> {
     let srv = geomeshy_mcp::Server::new(Path::new(ws), a.has("allow-build"))?;
     srv.serve(std::io::stdin().lock(), std::io::stdout().lock())
         .map_err(|e| e.to_string())?;
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_project(a: &Args) -> Result<ExitCode, String> {
+    use geomeshy_project::{Actor, Operation, Store};
+    a.check(&["name", "project", "operation", "version", "values", "textures", "out", "profile", "to", "overwrite", "force"])?;
+    let dir = || Path::new(a.pos.get(1).map_or(".", String::as_str));
+    match a.pos.first().map(String::as_str) {
+        Some("init") => print_json(&Store::init(dir(), a.one("name"))?.state()?),
+        Some("status") => print_json(&Store::open(dir()).map_err(|e| format!("not a project ({e}); run geomeshy project init"))?.state()?),
+        // Started by the Studio, one process for each build.
+        Some("worker") => {
+            let [_, model] = a.pos.as_slice() else { return Err("project worker: give one model".into()) };
+            let store = Store::open(Path::new(a.one("project").ok_or("give --project")?))?;
+            let id = a.one("operation").ok_or("give --operation")?;
+            let op = Operation::adopt(&store, &Actor::new("GeoMeshy Studio", "studio"), id)?;
+            let out = store.scratch(id)?;
+            let r = if matches!(op.record()["type"].as_str(), Some("variant" | "adjust")) {
+                tracked::variant(op, &out)
+            } else {
+                tracked::build(Some(op), Path::new(model), &out).map(drop)
+            };
+            let _ = std::fs::remove_dir_all(&out);
+            r?;
+        }
+        // Also started by the Studio: geometry of a version with other values. The folder is
+        // private to the caller, who removes it.
+        Some("try") => {
+            let store = Store::open(Path::new(a.one("project").ok_or("give --project")?))?;
+            let (version, out) = (a.one("version").ok_or("give --version")?, Path::new(a.one("out").ok_or("give --out")?));
+            let write = |name: &str, bytes: &[u8]| std::fs::write(out.join(name), bytes).map_err(|e| format!("{name}: {e}"));
+            match a.one("values") {
+                Some(v) => {
+                    let values: Value = serde_json::from_str(v).map_err(|e| format!("--values: {e}"))?;
+                    let textures = a.one("textures").map(serde_json::from_str::<Value>).transpose().map_err(|e| format!("--textures: {e}"))?;
+                    let (glb, info) = tracked::trial(&store, version, &values, textures.as_ref(), &out.join("source"))?;
+                    write("model.glb", &glb)?;
+                    write("info.json", info.to_string().as_bytes())?;
+                }
+                None => tracked::influence(&store, version, &out.join("source"), std::time::Duration::from_secs(20), |v| write("info.json", v.to_string().as_bytes()))?,
+            }
+        }
+        // Report and export of a stored version. The answer goes to the folder of the caller.
+        Some(kind @ ("quality" | "export")) => {
+            let store = Store::open(Path::new(a.one("project").ok_or("give --project")?))?;
+            let (version, out) = (a.one("version").ok_or("give --version")?, Path::new(a.one("out").ok_or("give --out")?));
+            let r = if kind == "quality" {
+                deliver::quality(&store, version)?
+            } else {
+                let e = deliver::Export { version, profile: a.one("profile").ok_or("give --profile")?, folder: a.one("to"), overwrite: a.has("overwrite"), force: a.has("force") };
+                deliver::export(&store, &Actor::new("GeoMeshy Studio", "studio"), &e, &out.join("source"))?
+            };
+            std::fs::write(out.join("info.json"), r.to_string()).map_err(|e| e.to_string())?;
+        }
+        _ => return Err("project: geomeshy project <init|status> [dir]".into()),
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn cmd_studio(a: &Args) -> Result<ExitCode, String> {
+    a.check(&["port", "no-open"])?;
+    let port = u16::try_from(whole(a, "port", 0)?).map_err(|_| "--port: 0 to 65535")?;
+    let dir = a.pos.first().map(|d| std::fs::canonicalize(d).map_err(|e| format!("{d}: {e}"))).transpose()?;
+    let engine = std::env::current_exe().ok().or_else(geomeshy_service::find_engine);
+    let service = std::sync::Arc::new(geomeshy_service::Service::new(engine, None));
+    let server = geomeshy_service::http::Loopback::bind(port)?;
+    let url = server.url(dir.map(|d| d.display().to_string()).as_deref());
+    // The address carries the access token: do not share it.
+    println!("GeoMeshy Studio: {url}\nStop with Ctrl+C.");
+    if !a.has("no-open") {
+        let (cmd, args): (&str, &[&str]) = if cfg!(windows) {
+            ("rundll32", &["url.dll,FileProtocolHandler"])
+        } else if cfg!(target_os = "macos") {
+            ("open", &[])
+        } else {
+            ("xdg-open", &[])
+        };
+        let _ = std::process::Command::new(cmd).args(args).arg(&url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
+    }
+    server.serve(service);
     Ok(ExitCode::SUCCESS)
 }
 
@@ -795,6 +910,8 @@ fn run() -> ExitCode {
         _ => {
             let switches: &[&str] = match cmd.as_str() {
                 "mcp" => &["allow-build"],
+                "studio" => &["no-open"],
+                "project" => &["overwrite", "force"],
                 "photo" | "turntable" | "vary" => &["no-floor"],
                 "bake" => &["remove-hidden", "ao-in-color"],
                 _ => &[],
@@ -817,7 +934,11 @@ fn run() -> ExitCode {
                 "bake" => cmd_bake(&a),
                 "api" => cmd_api(&a),
                 "tools" => cmd_tools(&a),
+                "materials" => cmd_materials(&a),
+                "check" => cmd_check(&a),
                 "mcp" => cmd_mcp(&a),
+                "project" => cmd_project(&a),
+                "studio" => cmd_studio(&a),
                 _ => Err(format!("unknown command {cmd}; see geomeshy --help")),
             })
         }

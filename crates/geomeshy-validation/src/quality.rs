@@ -95,12 +95,13 @@ impl Default for Scope {
     }
 }
 
-const SAME_KEYS: [&str; 7] = [
+const SAME_KEYS: [&str; 8] = [
     "fingerprint",
     "smooth",
     "metal",
     "glow",
     "material",
+    "texture",
     "joint",
     "animation_tracks",
 ];

@@ -7,10 +7,12 @@ repository.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+geomeshy-materials.workspace = true
 geomeshy-validation.workspace = true
 geomeshy-export.workspace = true
 geomeshy-bake.workspace = true
 geomeshy-render.workspace = true
 geomeshy-workflow.workspace = true
 geomeshy-lang.workspace = true
+geomeshy-project.workspace = true
 serde_json.workspace = true

@@ -11,6 +11,7 @@ name = "geomeshy"
 path = "src/main.rs"
 
 [dependencies]
+geomeshy-materials.workspace = true
 geomeshy-core.workspace = true
 geomeshy-mesh.workspace = true
 geomeshy-export.workspace = true
@@ -20,4 +21,6 @@ geomeshy-validation.workspace = true
 geomeshy-lang.workspace = true
 geomeshy-workflow.workspace = true
 geomeshy-mcp.workspace = true
+geomeshy-project.workspace = true
+geomeshy-service = { workspace = true, features = ["http"] }
 serde_json.workspace = true
