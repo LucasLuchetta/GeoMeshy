@@ -167,11 +167,16 @@ export function Inspector(p: {
   useEffect(() => {
     let live = true;
     if (!asset) setVersions([]);
-    else rpc<Version[]>("asset.versions", { project, asset: asset.id }).then((v) => live && setVersions(v.reverse()), p.onError);
+    else rpc<Version[]>("asset.versions", { project, asset: asset.id }).then((v) => {
+        if (!live) return;
+        setVersions(v.reverse());
+        // The old version on screen was deleted.
+        if (shown?.kind === "version" && asset.version && !v.some((x) => x.id === shown.version)) p.onVersion(asset, asset.version);
+      }, p.onError);
     return () => {
       live = false;
     };
-  }, [project, asset?.id, asset?.current]);
+  }, [project, asset?.id, asset?.modified]);
 
   const id = shown?.kind === "version" ? shown.version : null;
   useEffect(() => {

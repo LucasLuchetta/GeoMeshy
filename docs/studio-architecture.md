@@ -115,6 +115,10 @@ older model, adds almost nothing. Complete GLBs were chosen over geometry differ
 version stays readable without replaying others. Files a model imports are stored with it. Previews
 are kept for the last 12 operations. `.geomeshy` ignores itself in Git.
 
+Deleting moves records to `.geomeshy/trash` and can be undone. Emptying the trash deletes them and
+every object that no remaining version mentions. Versions store their objects under the project lock,
+so a build cannot lose content to it, and one unreadable version record stops the whole operation.
+
 ## Rendering
 
 - One frame is drawn when something changes. An idle window draws nothing.

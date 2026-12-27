@@ -50,6 +50,9 @@ fn permissions_stay_out_of_the_project() {
     assert_eq!(build(&s).unwrap_err().code, "permission");
     s.call("project.permit", &json!({"project": p, "permission": "build", "allow": true})).unwrap();
     assert!(s.call("project.permit", &json!({"project": p, "permission": "all", "allow": true})).is_err());
+    assert_eq!(s.call("storage.list", &json!({"project": p})).unwrap()["assets"], json!([]));
+    assert!(s.call("storage.trash", &json!({"project": p, "asset": "../../a", "what": "all"})).is_err());
+    assert!(s.call("storage.trash", &json!({"project": p, "asset": "a", "what": "everything"})).is_err());
     for bad in ["../x.geo", "/etc/passwd", "none.geo"] {
         assert!(s.call("model.build", &json!({"project": p, "model": bad})).is_err());
     }

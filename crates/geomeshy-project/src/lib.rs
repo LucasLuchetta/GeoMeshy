@@ -13,6 +13,7 @@
 //!   operations/<id>.json    what is running or ran, with a heartbeat
 //!   agents/<id>.json        live agent sessions, with a heartbeat
 //!   objects/<aa>/<sha256>   content-addressed sources, GLBs, sheets and reports
+//!   trash/                  deleted records, until the trash is emptied
 //!   previews/<op>.glb       latest unfinished or preview geometry; pruned
 //!   journal/<n>.jsonl       append-only events
 //! ```
@@ -22,6 +23,7 @@
 mod files;
 mod models;
 mod operation;
+mod storage;
 mod store;
 mod validation;
 

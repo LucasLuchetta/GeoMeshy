@@ -151,6 +151,10 @@ impl Store {
         &self.root
     }
 
+    pub(crate) fn dir(&self) -> &Path {
+        &self.dir
+    }
+
     pub fn project(&self) -> Result<Value, String> {
         read_json(&self.dir.join("project.json"))
     }
@@ -268,7 +272,7 @@ impl Store {
     }
 
     /// Store content once; equal content shares one file.
-    pub fn put_object(&self, bytes: &[u8]) -> Result<String, String> {
+    pub(crate) fn put_object(&self, bytes: &[u8]) -> Result<String, String> {
         let sha = sha256_hex(bytes);
         let p = self.object_path(&sha)?;
         if !p.is_file() {
@@ -355,6 +359,8 @@ impl Store {
     /// Record a build. A build identical to the current version returns that version and
     /// `false`: rebuilding does not add noise to the history.
     pub fn record_version(&self, input: VersionInput) -> Result<(Value, bool), String> {
+        // Also around the objects: emptying the trash removes those without a version.
+        let _lock = self.lock()?;
         let source = self.put_object(&input.source)?;
         let mut files = Map::new();
         for (k, bytes) in &input.files {
@@ -364,9 +370,8 @@ impl Store {
         for (path, bytes) in &input.imports {
             imports.push(json!({"path": path, "object": self.put_object(bytes)?}));
         }
-        let _lock = self.lock()?;
         let now = rfc3339(millis());
-        let known = self.asset_of(&input.model);
+        let known = self.asset_of(&input.model).or_else(|| self.deleted_asset_of(&input.model));
         let created = known.is_none();
         let mut asset = known.unwrap_or_else(|| {
             json!({"id": new_id("ast"), "name": input.title, "category": "", "model": input.model, "created": now,
@@ -393,6 +398,7 @@ impl Store {
         asset["modified"] = json!(now);
         let asset_id = asset["id"].as_str().unwrap_or_default().to_string();
         write_json(&self.record_path("assets", &asset_id, "ast")?, &asset)?;
+        self.revived(&asset_id)?;
         let refs = json!({"asset": asset_id, "version": id, "operation": input.operation});
         self.emit(if created { "asset.created" } else { "asset.updated" }, refs.clone(), json!({"model": input.model, "number": number}))?;
         self.emit("asset.validation.completed", refs, v["validation"].clone())?;

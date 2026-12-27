@@ -171,6 +171,15 @@ dialog .tabs { background: var(--ground); margin: 14px 0 10px; flex-wrap: wrap; 
 .code pre { margin: 0; padding: 12px 84px 12px 12px; border-radius: 6px; background: var(--ground); font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow-y: auto; }
 .code button { position: absolute; top: 8px; right: 8px; }
 .check { display: flex; gap: 8px; align-items: baseline; }
+.storage h3 { display: flex; align-items: center; justify-content: space-between; }
+.storage ul { max-height: 38vh; overflow-y: auto; scrollbar-width: thin; margin-top: 10px; }
+.storage li { display: flex; align-items: center; gap: 14px; padding: 7px 0; }
+.storage .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.storage small { display: block; color: var(--soft); }
+.storage .size { flex: none; width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
+.storage .actions { flex: none; display: flex; gap: 6px; justify-content: flex-end; width: 296px; flex-wrap: wrap; }
+.meter { display: block; height: 3px; margin-top: 4px; border-radius: 2px; background: var(--raised); }
+.meter span { display: block; height: 100%; border-radius: 2px; background: var(--soft); }
 .agent { display: flex; align-items: center; gap: 8px; }
 .toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%); max-width: min(640px, 90vw); padding: 10px 14px; border-radius: 7px; background: var(--bad); color: #fff; z-index: 9; white-space: pre-wrap; max-height: 40vh; overflow: auto; }
 

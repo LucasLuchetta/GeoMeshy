@@ -121,6 +121,22 @@ impl Service {
                 Ok(self.config.permissions(s.root()))
             }
             "project.usage" => Ok(json!({"store": self.store(p)?.disk_usage(), "service": resident_memory()})),
+            "storage.list" => Ok(self.store(p)?.storage()),
+            "storage.trash" => {
+                let only_old = match text(p, "what")? {
+                    "old" => true,
+                    "all" => false,
+                    _ => return Err("\"what\" is \"old\" or \"all\"".into()),
+                };
+                self.store(p)?.trash(text(p, "asset")?, only_old)?;
+                Ok(json!(true))
+            }
+            "storage.restore" => {
+                self.store(p)?.restore(text(p, "asset")?)?;
+                Ok(json!(true))
+            }
+            "storage.empty_trash" => Ok(json!(self.store(p)?.empty_trash()?)),
+            "storage.clear_previews" => Ok(json!(self.store(p)?.clear_previews()?)),
             "events.wait" => self.wait(p),
             "asset.versions" => Ok(json!(self.store(p)?.versions(text(p, "asset")?))),
             "asset.update" => Ok(self.store(p)?.update_asset(text(p, "asset")?, p["name"].as_str(), p["category"].as_str())?),

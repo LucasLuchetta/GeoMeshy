@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { desktop, pickFolder, requestedProject, rpc } from "./api";
-import { Confirm, Connect } from "./dialogs";
+import { Confirm, Connect, StorageDialog } from "./dialogs";
 import { bytes, t } from "./i18n";
 import { Activity, AssetList, describe, Inspector, PartList } from "./panels";
 import { latest, result, running, versionOf, type Shown } from "./shown";
@@ -130,7 +130,7 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
   const [parts, setParts] = useState<PartInfo[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [hidden, setHidden] = useState(new Set<string>());
-  const [dialog, setDialog] = useState<"connect" | null>(null);
+  const [dialog, setDialog] = useState<"connect" | "storage" | null>(null);
   const [asking, setAsking] = useState<string | null>(null);
   const [activity, setActivity] = useState(false);
   const [usage, setUsage] = useState("");
@@ -157,6 +157,7 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
   useEffect(() => {
     if (!live || !state) return;
     const next = latest(state);
+    if (!next && shown && shown.kind !== "file") setShown(null);
     if (next && (next.glb !== shown?.glb || next.kind !== shown?.kind)) setShown(next);
   }, [state, live]);
 
@@ -166,6 +167,12 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
     setSelected(null);
     setHidden(new Set());
   }, [subject]);
+
+  // What is on screen may have been deleted.
+  useEffect(() => {
+    if (!state || live || !shown || shown.kind === "file" || !shown.asset) return;
+    if (!state.assets.some((a) => a.id === shown.asset)) setShown(null);
+  }, [state, live, shown]);
 
   const look = (s: Shown | null) => {
     if (!s) return;
@@ -191,9 +198,10 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
     }
   };
   const measure = async () => {
-    const u = await rpc<{ store: number; service: number | null }>("project.usage", { project }).catch(() => null);
+    setDialog("storage");
+    const u = await rpc<{ service: number | null }>("project.usage", { project }).catch(() => null);
     const s = viewer.current?.stats();
-    if (u) setUsage(t("usageText", { g: bytes(s?.geometryBytes ?? 0), s: bytes(u.store), m: bytes(u.service) }) + (s?.software ? ` ${t("software")}.` : ""));
+    if (u) setUsage(t("usageText", { g: bytes(s?.geometryBytes ?? 0), m: bytes(u.service) }) + (s?.software ? ` ${t("software")}.` : ""));
   };
 
   if (!state) return <main class="welcome">{!online && <p>{t("offline")}</p>}</main>;
@@ -270,10 +278,11 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
         {!engine && <span class="warn">{t("noEngine")}</span>}
         <span class="space" />
         <button type="button" onClick={measure}>
-          {usage || t("usage")}
+          {t("usage")}
         </button>
       </footer>
       {dialog === "connect" && <Connect state={state} onClose={() => setDialog(null)} onError={p.onError} />}
+      {dialog === "storage" && <StorageDialog project={project} modified={state.assets.map((a) => a.modified).join()} memory={usage} onClose={() => setDialog(null)} onError={p.onError} />}
       {asking && <Confirm title={t("permitTitle")} text={t("permitText", { model: asking })} action={t("allow")} onYes={() => permitAndBuild(asking)} onClose={() => setAsking(null)} />}
     </div>
   );

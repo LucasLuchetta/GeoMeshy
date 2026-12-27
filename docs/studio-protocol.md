@@ -26,9 +26,12 @@ One JSON object for each line in `.geomeshy/journal/<n>.jsonl`:
 | `operation.completed` | `version` is set when a version was recorded |
 | `operation.failed`, `operation.cancelled`, `operation.interrupted` | `error` |
 | `asset.created`, `asset.updated` | `model` and `number`, or `reason` |
+| `asset.trashed` | `versions`, `whole` |
+| `asset.restored` | `versions` |
+| `trash.emptied` | `bytes` |
 | `asset.validation.completed` | `state`, `items` |
 
-`asset.deleted`, `asset.duplicated`, `asset.variant.created`, `asset.exported` and `history.changed`
+`asset.duplicated`, `asset.variant.created`, `asset.exported` and `history.changed`
 are reserved for later phases and are not sent today.
 
 ### Cursors
@@ -48,7 +51,7 @@ may be seen twice but never missed.
 ## Assets and versions
 
 An asset is one model file. Its record holds a stable `id`, `name`, `category`, `model`, `created`,
-`modified`, `current` and `versions`. A version never changes: `number`, `parent`, `agent`,
+`modified`, `current` and `versions`. A version never changes, but it can be deleted, so `parent` may name one that is gone: `number`, `parent`, `agent`,
 `operation`, `source`, `imports`, `files`, `triangles`, `size_m`, `validation`. A build equal to the
 current version creates none.
 
@@ -73,6 +76,10 @@ current version creates none.
 | `version.report` | `project`, `version` |
 | `model.build` | `project`, `model`. Needs the `build` permission |
 | `operation.cancel` | `project`, `operation`. Only builds started from the Studio |
+| `storage.list` | `project`. Bytes for each asset, the trash and the previews |
+| `storage.trash` | `project`, `asset`, `what` (`old` or `all`). Refused while the model is being built |
+| `storage.restore` | `project`, `asset` |
+| `storage.empty_trash`, `storage.clear_previews` | `project`. Return the bytes freed. Cannot be undone |
 | `clients.setup` | `project`, `build` |
 
 `blob(project, kind, id)` returns bytes: `object` (SHA-256), `preview` (operation id) or `file` (a

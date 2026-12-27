@@ -194,3 +194,103 @@ fn findings_do_not_overclaim() {
     assert_eq!(f["items"].as_array().unwrap().len(), 2);
     assert_eq!(findings(&json!({"checks": {}}))["items"][0]["code"], json!("no_expectations"));
 }
+
+#[test]
+fn trash_can_be_undone_and_emptying_keeps_what_is_in_use() {
+    let d = dir();
+    let s = Store::init(&d.0, None).unwrap();
+    std::fs::write(d.0.join("a.rhai"), "two").unwrap();
+    let (v1, _) = s.record_version(input("one", "shared", None)).unwrap();
+    let (v2, _) = s.record_version(input("two", "large old geometry", None)).unwrap();
+    let (v3, _) = s.record_version(input("three", "shared", None)).unwrap();
+    let a = v1["asset"].as_str().unwrap();
+    let glb = |v: &Value| v["files"]["glb"].as_str().unwrap().to_string();
+
+    let row = &s.storage()["assets"][0];
+    assert_eq!((row["versions"].clone(), row["old_versions"].clone()), (json!(3), json!(2)));
+    // "shared" is still used by the current version, so it does not count.
+    assert_eq!(row["old_bytes"], json!("one".len() + "two".len() + "large old geometry".len()));
+
+    s.trash(a, true).unwrap();
+    assert_eq!(s.versions(a), [v3.clone()]);
+    assert_eq!(s.storage()["trash_bytes"], row["old_bytes"]);
+    s.restore(a).unwrap();
+    assert_eq!(s.versions(a), [v1.clone(), v2.clone(), v3.clone()]);
+
+    s.trash(a, true).unwrap();
+    assert_eq!(json!(s.empty_trash().unwrap()), row["old_bytes"]);
+    assert!(s.object(&glb(&v2)).is_err());
+    assert_eq!(s.object(&glb(&v3)).unwrap(), b"shared");
+    assert!(s.restore(a).is_err());
+
+    // The whole asset, built again while it is in the trash: same identity, next number.
+    s.trash(a, false).unwrap();
+    assert_eq!(s.state().unwrap()["assets"], json!([]));
+    let (v4, _) = s.record_version(input("four", "new", None)).unwrap();
+    assert_eq!((v4["asset"].clone(), v4["number"].clone()), (json!(a), json!(4)));
+    s.restore(a).unwrap();
+    assert_eq!(s.versions(a).len(), 2);
+    assert_eq!(s.asset(a).unwrap()["current"], v4["id"]);
+    assert_eq!(s.storage()["trash"], json!([]));
+
+    s.trash(a, false).unwrap();
+    s.empty_trash().unwrap();
+    assert_eq!(s.storage()["assets"], json!([]));
+    assert!(s.object(&glb(&v3)).is_err());
+    assert_eq!(std::fs::read(d.0.join("a.rhai")).unwrap(), b"two", "model files are never touched");
+}
+
+#[test]
+fn deleting_refuses_when_it_could_lose_something() {
+    let d = dir();
+    let s = Store::init(&d.0, None).unwrap();
+    let (v, _) = s.record_version(input("one", "glb", None)).unwrap();
+    let a = v["asset"].as_str().unwrap();
+    let op = Operation::begin(&s, &me(), "build", Some("a.rhai")).unwrap();
+    assert!(s.trash(a, false).unwrap_err().contains("being built"));
+    op.fail("x");
+    assert!(s.trash("ast-../../x", false).is_err());
+    // A damaged record could need any object.
+    std::fs::write(d.0.join(".geomeshy/versions/ver-bad.json"), "{").unwrap();
+    s.trash(a, false).unwrap();
+    assert!(s.empty_trash().unwrap_err().contains("nothing was deleted"));
+    assert!(s.object(v["source"].as_str().unwrap()).is_ok());
+    s.restore(a).unwrap();
+    #[cfg(unix)]
+    {
+        let away = dir();
+        std::fs::create_dir_all(away.0.join("assets")).unwrap();
+        let _ = std::fs::remove_dir_all(d.0.join(".geomeshy/trash"));
+        std::os::unix::fs::symlink(&away.0, d.0.join(".geomeshy/trash")).unwrap();
+        assert!(s.trash(a, false).unwrap_err().contains("link"));
+    }
+}
+
+#[test]
+fn emptying_while_others_build_breaks_no_version() {
+    let d = dir();
+    let s = Store::init(&d.0, None).unwrap();
+    std::thread::scope(|t| {
+        for w in 0..3 {
+            let s = &s;
+            t.spawn(move || {
+                for n in 0..15 {
+                    // Geometry that comes back after it was deleted is the hard case.
+                    s.record_version(input(&format!("{w} {n}"), &format!("glb{}", n % 3), None)).unwrap();
+                }
+            });
+        }
+        t.spawn(|| {
+            for _ in 0..30 {
+                if let Some(a) = s.asset_of("a.rhai") {
+                    s.trash(a["id"].as_str().unwrap(), true).unwrap();
+                }
+                s.empty_trash().unwrap();
+            }
+        });
+    });
+    for v in s.versions(s.asset_of("a.rhai").unwrap()["id"].as_str().unwrap()) {
+        s.object(v["files"]["glb"].as_str().unwrap()).unwrap();
+        s.object(v["source"].as_str().unwrap()).unwrap();
+    }
+}

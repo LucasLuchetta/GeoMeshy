@@ -152,6 +152,36 @@ fn build() {
     await new Promise((ok) => spawn(engine, ["build", "ball.geo"], { cwd: work, env: { ...env, GEOMESHY_AGENT: "codex" } }).on("exit", ok));
     await page.locator(".right .note", { hasText: "codex" }).waitFor();
   });
+  await step("storage: old versions and whole assets can be deleted, restored and freed", async () => {
+    const dialog = page.getByRole("dialog", { name: "Memory and storage" });
+    const row = (name) => dialog.locator("li", { hasText: name });
+    const yes = (title, action) => page.getByRole("dialog", { name: title }).getByRole("button", { name: action, exact: true }).click();
+    await page.locator(".assets .row", { hasText: "Crate" }).getByRole("button").first().click();
+    await page.locator(".right .row", { hasText: "v1" }).click();
+    await page.getByRole("button", { name: "Memory and storage" }).click();
+    await row("Crate").getByText("Versions: 3").waitFor();
+    await shot("storage");
+    await row("Crate").getByRole("button", { name: /^Delete old versions/ }).click();
+    await yes("Delete old versions", "Delete old versions");
+    await row("Crate").getByText("Versions: 1").waitFor();
+    await page.locator(".right .row.on", { hasText: "v3" }).waitFor();
+    await row("Ball").getByRole("button", { name: "Delete", exact: true }).click();
+    await yes("Delete this asset?", "Delete");
+    await row("Ball").getByText("whole asset").waitFor();
+    await page.waitForFunction(() => ![...document.querySelectorAll(".assets .row")].some((r) => r.textContent.includes("Ballv")));
+    await row("Ball").getByRole("button", { name: "Restore" }).click();
+    await page.locator(".assets .row", { hasText: "Ball" }).waitFor();
+    await shot("trash");
+    await dialog.getByRole("button", { name: "Empty trash" }).click();
+    await yes("Empty the trash?", "Empty trash");
+    await dialog.getByText(/ freed$/).waitFor();
+    assert.equal(await dialog.getByRole("button", { name: "Restore" }).count(), 0);
+    assert(fs.existsSync(path.join(work, "crate.rhai")) && fs.existsSync(path.join(work, "ball.geo")));
+    await dialog.getByRole("button", { name: "Close" }).click();
+    await page.locator(".assets .row", { hasText: "Crate" }).getByRole("button").first().click();
+    await page.locator(".right .row.on", { hasText: "v3" }).waitFor();
+    assert.equal(await page.locator(".right .row").count(), 1);
+  });
   await step("an agent that leaves is noticed", async () => {
     claude.p.stdin.end();
     await page.getByRole("button", { name: "Connect agent" }).waitFor();

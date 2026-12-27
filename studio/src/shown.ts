@@ -15,6 +15,8 @@ export const running = (s: ProjectState) => s.operations.filter(busy);
 /** What an operation has to show: its version, or the geometry it has so far. */
 export function result(s: ProjectState, o: Operation): Shown | null {
   const asset = s.assets.find((a) => a.id === o.asset);
+  // Its asset was deleted: do not bring the geometry back through a preview.
+  if (!asset && (o.asset || o.result_version)) return null;
   if (o.result_version && asset?.version?.id === o.result_version) return versionOf(asset);
   if (o.preview && o.state !== "cancelled") return { kind: "preview", operation: o.id, asset: o.asset, glb: o.preview };
   return null;

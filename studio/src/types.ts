@@ -104,6 +104,14 @@ export interface ModelFile {
   built: string | null;
 }
 
+export interface Storage {
+  total: number;
+  assets: { asset: string; name: string; model: string; versions: number; bytes: number; old_versions: number; old_bytes: number }[];
+  trash: { asset: string; name: string | null; model: string | null; whole: boolean; versions: number; bytes: number }[];
+  trash_bytes: number;
+  previews_bytes: number;
+}
+
 export interface Component {
   triangles: number;
   size_m: Size;

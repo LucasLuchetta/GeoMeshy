@@ -126,9 +126,21 @@ ask the agent to name its parts.
 - `--allow-build` is the same choice for your agent. Without it the agent can only read, and the
   Studio cannot show it as connected.
 - Nothing leaves your computer.
-- Every version keeps its files, and nothing is removed automatically. The 1.1-million-triangle
-  paladin takes about 120 MB per version. **Memory and storage** shows the total.
 - To stop tracking, delete the `.geomeshy` folder. This deletes the version history.
+
+## Free disk space
+
+Every version keeps its files, and nothing is removed automatically. The 1.1-million-triangle
+paladin takes about 120 MB per version. **Memory and storage**, at the bottom right, lists the
+assets with the largest first:
+
+- **Delete old versions** keeps the current one.
+- **Delete** removes the asset and its history. The model file stays, so it can be built again.
+- **Empty trash** frees the space for good. Until then, **Restore** brings everything back.
+- **Clear** removes previews of finished work.
+
+This manages the history in `.geomeshy` only. Exported GLB, OBJ, STL and HTML files in your folders
+are not listed or deleted. Agents have no tool to delete history.
 
 ## Problems
 

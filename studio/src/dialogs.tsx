@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { rpc } from "./api";
-import { t } from "./i18n";
-import type { Client, ProjectState } from "./types";
+import { bytes, t } from "./i18n";
+import type { Client, ProjectState, Storage } from "./types";
 import { Dialog } from "./ui";
 
 export function Connect(p: { state: ProjectState; onClose(): void; onError(e: Error): void }) {
@@ -52,6 +52,137 @@ export function Connect(p: { state: ProjectState; onClose(): void; onError(e: Er
         </ul>
       )}
     </Dialog>
+  );
+}
+
+interface Ask {
+  title: string;
+  text: string;
+  action: string;
+  yes(): void;
+}
+
+export function StorageDialog(p: { project: string; modified: string; memory: string; onClose(): void; onError(e: Error): void }) {
+  const { project } = p;
+  const [s, setS] = useState<Storage | null>(null);
+  const [ask, setAsk] = useState<Ask | null>(null);
+  const [note, setNote] = useState("");
+  const load = () => rpc<Storage>("storage.list", { project }).then(setS, p.onError);
+  // Builds change the numbers while this is open.
+  useEffect(() => void load(), [project, p.modified]);
+  const run = (method: string, params: object = {}) => {
+    setNote("");
+    rpc<number | true>(method, { project, ...params })
+      .then((r) => typeof r === "number" && setNote(t("freed", { b: bytes(r) })), p.onError)
+      .then(load);
+  };
+  const most = Math.max(1, ...(s?.assets.map((a) => a.bytes) ?? []));
+  return (
+    <>
+      <Dialog title={t("usage")} onClose={p.onClose} wide>
+        <p class="hint">{t("storageText")}</p>
+        {s && (
+          <div class="storage">
+            {s.assets.length === 0 && <p>{t("storageNone")}</p>}
+            <ul>
+              {s.assets.map((a) => (
+                <li key={a.asset}>
+                  <span class="name" title={a.model}>
+                    {a.name}
+                    <small>{t("storedVersions", { n: a.versions })}</small>
+                  </span>
+                  <span class="size">
+                    {bytes(a.bytes)}
+                    <span class="meter">
+                      <span style={{ width: `${(a.bytes / most) * 100}%` }} />
+                    </span>
+                  </span>
+                  <span class="actions">
+                    {a.old_versions > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAsk({
+                            title: t("deleteOld"),
+                            text: t("deleteOldText", { name: a.name, n: a.old_versions, b: bytes(a.old_bytes) }),
+                            action: t("deleteOld"),
+                            yes: () => run("storage.trash", { asset: a.asset, what: "old" }),
+                          })
+                        }
+                      >
+                        {t("deleteOld")} ({bytes(a.old_bytes)})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAsk({
+                          title: t("deleteAllTitle"),
+                          text: t("deleteAllText", { name: a.name, model: a.model }),
+                          action: t("deleteAll"),
+                          yes: () => run("storage.trash", { asset: a.asset, what: "all" }),
+                        })
+                      }
+                    >
+                      {t("deleteAll")}
+                    </button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {(s.trash.length > 0 || s.trash_bytes > 0) && (
+              <>
+                <h3>
+                  <span>
+                    {t("trash")} <span class="note">{bytes(s.trash_bytes)}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAsk({ title: t("emptyTrashTitle"), text: t("emptyTrashText", { b: bytes(s.trash_bytes) }), action: t("emptyTrash"), yes: () => run("storage.empty_trash") })}
+                  >
+                    {t("emptyTrash")}
+                  </button>
+                </h3>
+                <p class="hint">{t("trashNote")}</p>
+                <ul>
+                  {s.trash.map((a) => (
+                    <li key={a.asset}>
+                      <span class="name" title={a.model ?? ""}>
+                        {a.name ?? a.asset}
+                        <small>
+                          {t("storedVersions", { n: a.versions })}
+                          {a.whole && `, ${t("trashWhole")}`}
+                        </small>
+                      </span>
+                      <span class="size">{bytes(a.bytes)}</span>
+                      <span class="actions">
+                        <button type="button" onClick={() => run("storage.restore", { asset: a.asset })}>
+                          {t("restore")}
+                        </button>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {s.previews_bytes > 0 && (
+              <h3>
+                <span>
+                  {t("previews")} <span class="note">{bytes(s.previews_bytes)}</span>
+                </span>
+                <button type="button" onClick={() => run("storage.clear_previews")}>
+                  {t("clearPreviews")}
+                </button>
+              </h3>
+            )}
+            <p role="status">{note}</p>
+          </div>
+        )}
+        <h3>{t("memoryNow")}</h3>
+        <p class="hint">{p.memory}</p>
+      </Dialog>
+      {ask && <Confirm title={ask.title} text={ask.text} action={ask.action} onYes={ask.yes} onClose={() => setAsk(null)} />}
+    </>
   );
 }
 

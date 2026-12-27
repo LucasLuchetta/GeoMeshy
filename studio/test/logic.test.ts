@@ -23,6 +23,10 @@ describe("what the viewport shows", () => {
     const s = state([asset("a", "v1", "g1")], [op("1", { asset: "a", result_version: "v1", preview: "g1" }), op("2", { state: "failed", asset: "a" }), op("3", { state: "running", asset: "a" })]);
     expect(latest(s)).toMatchObject({ kind: "version", version: "v1" });
   });
+  it("does not bring deleted assets back", () => {
+    const s = state([], [op("1", { asset: "a", result_version: "v1", preview: "g1" }), op("2", { asset: "a", preview: "g2" })]);
+    expect(latest(s)).toBeNull();
+  });
   it("keeps the camera only for the same model", () => {
     const v = { kind: "version", asset: "a", version: "1", glb: "x" } as const;
     expect(sameSubject(v, { kind: "preview", operation: "o", asset: "a", glb: "y" })).toBe(true);
