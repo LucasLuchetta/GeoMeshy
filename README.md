@@ -1,7 +1,148 @@
-# GeoMeshy
+<div align="center">
 
-**3D models as code for AI agents.** Write a short script, get a finished GLB in seconds.
-No Blender, GPU or image-generation service.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/brand/hero-dark.webp">
+  <source media="(prefers-color-scheme: light)" srcset="docs/img/brand/hero-light.webp">
+  <img src="docs/img/brand/hero-dark.webp" alt="GeoMeshy: 3D models as code for AI agents" width="100%">
+</picture>
+
+<a href="https://github.com/LucasLuchetta/GeoMeshy/stargazers"><img src="https://img.shields.io/github/stars/LucasLuchetta/GeoMeshy?logo=github&logoColor=white&label=stars&style=flat-square&labelColor=0d1016&color=ff6b35" alt="Stars"></a>
+<a href="Cargo.toml"><img src="https://img.shields.io/badge/rust-1.80%2B-ff6b35?logo=rust&logoColor=white&style=flat-square&labelColor=0d1016&color=ff6b35" alt="Rust 1.80 or newer"></a>
+<a href="#use-it-with-your-ai-agent"><img src="https://img.shields.io/badge/MCP-server-ff6b35?style=flat-square&labelColor=0d1016&color=ff6b35" alt="MCP server"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ff6b35?style=flat-square&labelColor=0d1016&color=ff6b35" alt="MIT license"></a>
+
+[Quick start](#quick-start) · [Gallery](#gallery) · [Use with AI agents](#use-it-with-your-ai-agent) · [Docs](#documentation) · [Roadmap](ROADMAP.md)
+
+<!-- Buy Me a Coffee: replace YOUR_PAGE and move this line out of the comment.
+<a href="https://buymeacoffee.com/YOUR_PAGE"><img src="docs/img/brand/buy-me-a-coffee.svg" alt="Buy me a coffee" height="40"></a>
+-->
+
+</div>
+
+## Why GeoMeshy
+
+AI agents are good at writing code and bad at clicking through a 3D editor. GeoMeshy lets them do
+what they are good at: describe a model in a short script, look at the render, fix what is wrong
+and export a file your game can load. It all runs on your own CPU, with no API key.
+
+- **Readable.** A model is a text file with named parts, so you can review it, diff it and edit it.
+- **Repeatable.** The same script and seed give the same mesh every time.
+- **Self-checking.** Builds come with multi-view renders, dimensions and topology reports.
+- **Portable.** Every build writes GLB, OBJ, STL and an HTML orbit viewer.
+
+## Gallery
+
+One `.rhai` script per model, built and rendered on the CPU by GeoMeshy. Click a name to read the code.
+
+| | |
+| :---: | :---: |
+| ![Forge crab turning](docs/img/crab.gif) | ![Harbor village turning](docs/img/island.gif) |
+| **[Forge crab](examples/crab/iter_05_forge_crab.rhai)** · 28,542 triangles | **[Harbor village](examples/island/iter_02_harbor_village.rhai)** · 59,220 triangles |
+| ![Ash Knight turning](docs/img/ash-knight.gif) | ![Paladin turning](docs/img/paladin.gif) |
+| **[Ash Knight](examples/dark_fantasy/iter_02_ash_knight.rhai)** · 24,413 triangles | **[Paladin](examples/paladin/iter_02_paladin.rhai)** · 44,922 triangles |
+| ![Ember Scout turning](docs/img/ember-scout.gif) | ![Four seasons turning](docs/img/seasons.gif) |
+| **[Ember Scout](examples/ember_scout/iter_02_ember_scout.rhai)** · 36,724 triangles | **[Four seasons](examples/diorama/iter_02_seasons.rhai)** · 96,754 triangles |
+
+### A whole scene in one file
+
+![Castle at dusk](docs/img/castle.jpg)
+
+[Castle at dusk](examples/castle/castle.rhai): 3,600 parts, painted ground, grass, torches and dusk
+light, with the camera recovered from a screenshot. Rendered by `geomeshy beauty`, which uses a
+local Chrome or Edge. See [scenes](docs/scene.md).
+
+<details>
+<summary><b>More stills</b></summary>
+
+| Harbor village | Four seasons |
+| :---: | :---: |
+| ![Harbor village](docs/img/island.jpg) | ![Spring, autumn, winter and desert blocks](docs/img/seasons.jpg) |
+
+| Ash Knight | Ember Scout | Paladin |
+| :---: | :---: | :---: |
+| ![Ash Knight](docs/img/ash-knight.jpg) | ![Ember Scout](docs/img/ember-scout.jpg) | ![Paladin](docs/img/paladin.jpg) |
+
+The [crab iterations](examples/crab/) show how a model grows from blockout to detail.
+
+</details>
+
+## Features
+
+**Modeling**
+
+- Characters with faces, hands, hair, armor and cloth, plus props, buildings, terrain and full scenes.
+- Signed distance fields, volumetric CSG, surface smoothing and mesh repair.
+- `vary` builds many versions of a model at once and compares them on one sheet.
+
+**Game assets**
+
+- Named parts, PBR materials and pivots kept in the GLB.
+- [Automatic UVs and baking](docs/texture-baking.md): color, occlusion and normal maps, with optional
+  hidden-face removal.
+- Skeletons, vertex weights and animation clips with `skin`.
+
+**Rendering without a GPU**
+
+- `photo` for soft-shadow stills and `turntable` for looping GIFs.
+- [Toon Advanced](docs/toon-advanced.md) for cel shading with selective ink lines:
+
+![Paladin, Ember Scout and forge crab with the advanced toon style](docs/img/toon-advanced.jpg)
+
+## Quick start
+
+You need [stable Rust](https://rustup.rs).
+
+```bash
+cargo install --locked --git https://github.com/LucasLuchetta/GeoMeshy geomeshy-cli --bin geomeshy
+```
+
+Get the examples and build your first model:
+
+```bash
+git clone https://github.com/LucasLuchetta/GeoMeshy
+cd GeoMeshy
+geomeshy build examples/game_assets/supply_airship.rhai --out out
+```
+
+Open the HTML file in `out/` to orbit the model, or drop the GLB into your engine. Then try a still
+and a turntable:
+
+```bash
+geomeshy photo examples/crab/iter_05_forge_crab.rhai -o crab.png --yaw -26 --pitch -20
+geomeshy turntable examples/crab/iter_05_forge_crab.rhai -o crab.gif --pitch -20
+```
+
+## Use it with your AI agent
+
+GeoMeshy ships a local [MCP](https://modelcontextprotocol.io) server. The agent can search the
+modeling tools, read the exact API, preview a model as an image and build it. For Claude Code:
+
+```bash
+claude mcp add geomeshy -- geomeshy mcp --workspace "$PWD" --allow-build
+```
+
+For other MCP clients:
+
+```json
+{
+  "mcpServers": {
+    "geomeshy": {
+      "command": "geomeshy",
+      "args": ["mcp", "--workspace", "/absolute/path/to/project", "--allow-build"]
+    }
+  }
+}
+```
+
+> [!IMPORTANT]
+> `--allow-build` lets the agent write files. Scripts run with your own permissions and there is no
+> sandbox, so use it only in workspaces you trust. Leave the flag out for read-only access.
+
+**Agents working in this repository:** read [AGENTS.md](AGENTS.md) and the
+[task-to-tool index](docs/tool-discovery.md) before creating geometry. `geomeshy tools --query "face"`
+searches the native operators, and [SKILL.md](SKILL.md) has the review checklist.
+
+## Compared with Blender
 
 ![The same airship built and rendered by Blender 5.2 and by GeoMeshy](docs/img/blender-vs-geomeshy.png)
 
@@ -28,100 +169,7 @@ one to try is [`supply_airship.rhai`](examples/game_assets/supply_airship.rhai).
 
 </details>
 
-## Gallery
-
-Everything below is one `.rhai` script per model, built and rendered on the CPU by GeoMeshy.
-
-| | |
-| :---: | :---: |
-| ![Forge crab turning](docs/img/crab.gif) | ![Harbor village turning](docs/img/island.gif) |
-| **[Forge crab](examples/crab/iter_05_forge_crab.rhai)** · 28,542 triangles | **[Harbor village](examples/island/iter_02_harbor_village.rhai)** · 59,220 triangles |
-| ![Ash Knight turning](docs/img/ash-knight.gif) | ![Paladin turning](docs/img/paladin.gif) |
-| **[Ash Knight](examples/dark_fantasy/iter_02_ash_knight.rhai)** · 24,413 triangles | **[Paladin](examples/paladin/iter_02_paladin.rhai)** · 44,922 triangles |
-| ![Ember Scout turning](docs/img/ember-scout.gif) | ![Four seasons turning](docs/img/seasons.gif) |
-| **[Ember Scout](examples/ember_scout/iter_02_ember_scout.rhai)** · 36,724 triangles | **[Four seasons](examples/diorama/iter_02_seasons.rhai)** · 96,754 triangles |
-
-Make the same images yourself:
-
-```sh
-geomeshy build examples/crab/iter_05_forge_crab.rhai
-geomeshy photo examples/crab/iter_05_forge_crab.rhai -o crab.png --yaw -26 --pitch -20
-geomeshy turntable examples/crab/iter_05_forge_crab.rhai -o crab.gif --pitch -20
-```
-
-### Harbor village
-
-![Harbor village](docs/img/island.jpg)
-
-Three cliff terraces, a lighthouse, nine houses, a stream with two waterfalls, piers and boats.
-
-### Castle at dusk
-
-![Castle at dusk](docs/img/castle.jpg)
-
-A whole scene in one `.rhai` file: camera recovered from a screenshot, 3,600 parts,
-painted ground, grass, torches and dusk light. Rendered by `geomeshy beauty`, without
-Blender. See [docs/scene.md](docs/scene.md).
-
-### Four seasons
-
-![Spring, autumn, winter and desert blocks](docs/img/seasons.jpg)
-
-Four blocks share one layout with a hill, a river, a bridge and soil strata. Each one is a
-separate object, so a single block can be rendered or exported on its own.
-
-### Forge crab
-
-![Forge crab](docs/img/crab.jpg)
-
-A mechanical crab with an oversized claw. The [earlier iterations](examples/crab/) are kept to
-show how a model grows from blockout to detail.
-
-### Characters
-
-| Ash Knight | Ember Scout | Paladin |
-| :---: | :---: | :---: |
-| ![Ash Knight](docs/img/ash-knight.jpg) | ![Ember Scout](docs/img/ember-scout.jpg) | ![Paladin](docs/img/paladin.jpg) |
-
-Faces, hands, hair, armor and cloth are all built from code. The original versions remain in
-[`examples/`](examples/), including the [retro isometric RPG workflow](docs/dark-fantasy-rpg.md).
-
-For image-based characters, see the experimental [local CPU reconstruction workflow](experiments/neural-lab/README.md).
-
-## Discover native modeling tools
-
-**For AI agents:** read [AGENTS.md](AGENTS.md) and the [task-to-tool index](docs/tool-discovery.md) before creating geometry. Facial anatomy, surface polish, mesh repair, volumetric CSG, hair, cloth and skeletal animation already have native operators and example scripts.
-
-```sh
-cargo run --locked -p geomeshy-cli --bin geomeshy -- tools --query "face"
-```
-
-Use MCP `discover_tools` for the same read-only index, or read the linked table without compiling anything.
-
-## Why GeoMeshy
-
-- **Reviewable:** each model is a readable `.geo` declaration or `.rhai` script with named parts.
-- **Repeatable:** a fixed seed produces the same mesh and measurements.
-- **Visual feedback:** front, side, back and three-quarter renders ship with
-  dimensions and topology reports.
-- **Portable:** the workspace builds with stable Rust and runs on CPU.
-- **Interoperable:** every build writes GLB, OBJ, STL and an HTML orbit viewer.
-
-## Agent navigation
-
-Start with [AGENTS.md](AGENTS.md) and the [tool map](docs/agent-tools.md) to choose a workflow, discover exact tool names and locate examples. Every model, characters included, is generated procedurally from code.
-
-## Quick start
-
-Install Rust stable, then build a model from the repository root:
-
-```bash
-cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/game_assets/supply_airship.rhai
-```
-
-The CLI writes a PNG preview, JSON checks, GLB, OBJ, STL and HTML viewer under the model's parent directory/out by default; use --out DIR to choose a different location.
-
-Start from an example close to the requested asset:
+## Start from an example
 
 | request | example |
 | --- | --- |
@@ -136,28 +184,25 @@ Start from an example close to the requested asset:
 | organic guardian | [`examples/guardian/guardiao.rhai`](examples/guardian/guardiao.rhai) |
 | mechanical creature, iterative workflow | [`examples/crab/`](examples/crab/) |
 
-For each model, render, inspect the image and JSON report, then improve the
-silhouette, materials and details. A passing size check does not prove visual
-quality. The [modeling method](METHOD.md) and [agent checklist](SKILL.md)
-describe the review loop.
+Render, look at the image and the JSON report, then improve the silhouette, materials and details.
+A passing check does not prove visual quality; the [modeling method](METHOD.md) describes the loop.
 
-## Advanced toon rendering
+## Documentation
 
-![Paladin, Ember Scout and forge crab with the advanced toon style](docs/img/toon-advanced.jpg)
+| I want to | Read |
+| --- | --- |
+| Make a game prop, ship or building | [Game assets](docs/game-assets.md) |
+| Add textures and UVs | [Texture baking](docs/texture-baking.md) |
+| Render a full lit scene | [Scenes](docs/scene.md) |
+| Sculpt faces, smooth or repair a mesh | [Mesh modifiers](docs/mesh-modifiers.md) |
+| Make retro isometric RPG art | [Dark fantasy workflow](docs/dark-fantasy-rpg.md) |
+| Find the right tool for a task | [Tool discovery](docs/tool-discovery.md) |
+| Write simple assemblies in `.geo` | [Language reference](docs/geo-language.md) |
+| Run guarded, reviewable revisions | [Agent pipeline](docs/agent-pipeline.md) |
+| Rebuild a character from an image (experimental) | [Neural lab](experiments/neural-lab/README.md) |
 
-Use the opt-in CPU style for illustrated characters: three cel bands, selective
-silhouette/occlusion/crease ink and material-tinted internal strokes. Smooth
-named parts receive interpolated normals before cel quantization. Geometry and
-GLB materials are unchanged. The interactive viewer still uses its original
-materials.
-
-```sh
-geomeshy render examples/paladin/iter_02_paladin.rhai -o paladin.png --style toon-advanced --size 800x1000 --view 25,-6
-```
-
-See [Toon Advanced](docs/toon-advanced.md) for controls and review steps.
-
-## CLI
+<details>
+<summary><b>All CLI commands</b></summary>
 
 ```text
 geomeshy build <model.geo|model.rhai>... [--out DIR]
@@ -179,37 +224,33 @@ geomeshy tools [--query TEXT]
 geomeshy mcp --workspace <dir> [--allow-build]
 ```
 
-`bake` unwraps a model automatically and writes a textured GLB with color, occlusion and
-normal maps: see [texture baking](docs/texture-baking.md).
-
-Run locally with `cargo run --locked -p geomeshy-cli --bin geomeshy -- <command>`, or install
-the CLI from this checkout with `cargo install --path crates/geomeshy-cli`.
-`.geo` is GeoMeshy's compact declarative language for static assemblies.
-Use `.rhai` when a model needs formulas, repetition, imports or procedural
-generation; both file types build into the same geometry and validation
-pipeline. The Rust core is split into mesh, SDF, procedural geometry, rendering,
-validation, export and workflow crates under [`crates/`](crates/). See the
-[`.geo` language reference](docs/geo-language.md) for syntax and current limits.
+Use `.geo` for compact static assemblies and `.rhai` for formulas, repetition, imports or procedural
+generation. Both build through the same pipeline.
 
 Imported Rhai modules have one known naming restriction: a local function with
 the same name and arity as an imported function can interfere with closures in
 that module. Give local helpers distinct names; see the example workaround in
 [`examples/crab/iter_03_claws.rhai`](examples/crab/iter_03_claws.rhai).
 
-## Benchmarks and migration
+</details>
 
-The migration and Forma comparisons are in
-[`benchmarks/migration.md`](benchmarks/migration.md). The report records
-end-to-end build baselines, mesh counts, tokenizer-backed source counts and a
-matched robot task. Source-token counts do not include prompts, retries or API
-usage; those require generation traces from the model that produced each file.
+## Contributing
 
-The Rust workspace test suite runs with:
+Bug reports, models and engine changes are welcome. The Rust core is split into small crates under
+[`crates/`](crates/); the [repository map](docs/agent-tools.md#repository-map) says what each one does.
+Run the tests before opening a pull request:
 
 ```bash
 cargo test --locked --workspace
 ```
 
+Speed and mesh-count history is in the [migration benchmark](benchmarks/migration.md).
+
+## Support the project
+
+GeoMeshy is free and open source. A star helps other people find it, and showing what you built in
+an [issue](https://github.com/LucasLuchetta/GeoMeshy/issues) helps decide what comes next.
+
 ## License
 
-MIT
+[MIT](LICENSE)
