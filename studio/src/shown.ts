@@ -1,12 +1,15 @@
 /** Decides what the viewport shows while agents work. Pure, so it can be tested. */
-import type { Asset, Operation, ProjectState } from "./types";
+import type { Asset, ModelFile, Operation, ProjectState } from "./types";
 
 export type Shown =
   | { kind: "version"; asset: string; version: string; glb: string }
   | { kind: "preview"; operation: string; asset: string | null; glb: string }
   /** A version with other values, not kept yet. */
   | { kind: "trial"; asset: string; version: string; glb: string }
-  | { kind: "file"; path: string; glb: string };
+  /** `glb` tells one content from another. */
+  | { kind: "file"; path: string; glb: string; outside?: boolean };
+
+export const outside = (m: ModelFile): Shown => ({ kind: "file", path: m.path, glb: `${m.path}#${m.modified}`, outside: true });
 
 export const versionOf = (a: Asset): Shown | null =>
   a.version?.files.glb ? { kind: "version", asset: a.id, version: a.version.id, glb: a.version.files.glb } : null;

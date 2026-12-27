@@ -497,3 +497,25 @@ fn requests_reach_one_agent_and_survive_it() {
     }
     assert!(ask("one too many").is_err());
 }
+
+#[test]
+fn models_of_other_programs_are_found_with_their_files() {
+    let d = dir();
+    let s = Store::init(&d.0, None).unwrap();
+    std::fs::create_dir_all(d.0.join("cars/red/Textures")).unwrap();
+    std::fs::create_dir_all(d.0.join("cars/maps")).unwrap();
+    for f in ["cars/red/car.FBX", "cars/red/Textures/Paint.PNG", "cars/red/car data.bin", "cars/maps/a.jpg", "cars/notes.txt", "cars/red/car.mtl"] {
+        std::fs::write(d.0.join(f), "x").unwrap();
+    }
+    let all = discover(&s);
+    assert_eq!((all.len(), all[0]["path"].clone(), all[0]["modified"].is_u64()), (1, json!("cars/red/car.FBX"), true));
+    let names: Vec<String> = ["C:\\work\\paint.png", "../maps/a.jpg", "car%20data.bin", "../../../etc/passwd", "../notes.txt", "none.png", "/etc/passwd"].map(String::from).to_vec();
+    let r = super::beside(&s, "cars/red/car.FBX", &names);
+    let found: Vec<_> = names.iter().map(|n| r[n].as_str()).collect();
+    assert_eq!(found[0].map(str::to_lowercase).as_deref(), Some("cars/red/textures/paint.png"));
+    assert_eq!(found[1..], [Some("cars/maps/a.jpg"), Some("cars/red/car data.bin"), None, None, None, None]);
+    assert!(super::outside_file(&s, "cars/red/car.FBX").is_ok());
+    for bad in ["cars/notes.txt", "../x.glb", ".geomeshy/project.json", "/etc/passwd"] {
+        assert!(super::outside_file(&s, bad).is_err(), "{bad}");
+    }
+}

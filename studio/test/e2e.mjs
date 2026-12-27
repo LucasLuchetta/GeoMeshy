@@ -74,6 +74,105 @@ try {
     await folder.locator(".row", { hasText: "deep.geo" }).waitFor({ state: "hidden" });
     await folder.locator("summary").first().click();
   });
+  await step("models of other programs are shown", async () => {
+    const at = path.join(work, "outside");
+    fs.mkdirSync(path.join(at, "Textures"), { recursive: true });
+    const put = (name, data) => fs.writeFileSync(path.join(at, name), data);
+    const red = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==", "base64");
+    put("Textures/Red.png", red);
+    // Two materials in one object, a texture found by its name alone and one that is lost.
+    put("house.mtl", "newmtl wall\nKd 0.2 0.4 0.8\nmap_Kd C:\\work\\red.png\nnewmtl roof\nKd 1 0 0\nmap_Kd lost.tga\n");
+    const square = "v 0 0 0\nv 1 0 0\nv 1 2 0\nv 0 2 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n";
+    put("house.obj", `mtllib house.mtl\no house\n${square}usemtl wall\nf 1/1 2/2 3/3\nusemtl roof\nf 1/1 3/3 4/4\n`);
+    // Printing programs put the height in Z.
+    const tall = (h) => `solid x\nfacet normal 0 -1 0\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 0 ${h}\nendloop\nendfacet\nendsolid x\n`;
+    put("bracket.stl", tall(3));
+    // A shared array, no normals, and a bone two meters up.
+    const bin = Buffer.alloc(48 + 12 + 48 + 64);
+    [0, 0, 0, 1, 0, 0, 0, 1, 0].forEach((x, i) => bin.writeFloatLE(x, Math.floor(i / 3) * 16 + (i % 3) * 4));
+    for (let i = 0; i < 3; i++) bin.writeFloatLE(1, 60 + i * 16);
+    for (let i = 0; i < 4; i++) bin.writeFloatLE(1, 108 + i * 20);
+    put("skin data.bin", bin);
+    const view = (byteOffset, byteLength) => ({ buffer: 0, byteOffset, byteLength });
+    put("rig.gltf", JSON.stringify({
+      asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0, 1] }], buffers: [{ uri: "skin%20data.bin", byteLength: bin.length }],
+      nodes: [{ name: "body", mesh: 0, skin: 0 }, { name: "bone", translation: [0, 2, 0] }], skins: [{ joints: [1], inverseBindMatrices: 3 }],
+      meshes: [{ primitives: [{ attributes: { POSITION: 0, JOINTS_0: 1, WEIGHTS_0: 2 } }] }],
+      bufferViews: [{ ...view(0, 48), byteStride: 16 }, view(48, 12), view(60, 48), view(108, 64)],
+      accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: "VEC3", min: [0, 0, 0], max: [1, 1, 0] }, { bufferView: 1, componentType: 5121, count: 3, type: "VEC4" },
+        { bufferView: 2, componentType: 5126, count: 3, type: "VEC4" }, { bufferView: 3, componentType: 5126, count: 1, type: "MAT4" }],
+    }));
+    // Centimeters, Z up.
+    put("car.fbx", `; FBX 7.4.0 project file
+FBXHeaderExtension:  {
+	FBXVersion: 7400
+}
+GlobalSettings:  {
+	Version: 1000
+	Properties70:  {
+		P: "UpAxis", "int", "Integer", "",2
+		P: "UnitScaleFactor", "double", "Number", "",1
+	}
+}
+Objects:  {
+	Geometry: 10, "Geometry::hood", "Mesh" {
+		Vertices: *9 {
+			a: 0,0,0,100,0,0,0,0,400
+		}
+		PolygonVertexIndex: *3 {
+			a: 0,1,-3
+		}
+		GeometryVersion: 124
+	}
+	Model: 20, "Model::hood", "Mesh" {
+		Version: 232
+	}
+	Material: 30, "Material::paint", "" {
+		Version: 102
+		ShadingModel: "phong"
+		Properties70:  {
+			P: "DiffuseColor", "Color", "", "A",0,0.5,0
+		}
+	}
+}
+Connections:  {
+	C: "OO",20,0
+	C: "OO",10,20
+	C: "OO",30,20
+}
+`);
+    fs.writeFileSync(path.join(at, "broken.glb"), "not a model");
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    const show = async (name, height) => {
+      await page.locator(".folder .row", { hasText: name }).click();
+      await page.waitForFunction((h) => window.viewer.parts.size && Math.abs(window.viewer.extent.max.y - h) < 1e-3, height).catch(async (e) => {
+        throw new Error(`${name}: ${JSON.stringify(await page.evaluate(() => [window.viewer.parts.size, window.viewer.extent]))} ${await page.locator(".viewport .problem").allInnerTexts()} ${e.message}`);
+      });
+    };
+    const keys = () => page.evaluate(() => [...window.viewer.parts.keys()]);
+    await show("house.obj", 2);
+    assert.deepEqual(await keys(), ["house/wall", "house/roof"]);
+    await text("cannot be shown: lost.tga");
+    assert.equal(await page.evaluate(() => window.viewer.parts.get("house/wall")[0].userData.base.map.image.width), 1);
+    await shot("outside");
+    await show("bracket.stl", 3);
+    await show("rig.gltf", 3);
+    await show("car.fbx", 4);
+    assert.deepEqual(await keys(), ["hood/paint"]);
+    await text("A model from another program.");
+    // Saved again by the other program.
+    await show("bracket.stl", 3);
+    put("bracket.stl", tall(5));
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await page.waitForFunction(() => Math.abs(window.viewer.extent.max.y - 5) < 1e-3);
+    await page.locator(".folder .row", { hasText: "broken.glb" }).click();
+    await page.locator(".viewport .problem").waitFor();
+    assert.equal(await page.locator(".folder .row", { hasText: "car.fbx" }).getByRole("button", { name: "Build" }).count(), 0);
+    fs.rmSync(at, { recursive: true });
+    await page.evaluate(() => dispatchEvent(new Event("focus")));
+    await page.locator(".folder", { hasText: "outside" }).waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Follow", exact: true }).click();
+  });
   await step("a build asks for permission, runs outside the Studio and appears", async () => {
     await page.locator(".assets .row", { hasText: "robot.rhai" }).hover();
     await page.locator(".assets .row", { hasText: "robot.rhai" }).getByRole("button", { name: "Build", exact: true }).click();

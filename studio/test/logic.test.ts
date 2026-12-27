@@ -3,6 +3,7 @@ import type { Rpc } from "../src/api";
 import { difference, hex, limits, lookup, partKey, touches, sameGeometry, type Arrays } from "../src/parts";
 import { latest, result, sameSubject } from "../src/shown";
 import { follow } from "../src/sync";
+import { split } from "../src/foreign";
 import { tree } from "../src/tree";
 import type { Operation, ProjectState } from "../src/types";
 
@@ -121,5 +122,13 @@ describe("folders of model files", () => {
     const a = root.folders[0]!;
     expect(a.files.map((f) => f.path)).toEqual(["a2/z.geo"]);
     expect(a.folders[0]).toMatchObject({ path: "a2/b", files: [], folders: [{ path: "a2/b/c", files: [m("a2/b/c/y.geo")] }] });
+  });
+});
+
+describe("models of other programs", () => {
+  it("separates the corners of each material", () => {
+    const groups = [{ start: 0, count: 3, materialIndex: 1 }, { start: 3, count: 3, materialIndex: 0 }, { start: 6, count: 99, materialIndex: 1 }];
+    expect([...split([5, 4, 3, 2, 1, 0, 7, 8, 9], 9, groups)]).toEqual([[1, [5, 4, 3, 7, 8, 9]], [0, [2, 1, 0]]]);
+    expect([...split(null, 3, [{ start: 0, count: 3 }])]).toEqual([[0, [0, 1, 2]]]);
   });
 });

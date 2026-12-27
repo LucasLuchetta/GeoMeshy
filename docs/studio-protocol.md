@@ -88,6 +88,7 @@ changed), `error`.
 | `version.duplicate` | `project`, `version`, `name` |
 | `version.continue` | `project`, `version`. Writes the model file; `kept` names a copy of unbuilt edits |
 | `materials.list` | Optional `query`, `category`, `finish`, `offset`, `limit` (up to 200). Returns `{total, library, categories, finishes, items}` |
+| `model.files` | `project`, `model`, `names`. Where the files that a model of another program names are, or null |
 | `materials.get` | `id`, or the recipe of a [created material](materials.md#create-your-own) |
 | `materials.save` | `id` (a recipe), `save`. Puts it in the user's library or takes it out. `materials.list` gives saved ones first, and only those with `category` `Mine` |
 | `version.try` | `project`, `version`, `values`, optional `textures`. Geometry only; returns the id of a `try` blob. Needs `build` |
@@ -114,7 +115,7 @@ changed), `error`.
 
 `blob(project, kind, id)` returns bytes: `material` (`red-brick` is a thumbnail; `red-brick/base_color`,
 `/normal`, `/orm` and `/emission` are its maps, 256 px), `object` (SHA-256), `preview` (operation id), `try` (once) or
-`file` (a GLB inside the project).
+`file` (a model of another program inside the project, or a texture, `.bin` or `.mtl` it uses).
 
 The desktop application sends these through Tauri commands with the same names, `rpc` and `blob`.
 `geomeshy studio` serves `POST /rpc` and `GET /blob` on 127.0.0.1 and expects the header

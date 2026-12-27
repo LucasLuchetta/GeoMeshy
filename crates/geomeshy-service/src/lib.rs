@@ -144,6 +144,10 @@ impl Service {
                 Ok(state)
             }
             "project.models" => Ok(json!(discover(&self.store(p)?))),
+            "model.files" => {
+                let names: Vec<String> = p["names"].as_array().into_iter().flatten().filter_map(|n| Some(n.as_str()?.to_string())).take(500).collect();
+                Ok(geomeshy_project::beside(&self.store(p)?, text(p, "model")?, &names))
+            }
             "project.permit" => {
                 let s = self.store(p)?;
                 self.config.permit(s.root(), text(p, "permission")?, p["allow"] == json!(true))?;
@@ -246,7 +250,7 @@ impl Service {
         self.config.library().map(|f| geomeshy_materials::saved(&f)).unwrap_or_default()
     }
 
-    /// Bytes of an `object`, an operation `preview`, or a GLB `file` of the project.
+    /// Bytes of an `object`, an operation `preview`, or a `file` of a model from another program.
     pub fn blob(&self, project: &str, kind: &str, id: &str) -> Answer<Vec<u8>> {
         let s = self.store(&json!({"project": project}))?;
         match kind {
@@ -258,10 +262,7 @@ impl Service {
                 Some((sha, glb)) if sha == id => Ok(glb),
                 _ => Err(Fault::new("superseded", "a newer preview replaced this one")),
             },
-            "file" if id.to_ascii_lowercase().ends_with(".glb") => {
-                let p = scoped(s.root(), id)?;
-                std::fs::read(&p).map_err(|e| Fault::from(format!("{id}: {e}")))
-            }
+            "file" => Ok(geomeshy_project::outside_file(&s, id)?),
             _ => Err(Fault::new("not_found", "unknown content")),
         }
     }

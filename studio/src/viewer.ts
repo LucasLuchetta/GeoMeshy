@@ -240,15 +240,15 @@ export class Viewer {
     this.renderer.render(this.scene, this.camera);
   }
 
-  /** Show a GLB. Parts whose geometry did not change keep their buffers. `null` when a
+  /** Show a GLB, or a scene that is ready. Parts whose geometry did not change keep their buffers. `null` when a
    * newer load started meanwhile. */
-  async load(data: ArrayBuffer, keepCamera: boolean): Promise<LoadResult | null> {
+  async load(data: ArrayBuffer | THREE.Object3D, keepCamera: boolean): Promise<LoadResult | null> {
     const ticket = ++this.loads;
     const start = performance.now();
-    const gltf = await this.loader.parseAsync(data, "");
+    const scene = data instanceof THREE.Object3D ? data : (await this.loader.parseAsync(data, "")).scene;
     const meshes: Part[] = [];
-    gltf.scene.updateMatrixWorld(true);
-    gltf.scene.traverse((o) => {
+    scene.updateMatrixWorld(true);
+    scene.traverse((o) => {
       if ((o as THREE.Mesh).isMesh) meshes.push(o as Part);
     });
     if (ticket !== this.loads) {
@@ -278,10 +278,10 @@ export class Viewer {
       next.set(key, [...(next.get(key) ?? []), m]);
     }
     this.clear(old);
-    this.root = gltf.scene;
-    this.scene.add(gltf.scene);
+    this.root = scene;
+    this.scene.add(scene);
     this.parts = next;
-    this.box.setFromObject(gltf.scene);
+    this.box.setFromObject(scene);
     this.floor();
     this.applyMaterials();
     this.applyHidden();
@@ -304,7 +304,7 @@ export class Viewer {
 
   private release(m: Part, geometry: boolean) {
     const mat = (m.userData.base ?? m.material) as THREE.MeshStandardMaterial;
-    for (const t of [mat.map, mat.normalMap, mat.aoMap, mat.emissiveMap, mat.roughnessMap, mat.metalnessMap]) t?.dispose();
+    for (const t of [mat.map, mat.normalMap, mat.aoMap, mat.emissiveMap, mat.roughnessMap, mat.metalnessMap, mat.bumpMap, mat.alphaMap]) t?.dispose();
     mat.dispose();
     if (geometry) m.geometry.dispose();
   }

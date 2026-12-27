@@ -31,12 +31,12 @@ export function AssetList(p: {
   const busy = new Set(p.state.operations.filter((o) => o.state === "running" || o.state === "queued").map((o) => o.model));
   const shownAsset = p.shown && p.shown.kind !== "file" ? p.shown.asset : null;
   const row = (m: ModelFile) => (
-    <li key={m.path} class={p.shown?.kind === "file" && p.shown.path === m.built ? "row on" : "row"}>
-      <button type="button" class="main" title={m.path} disabled={!m.built} onClick={() => p.onFile(m)}>
+    <li key={m.path} class={p.shown?.kind === "file" && p.shown.path === (m.built ?? m.path) ? "row on" : "row"}>
+      <button type="button" class="main" title={m.path} disabled={!m.built && !m.modified} onClick={() => p.onFile(m)}>
         <span class={busy.has(m.path) ? "dot busy" : "dot none"} />
         <span class="name">{m.path.split("/").pop()}</span>
       </button>
-      {p.canBuild && <IconButton icon="play" label={t("build")} onClick={() => p.onBuild(m.path)} />}
+      {p.canBuild && !m.modified && <IconButton icon="play" label={t("build")} onClick={() => p.onBuild(m.path)} />}
     </li>
   );
   return (
@@ -283,8 +283,8 @@ export function Inspector(p: {
       )}
       {shown?.kind === "file" && (
         <section>
-          <h2>{t("fileTitle")}</h2>
-          <p class="hint">{t("fileText")}</p>
+          <h2>{shown.outside ? shown.path.split("/").pop() : t("fileTitle")}</h2>
+          <p class="hint">{t(shown.outside ? "outsideText" : "fileText")}</p>
         </section>
       )}
       {!shown && <p class="hint">{t("nothing")}</p>}

@@ -193,6 +193,20 @@ library**.
 
 A `.geo` file cannot hold materials, and models that compute `TEXTURES` must be changed in the file.
 
+## Models from other programs
+
+GLB, glTF, OBJ, STL and FBX files of the folder are listed with the others. Click one to see it: turn it,
+hide parts, select them and change the shading. When you save it again in the other program, the Studio
+shows the new one as soon as its window gets the focus. Files are only read, never changed.
+
+- Textures are looked for where the file says, next to it, and in `textures`, in any letter case. PNG, JPEG
+  and WebP can be shown. Those that are missing are named below the model.
+- Materials of OBJ and FBX files are translated and can look a little different.
+- Rigged models stand still in the pose of the file; animations are not played.
+- STL files are taken as Z up, as printing programs write them, and one unit as one meter.
+- Draco, Meshopt and KTX2 compression, FBX older than version 7 and files above 512 MB are not read.
+- These models have no versions, adjustable values, quality report or export, and cannot be sent to an agent.
+
 ## Ask the agent
 
 Write what should change, optionally with a part, a spot on the model and a picture of the view. The

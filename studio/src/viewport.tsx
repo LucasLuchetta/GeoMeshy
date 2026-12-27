@@ -1,6 +1,6 @@
 /** Viewport and its controls. */
 import { useEffect, useRef, useState } from "preact/hooks";
-import { blob } from "./api";
+import { blob, rpc } from "./api";
 import { t } from "./i18n";
 import { sameSubject, type Shown } from "./shown";
 import { Icon, IconButton } from "./ui";
@@ -23,6 +23,7 @@ export function Viewport(p: ViewportProps) {
   const viewer = useRef<Viewer | null>(null);
   const drawn = useRef<Shown | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [missing, setMissing] = useState<string[]>([]);
   const [change, setChange] = useState<LoadResult | null>(null);
   const [shading, setShading] = useState<Shading>("material");
   const [edges, setEdges] = useState(false);
@@ -69,7 +70,22 @@ export function Viewport(p: ViewportProps) {
     let current = true;
     const [kind, id] = next.kind === "version" ? (["object", next.glb] as const) : next.kind === "preview" ? (["preview", next.operation] as const) : next.kind === "trial" ? (["try", next.glb] as const) : (["file", next.path] as const);
     const keep = sameSubject(drawn.current, next);
-    blob(p.project, kind, id)
+    setMissing([]);
+    const content = async () => {
+      if (next.kind !== "file" || !next.outside) return blob(p.project, kind, id);
+      const { open, Compressed } = await import("./foreign");
+      try {
+        const r = await open(next.path, {
+          read: (path) => blob(p.project, "file", path),
+          find: (names) => rpc("model.files", { project: p.project, model: next.path, names }),
+        });
+        if (current) setMissing(r.missing);
+        return r.scene;
+      } catch (e) {
+        throw e instanceof Compressed ? new Error(t("compressed")) : e;
+      }
+    };
+    content()
       .then((data) => (current ? v.load(data, keep) : null))
       .then((r) => {
         if (!r) return;
@@ -152,6 +168,7 @@ export function Viewport(p: ViewportProps) {
         </div>
       </div>
       {problem && <p class="problem" role="alert">{problem}</p>}
+      {!change && missing.length > 0 && <p class="change" role="status">{t("texturesMissing", { names: missing.slice(0, 4).join(", ") + (missing.length > 4 ? "…" : "") })}</p>}
       {change && <p class="change" role="status">{t("updated", { n: change.updated, t: change.parts.length })}</p>}
     </section>
   );

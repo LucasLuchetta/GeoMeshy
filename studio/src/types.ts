@@ -151,6 +151,8 @@ export interface EventBatch {
 export interface ModelFile {
   path: string;
   built: string | null;
+  /** A model of another program: when the file changed, in milliseconds. */
+  modified?: number;
 }
 
 export interface Storage {

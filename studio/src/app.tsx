@@ -6,7 +6,7 @@ import { bytes, t } from "./i18n";
 import { Activity, AssetList, describe, Inspector, PartList } from "./panels";
 import { ExportDialog, QualityDialog } from "./quality";
 import { Adjust, AskAgent } from "./refine";
-import { latest, result, running, versionOf, type Shown } from "./shown";
+import { latest, outside, result, running, versionOf, type Shown } from "./shown";
 import { follow } from "./sync";
 import type { Asset, ModelFile, Operation, ProjectState, Request, Trial, Version } from "./types";
 import { Icon, IconButton } from "./ui";
@@ -180,6 +180,13 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
     if (next && (next.glb !== shown?.glb || next.kind !== shown?.kind)) setShown(next);
   }, [state, live]);
 
+  // Saved again in the other program.
+  useEffect(() => {
+    if (shown?.kind !== "file" || !shown.outside) return;
+    const now = models.find((m) => m.path === shown.path);
+    if (now?.modified && outside(now).glb !== shown.glb) setShown(outside(now));
+  }, [models]);
+
   // Hidden parts belong to one model.
   const subject = shown ? (shown.kind === "file" ? shown.path : (shown.asset ?? "preview")) : null;
   useEffect(() => {
@@ -312,7 +319,7 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
           shown={shown}
           canBuild={engine}
           onAsset={(a) => look(versionOf(a))}
-          onFile={(m) => m.built && look({ kind: "file", path: m.built, glb: m.built })}
+          onFile={(m) => (m.modified ? look(outside(m)) : m.built && look({ kind: "file", path: m.built, glb: m.built }))}
           onBuild={build}
         />
         <PartList parts={parts} selected={selected} hidden={hidden}
