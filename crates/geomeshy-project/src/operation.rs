@@ -290,7 +290,7 @@ impl Store {
 /// An agent connected through MCP. Dropping it disconnects.
 pub struct Session {
     store: Store,
-    record: Value,
+    record: Arc<Mutex<Value>>,
     beat: Option<Beat>,
 }
 
@@ -303,28 +303,44 @@ impl Session {
         let record = json!({"id": id, "name": clean(name), "version": clean(version), "connected": rfc3339(now), "beat": now});
         write_json(&path, &record)?;
         store.emit("agent.connected", json!({"state": "connected"}), json!({"session": id, "name": record["name"]}))?;
+        let record = Arc::new(Mutex::new(record));
         let r = record.clone();
         let beat = Beat::start(move || {
-            let mut r = r.clone();
+            let mut r = guard(&r);
             r["beat"] = json!(millis());
-            let _ = write_json(&path, &r);
+            let _ = write_json(&path, &*r);
         });
         Ok(Session { store: store.clone(), record, beat: Some(beat) })
     }
 
     pub fn actor(&self) -> Actor {
-        let s = |k: &str| self.record[k].as_str().unwrap_or_default().to_string();
+        let r = guard(&self.record);
+        let s = |k: &str| r[k].as_str().unwrap_or_default().to_string();
         Actor { name: s("name"), via: "mcp", session: Some(s("id")) }
+    }
+
+    /// The agent asked for requests of the user: show that somebody is listening.
+    pub fn listening(&self) {
+        let mut r = guard(&self.record);
+        let (now, before) = (millis(), r["listening"].as_u64().unwrap_or(0));
+        r["listening"] = json!(now);
+        r["beat"] = json!(now);
+        let id = r["id"].as_str().unwrap_or_default().to_string();
+        warn(self.store.record_path("agents", &id, "ses").and_then(|p| write_json(&p, &*r)));
+        if now.saturating_sub(before) > 60_000 {
+            warn(self.store.emit("agent.listening", json!({"state": "connected"}), json!({"session": id, "name": r["name"]})));
+        }
     }
 }
 
 impl Drop for Session {
     fn drop(&mut self) {
         self.beat = None;
-        let id = self.record["id"].as_str().unwrap_or_default();
+        let r = guard(&self.record).clone();
+        let id = r["id"].as_str().unwrap_or_default();
         if let Ok(p) = self.store.record_path("agents", id, "ses") {
             let _ = std::fs::remove_file(p);
         }
-        warn(self.store.emit("agent.disconnected", json!({"state": "disconnected"}), json!({"session": id, "name": self.record["name"]})));
+        warn(self.store.emit("agent.disconnected", json!({"state": "disconnected"}), json!({"session": id, "name": r["name"]})));
     }
 }

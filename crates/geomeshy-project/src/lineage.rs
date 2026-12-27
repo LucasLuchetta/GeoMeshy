@@ -28,7 +28,7 @@ fn join(dir: &str, name: &str) -> String {
 impl Store {
     /// Records may come with a project from somewhere else: a path in them is only used
     /// if it is a model inside this project.
-    fn source_file(&self, rel: &str) -> Result<PathBuf, String> {
+    pub(crate) fn source_file(&self, rel: &str) -> Result<PathBuf, String> {
         if !matches!(split(rel).2, "rhai" | "geo") || rel.split('/').any(|c| c.eq_ignore_ascii_case(crate::DIR)) {
             return Err(format!("not a model file: {rel}"));
         }
@@ -50,8 +50,23 @@ impl Store {
         Err("no free file name".into())
     }
 
-    fn busy(&self, model: &Value) -> bool {
-        self.operations().iter().any(|o| o["model"] == *model && o["type"] == json!("build") && matches!(o["state"].as_str(), Some("queued" | "running")))
+    /// The model file and what it imports are on disk exactly as this version recorded them.
+    pub fn untouched(&self, version: &Value) -> Result<bool, String> {
+        let asset = self.asset(version["asset"].as_str().unwrap_or_default())?;
+        let same = |rel: &Value, sha: &Value| -> Result<bool, String> {
+            let p = self.source_file(rel.as_str().unwrap_or_default())?;
+            Ok(std::fs::read(p).is_ok_and(|b| *sha == json!(sha256_hex(&b))))
+        };
+        let mut ok = same(&asset["model"], &version["source"])?;
+        for i in version["imports"].as_array().into_iter().flatten() {
+            ok &= same(&i["path"], &i["object"])?;
+        }
+        Ok(ok)
+    }
+
+    /// A build that may end in a new current version is waiting or running.
+    pub fn busy(&self, model: &Value) -> bool {
+        self.operations().iter().any(|o| o["model"] == *model && matches!(o["type"].as_str(), Some("build" | "adjust")) && matches!(o["state"].as_str(), Some("queued" | "running")))
     }
 
     /// An independent asset that starts as `version`. Its model is a new file. A model that

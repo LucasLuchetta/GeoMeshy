@@ -104,3 +104,59 @@ fn a_crashing_or_endless_engine_does_not_matter() {
     s.call("operation.cancel", &json!({"project": p, "operation": id})).unwrap();
     assert_eq!(last_state(&s, &p)["state"], json!("cancelled"));
 }
+
+#[cfg(unix)]
+#[test]
+fn trials_replace_each_other_and_leave_nothing() {
+    let d = dir();
+    let s = Service::new(Some(engine(&d, "exec sleep 60")), Some(d.0.join("c")));
+    let p = open(&s, &d);
+    let store = Store::open(&d.0.join("p")).unwrap();
+    std::fs::write(d.0.join("p/m.rhai"), "const W = 1.0;").unwrap();
+    let (v, _) = store
+        .record_version(geomeshy_project::VersionInput {
+            model: "m.rhai".into(), title: "M".into(), source: b"const W = 1.0;".to_vec(), imports: vec![], files: Default::default(), report: json!({}),
+            parent: None, operation: String::new(), agent: me(), extra: Default::default(), aside: false, adjusts: false,
+        })
+        .unwrap();
+    let args = |w: Value| json!({"project": p, "version": v["id"], "values": w});
+    let try_it = |w: f64| s.call("version.try", &args(json!({"W": w})));
+    assert_eq!(try_it(2.0).unwrap_err().code, "permission");
+    s.call("project.permit", &json!({"project": p, "permission": "build", "allow": true})).unwrap();
+    for bad in [json!({"X": 1}), json!({"W": "1"}), json!(null)] {
+        assert_eq!(s.call("version.try", &args(bad)).unwrap_err().code, "error");
+    }
+    let t = Instant::now();
+    std::thread::scope(|sc| {
+        let slow = sc.spawn(|| try_it(2.0));
+        std::thread::sleep(Duration::from_millis(200));
+        // $5 is the folder given with --out.
+        engine(&d, "printf glb > \"$6\"/model.glb; echo '{\"changed\":[\"a\"]}' > \"$6\"/info.json");
+        let r = try_it(3.0).unwrap();
+        assert_eq!(r["changed"], json!(["a"]));
+        assert_eq!(s.blob(&p, "try", r["glb"].as_str().unwrap()).unwrap(), b"glb");
+        assert!(s.blob(&p, "try", r["glb"].as_str().unwrap()).is_err(), "handed over once");
+        assert_eq!(slow.join().unwrap().unwrap_err().code, "superseded");
+    });
+    assert!(t.elapsed() < Duration::from_secs(10));
+    assert_eq!(std::fs::read_dir(d.0.join("p/.geomeshy/tmp")).unwrap().count(), 0);
+    assert!(store.operations().is_empty(), "a trial is not history");
+    engine(&d, "echo 'error: line 3' >&2; exit 1");
+    assert_eq!(try_it(3.0).unwrap_err().message, "line 3");
+    std::fs::write(d.0.join("p/m.rhai"), "const W = 1.0; // edited").unwrap();
+    assert_eq!(s.call("version.adjust", &args(json!({"W": 2}))).unwrap_err().code, "stale");
+}
+
+#[test]
+fn requests_are_checked() {
+    assert_eq!(unbase64("aGVsbG8=").unwrap(), b"hello");
+    assert!(unbase64("a b").is_none() && unbase64("é").is_none());
+    let d = dir();
+    let s = Service::new(None, Some(d.0.join("c")));
+    let p = open(&s, &d);
+    for bad in [json!({"point": {"position": [1, 2], "normal": [0, 0, 1]}}), json!({"picture": "aGVsbG8="}), json!({"version": "../x"})] {
+        let mut q = json!({"project": p, "text": "x", "version": "ver-0"});
+        q.as_object_mut().unwrap().extend(bad.as_object().unwrap().clone());
+        assert!(s.call("request.create", &q).is_err());
+    }
+}

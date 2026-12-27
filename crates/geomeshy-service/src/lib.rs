@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use geomeshy_project::{discover, knobs, nonce_hex, sample, scoped, Actor, Operation, Store, PROTOCOL};
+use geomeshy_project::{discover, knobs, nonce_hex, read_json, sample, scoped, set_knobs, sha256_hex, Actor, NewRequest, Operation, Store, PROTOCOL};
 use serde_json::{json, Value};
 
 mod clients;
@@ -22,7 +22,7 @@ pub mod http;
 mod workers;
 
 use config::Config;
-use workers::Workers;
+use workers::{Trials, Workers};
 
 /// How often a waiting reader looks at the journal. One `stat`, no file watcher.
 const TICK: Duration = Duration::from_millis(80);
@@ -32,7 +32,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(25);
 /// An error the interface can react to.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fault {
-    /// `permission`, `not_found`, `engine_missing`, `busy` or `error`.
+    /// `permission`, `not_found`, `engine_missing`, `busy` `superseded` or `error`.
     pub code: &'static str,
     pub message: String,
 }
@@ -62,6 +62,9 @@ pub struct Service {
     config: Config,
     open: Mutex<HashMap<String, Store>>,
     workers: Workers,
+    trials: Trials,
+    /// Geometry of the last trial of each project, until the interface fetches it.
+    tried: Mutex<HashMap<String, (String, Vec<u8>)>>,
 }
 
 fn text<'a>(p: &'a Value, k: &str) -> Answer<&'a str> {
@@ -88,6 +91,8 @@ impl Service {
             config: Config::load(config.or_else(config::default_dir)),
             open: Mutex::new(HashMap::new()),
             workers: Workers::default(),
+            trials: Trials::default(),
+            tried: Mutex::new(HashMap::new()),
         }
     }
 
@@ -155,6 +160,19 @@ impl Service {
                 let parts = p["parts"].as_array().ok_or("missing \"parts\"")?.iter().filter_map(|x| x.as_str().map(String::from)).collect();
                 Ok(self.store(p)?.lock_parts(text(p, "asset")?, parts)?)
             }
+            "version.try" => self.try_values(p),
+            "version.try_stop" => {
+                self.trials.stop(&format!("{}/try", text(p, "project")?));
+                self.tried.lock().unwrap_or_else(|e| e.into_inner()).remove(text(p, "project")?);
+                Ok(json!(true))
+            }
+            "version.influence" => self.influence(p),
+            "version.adjust" => self.adjust(p),
+            "request.create" => self.ask(p),
+            "request.withdraw" => {
+                self.store(p)?.withdraw_request(text(p, "request")?)?;
+                Ok(json!(true))
+            }
             "variants.create" => self.variants(p),
             "model.build" => self.build(p),
             "operation.cancel" => {
@@ -178,6 +196,11 @@ impl Service {
         match kind {
             "object" => Ok(s.object(id)?),
             "preview" => Ok(s.preview(id)?),
+            // Handed over, not copied: it can be large and is asked for once.
+            "try" => match self.tried.lock().unwrap_or_else(|e| e.into_inner()).remove(project) {
+                Some((sha, glb)) if sha == id => Ok(glb),
+                _ => Err(Fault::new("superseded", "a newer preview replaced this one")),
+            },
             "file" if id.to_ascii_lowercase().ends_with(".glb") => {
                 let p = scoped(s.root(), id)?;
                 std::fs::read(&p).map_err(|e| Fault::from(format!("{id}: {e}")))
@@ -253,6 +276,76 @@ impl Service {
         Ok(json!({"set": set, "operations": started}))
     }
 
+    /// Geometry of a version with other values. Nothing is recorded and no file changes.
+    fn try_values(&self, p: &Value) -> Answer<Value> {
+        let s = self.store(p)?;
+        let engine = self.builder(&s)?;
+        let (project, version) = (text(p, "project")?, s.version(text(p, "version")?)?);
+        let values = checked_values(&s, &version, p)?;
+        let args = ["--version", version["id"].as_str().unwrap_or_default(), "--values", &values.to_string()];
+        let done = self.trials.run(&format!("{project}/try"), &engine, &s, &args, |out| {
+            let glb = std::fs::read(out.join("model.glb")).map_err(|e| e.to_string())?;
+            Ok((glb, read_json(&out.join("info.json"))?))
+        })?;
+        let Some((glb, mut info)) = done else { return Err(Fault::new("superseded", "newer values replaced these")) };
+        let sha = sha256_hex(&glb);
+        info["glb"] = json!(sha);
+        self.tried.lock().unwrap_or_else(|e| e.into_inner()).insert(project.into(), (sha, glb));
+        Ok(info)
+    }
+
+    /// Which parts each value of a version changes.
+    fn influence(&self, p: &Value) -> Answer<Value> {
+        let s = self.store(p)?;
+        let engine = self.builder(&s)?;
+        let version = s.version(text(p, "version")?)?;
+        let args = ["--version", version["id"].as_str().unwrap_or_default()];
+        // A model without a single working value writes nothing.
+        let done = self.trials.run(&format!("{}/influence", text(p, "project")?), &engine, &s, &args, |out| Ok(read_json(&out.join("info.json")).unwrap_or(json!({}))))?;
+        done.ok_or_else(|| Fault::new("superseded", "another version is being measured"))
+    }
+
+    /// Build the current version with other values. The model file gets them when the build
+    /// succeeds and respects the locked parts.
+    fn adjust(&self, p: &Value) -> Answer<Value> {
+        let s = self.store(p)?;
+        let engine = self.builder(&s)?;
+        let v = s.version(text(p, "version")?)?;
+        let asset = s.asset(v["asset"].as_str().unwrap_or_default())?;
+        let model = asset["model"].as_str().unwrap_or_default();
+        let values = checked_values(&s, &v, p)?;
+        if asset["current"] != v["id"] {
+            return Err(Fault::new("stale", "this is not the current version; continue from it first"));
+        }
+        if !s.untouched(&v)? {
+            return Err(Fault::new("stale", "the model file has changes that were not built; build it first"));
+        }
+        if s.busy(&asset["model"]) {
+            return Err(Fault::new("busy", "this model is already being built"));
+        }
+        let op = Operation::queue(&s, &me(), "adjust", Some(model))?;
+        op.annotate("variant", json!({"from": v["id"], "number": v["number"], "values": values}));
+        let id = op.id().to_string();
+        self.workers.start(engine, s.root().join(model), op)?;
+        Ok(json!({"operation": id}))
+    }
+
+    fn ask(&self, p: &Value) -> Answer<Value> {
+        let s = self.store(p)?;
+        let point = &p["point"];
+        let place = |k: &str| -> Answer<Vec<f64>> {
+            let v: Vec<f64> = point[k].as_array().into_iter().flatten().filter_map(Value::as_f64).filter(|x| x.is_finite()).collect();
+            if v.len() == 3 { Ok(v) } else { Err("point: three numbers".into()) }
+        };
+        let point = match point.is_null() {
+            true => None,
+            false => Some(json!({"part": point["part"].as_str().map(|s| s.chars().take(400).collect::<String>()), "position": place("position")?, "normal": place("normal")?})),
+        };
+        let picture = p["picture"].as_str().map(|b| unbase64(b).filter(|b| b.starts_with(b"\x89PNG\r\n")).ok_or("picture: not a PNG")).transpose()?;
+        let parts = p["parts"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
+        Ok(s.ask(NewRequest { text: text(p, "text")?.into(), version: text(p, "version")?.into(), parts, point, picture })?)
+    }
+
     fn build(&self, p: &Value) -> Answer<Value> {
         let s = self.store(p)?;
         let model = text(p, "model")?;
@@ -262,7 +355,7 @@ impl Service {
             return Err(Fault::new("not_found", format!("not a model file: {model}")));
         }
         let rel = s.relative(&path)?;
-        if s.operations().iter().any(|o| o["model"] == json!(rel) && o["type"] == json!("build") && matches!(o["state"].as_str(), Some("queued" | "running"))) {
+        if s.busy(&json!(rel)) {
             return Err(Fault::new("busy", "this model is already being built"));
         }
         let op = Operation::queue(&s, &me(), "build", Some(&rel))?;
@@ -274,6 +367,35 @@ impl Service {
 
 fn me() -> Actor {
     Actor::new("GeoMeshy Studio", "studio")
+}
+
+/// `values` of a request, checked against the source before any process starts.
+fn checked_values(s: &Store, v: &Value, p: &Value) -> Answer<Value> {
+    let map = p["values"].as_object().ok_or("missing \"values\"")?;
+    let list: Vec<(String, f64)> = map.iter().map(|(k, x)| Some((k.clone(), x.as_f64()?))).collect::<Option<_>>().ok_or("values: numbers only")?;
+    set_knobs(&String::from_utf8_lossy(&s.object(v["source"].as_str().unwrap_or_default())?), &list)?;
+    Ok(p["values"].clone())
+}
+
+fn unbase64(s: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(s.len() / 4 * 3);
+    let (mut bits, mut n) = (0u32, 0);
+    for b in s.trim_end_matches('=').bytes() {
+        let x = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        (bits, n) = (bits << 6 | u32::from(x), n + 6);
+        if n >= 8 {
+            n -= 8;
+            out.push((bits >> n) as u8);
+        }
+    }
+    Some(out)
 }
 
 fn source_knobs(s: &Store, v: &Value) -> Result<Vec<geomeshy_project::Knob>, String> {

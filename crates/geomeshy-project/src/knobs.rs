@@ -1,4 +1,5 @@
-//! Numbers a model exposes with `vary("name", default)`, found without running it.
+//! Values a model exposes, found without running it: `vary("name", default)`, and constants
+//! at the top of the file that are one plain number or one `0xRRGGBB` color.
 
 use std::ops::Range;
 
@@ -12,12 +13,14 @@ pub struct Knob {
     pub whole: bool,
     /// `false` when the default is an expression, or differs between two calls.
     pub editable: bool,
+    /// Written as `0xRRGGBB`.
+    pub color: bool,
     spans: Vec<Range<usize>>,
 }
 
 impl Knob {
     pub fn json(&self) -> Value {
-        json!({"name": self.name, "value": self.value, "whole": self.whole, "editable": self.editable})
+        json!({"name": self.name, "value": self.value, "whole": self.whole, "editable": self.editable, "color": self.color})
     }
 }
 
@@ -77,13 +80,41 @@ fn call(src: &str, i: usize) -> Option<(String, Option<Range<usize>>)> {
     if s.get(comma) != Some(&b',') || name.is_empty() || name.contains(['\\', '\n']) {
         return None;
     }
-    let a = blank(s, comma + 1);
+    let (a, b) = plain(s, comma + 1);
+    let whole = s.get(blank(s, b)) == Some(&b')') && number(&src[a..b]).is_some();
+    Some((name.into(), whole.then_some(a..b)))
+}
+
+/// Where a decimal number after `i` starts and ends. It may be empty or not a number.
+fn plain(s: &[u8], i: usize) -> (usize, usize) {
+    let a = blank(s, i);
     let mut b = a + usize::from(s.get(a) == Some(&b'-'));
     while b < s.len() && (matches!(s[b], b'0'..=b'9' | b'.' | b'_' | b'e' | b'E') || (matches!(s[b], b'-' | b'+') && matches!(s[b - 1], b'e' | b'E'))) {
         b += 1;
     }
-    let plain = s.get(blank(s, b)) == Some(&b')') && number(&src[a..b]).is_some();
-    Some((name.into(), plain.then_some(a..b)))
+    (a, b)
+}
+
+/// `NAME = value;` after the word `const`.
+fn constant(src: &str, i: usize) -> Option<(String, Range<usize>)> {
+    let s = src.as_bytes();
+    let a = blank(s, i);
+    let end = a + s[a..].iter().take_while(|b| b.is_ascii_alphanumeric() || **b == b'_').count();
+    let eq = blank(s, end);
+    // The ruler belongs to the contact sheet, not to the model.
+    if end == a || &src[a..end] == "RULER" || s.get(eq) != Some(&b'=') {
+        return None;
+    }
+    let (from, mut to) = plain(s, eq + 1);
+    if src[from..].starts_with("0x") {
+        to = from + 2 + s[from + 2..].iter().take_while(|b| b.is_ascii_hexdigit()).count();
+        if to != from + 8 {
+            return None;
+        }
+    } else {
+        number(&src[from..to])?;
+    }
+    (s.get(blank(s, to)) == Some(&b';')).then(|| (src[a..end].into(), from..to))
 }
 
 fn number(s: &str) -> Option<f64> {
@@ -94,7 +125,7 @@ fn number(s: &str) -> Option<f64> {
 pub fn knobs(src: &str) -> Vec<Knob> {
     let s = src.as_bytes();
     let mut out: Vec<Knob> = Vec::new();
-    let mut i = 0;
+    let (mut i, mut depth) = (0, 0i32);
     while i < s.len() {
         let next = skip(s, i);
         if next > i {
@@ -102,12 +133,27 @@ pub fn knobs(src: &str) -> Vec<Knob> {
             continue;
         }
         if !(s[i].is_ascii_alphabetic() || s[i] == b'_') {
+            depth += i32::from(matches!(s[i], b'{' | b'(' | b'[')) - i32::from(matches!(s[i], b'}' | b')' | b']'));
             i += 1;
             continue;
         }
         let word = i;
         while i < s.len() && (s[i].is_ascii_alphanumeric() || s[i] == b'_') {
             i += 1;
+        }
+        if depth == 0 && &s[word..i] == b"const" {
+            if let Some((name, r)) = constant(src, i) {
+                let color = src[r.clone()].starts_with("0x");
+                let value = if color { u32::from_str_radix(&src[r.start + 2..r.end], 16).ok().map(f64::from) } else { number(&src[r.clone()]) };
+                let whole = color || !src[r.clone()].contains(['.', 'e', 'E']);
+                i = r.end;
+                match out.iter_mut().find(|k| k.name == name) {
+                    // Two values with one name: nobody could tell which one is meant.
+                    Some(k) => k.editable = false,
+                    None => out.push(Knob { name, value: value.unwrap_or(0.0), whole, editable: value.is_some(), color, spans: vec![r] }),
+                }
+            }
+            continue;
         }
         let open = blank(s, i);
         if &s[word..i] != b"vary" || s.get(open) != Some(&b'(') || (word > 0 && s[word - 1].is_ascii_digit()) {
@@ -118,10 +164,10 @@ pub fn knobs(src: &str) -> Vec<Knob> {
         let whole = span.clone().is_some_and(|r| !src[r].contains(['.', 'e', 'E']));
         match out.iter_mut().find(|k| k.name == name) {
             Some(k) => {
-                k.editable &= value == Some(k.value) && whole == k.whole;
+                k.editable &= value == Some(k.value) && whole == k.whole && !k.color;
                 k.spans.extend(span);
             }
-            None => out.push(Knob { name, value: value.unwrap_or(0.0), whole, editable: value.is_some(), spans: span.into_iter().collect() }),
+            None => out.push(Knob { name, value: value.unwrap_or(0.0), whole, editable: value.is_some(), color: false, spans: span.into_iter().collect() }),
         }
     }
     out
@@ -132,14 +178,19 @@ pub fn set_knobs(src: &str, values: &[(String, f64)]) -> Result<String, String> 
     let known = knobs(src);
     let mut edits = Vec::new();
     for (name, v) in values {
-        let k = known.iter().find(|k| k.name == *name).ok_or_else(|| format!("the model has no vary(\"{name}\", number)"))?;
+        let k = known.iter().find(|k| k.name == *name).ok_or_else(|| format!("the model has no adjustable value called {name}"))?;
         if !k.editable {
-            return Err(format!("vary(\"{name}\", ...) has a default that is not a single plain number"));
+            return Err(format!("{name} is not written as a single plain number"));
         }
         if !v.is_finite() {
             return Err(format!("{name}: not a number"));
         }
-        let text = if k.whole { format!("{:.0}", v.round()) } else { decimal(*v) };
+        let text = if k.color {
+            if !(0.0..=16777215.0).contains(v) {
+                return Err(format!("{name}: not a color"));
+            }
+            format!("0x{:06X}", *v as u32)
+        } else if k.whole { format!("{:.0}", v.round()) } else { decimal(*v) };
         edits.extend(k.spans.iter().map(|r| (r.clone(), text.clone())));
     }
     edits.sort_by_key(|e| std::cmp::Reverse(e.0.start));
@@ -170,7 +221,7 @@ pub fn spread(dims: usize) -> impl Fn(usize, usize) -> f64 {
 pub fn sample(knobs: &[Knob], ranges: &[(String, f64, f64)], count: usize) -> Result<Vec<Vec<(String, f64)>>, String> {
     let mut used = Vec::new();
     for (name, lo, hi) in ranges {
-        let k = knobs.iter().find(|k| k.name == *name && k.editable).ok_or_else(|| format!("{name} cannot be varied"))?;
+        let k = knobs.iter().find(|k| k.name == *name && k.editable && !k.color).ok_or_else(|| format!("{name} cannot be varied"))?;
         if !(lo.is_finite() && hi.is_finite() && lo < hi) {
             return Err(format!("{name}: the lower limit must be below the upper one"));
         }

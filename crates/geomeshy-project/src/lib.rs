@@ -11,6 +11,7 @@
 //!   assets/<id>.json        one record per model file, with a pointer to its current version
 //!   versions/<id>.json      immutable: parent, source, artifacts, validation
 //!   operations/<id>.json    what is running or ran, with a heartbeat
+//!   requests/<id>.json      what the user asked agents for, and the picture that goes with it
 //!   agents/<id>.json        live agent sessions, with a heartbeat
 //!   objects/<aa>/<sha256>   content-addressed sources, GLBs, sheets and reports
 //!   trash/                  deleted records, until the trash is emptied
@@ -25,6 +26,7 @@ mod knobs;
 mod lineage;
 mod models;
 mod operation;
+mod requests;
 mod storage;
 mod store;
 mod validation;
@@ -33,6 +35,7 @@ pub use files::{nonce_hex, read_json, scoped, sha256_hex, write_atomic, write_js
 pub use knobs::{knobs, sample, set_knobs, spread, Knob};
 pub use models::{discover, imports};
 pub use operation::{Operation, Session};
+pub use requests::NewRequest;
 pub use store::{Actor, Store, VersionInput};
 pub use validation::findings;
 

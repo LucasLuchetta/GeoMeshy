@@ -58,6 +58,9 @@ pub struct VersionInput {
     pub extra: Map<String, Value>,
     /// Keep it in the history without making it the current version.
     pub aside: bool,
+    /// The source was derived from the parent version: write it to the model file too. If
+    /// that file changed meanwhile it is left alone and this version is kept aside.
+    pub adjusts: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -130,7 +133,7 @@ impl Store {
         if Store::exists(&s.root) {
             return Store::open(root);
         }
-        for d in ["assets", "versions", "operations", "agents", "objects", "previews", "journal"] {
+        for d in ["assets", "versions", "operations", "agents", "requests", "objects", "previews", "journal"] {
             let p = s.dir.join(d);
             std::fs::create_dir_all(&p).map_err(io(&p))?;
         }
@@ -403,7 +406,17 @@ impl Store {
         ] {
             body.insert(k.into(), v);
         }
-        Ok((self.append(&lock, &input.model, json!({"name": input.title}), body, input.aside)?, true))
+        let mut aside = input.aside;
+        if input.adjusts && !aside {
+            let parent = self.version(input.parent.as_deref().unwrap_or_default())?;
+            if self.asset(parent["asset"].as_str().unwrap_or_default())?["current"] == parent["id"] && self.untouched(&parent)? {
+                write_atomic(&self.source_file(&input.model)?, &input.source)?;
+            } else {
+                aside = true;
+                body.insert("conflict".into(), json!(true));
+            }
+        }
+        Ok((self.append(&lock, &input.model, json!({"name": input.title}), body, aside)?, true))
     }
 
     /// Add a version whose objects are stored. `start` holds the first values of the asset,
@@ -505,6 +518,11 @@ impl Store {
         Ok(d)
     }
 
+    /// Private folder for work that leaves no record. The caller removes it.
+    pub fn scratch_once(&self) -> Result<PathBuf, String> {
+        self.scratch(&new_id("op"))
+    }
+
     pub fn agents(&self) -> Vec<Value> {
         self.records("agents", usize::MAX).into_iter().filter(live).collect()
     }
@@ -523,7 +541,7 @@ impl Store {
             })
             .collect();
         Ok(json!({"protocol": PROTOCOL, "cursor": cursor, "root": self.root.display().to_string(), "project": self.project()?,
-            "assets": assets, "operations": self.operations(), "agents": self.agents()}))
+            "assets": assets, "operations": self.operations(), "agents": self.agents(), "requests": self.requests()}))
     }
 
     /// Bytes used by the project store.

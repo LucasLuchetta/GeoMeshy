@@ -31,6 +31,7 @@ fn input(source: &str, glb: &str, parent: Option<String>) -> VersionInput {
         agent: me(),
         extra: Map::new(),
         aside: false,
+        adjusts: false,
     }
 }
 fn kinds(v: &Value) -> Vec<&str> {
@@ -391,4 +392,74 @@ fn a_hostile_record_cannot_write_elsewhere() {
         write_json(&p, &a).unwrap();
         assert!(s.continue_from(id, &me()).is_err() && s.duplicate(id, None, &me()).is_err(), "{bad}");
     }
+}
+
+#[test]
+fn constants_are_values_too() {
+    let src = "const TALL = 1.5; // m\nconst N=4; const TEAL = 0x316c71; const RULER = 0.2;\nconst LIST = [1, 2]; const E = 1.0 + 2.0; const LONG = 0x316c7100;\nfn build() { const INNER = 3; box(global::TALL, 1, 1) }\nconst NEG = -0.5;";
+    let k = knobs(src);
+    let seen: Vec<_> = k.iter().map(|k| (k.name.as_str(), k.value, k.whole, k.color)).collect();
+    assert_eq!(seen, [("TALL", 1.5, false, false), ("N", 4.0, true, false), ("TEAL", 0x316c71 as f64, true, true), ("NEG", -0.5, false, false)]);
+    let out = set_knobs(src, &[("TALL".into(), 2.0), ("TEAL".into(), 255.0), ("NEG".into(), 1.0)]).unwrap();
+    assert!(out.contains("const TALL = 2.0; // m") && out.contains("TEAL = 0x0000FF;") && out.ends_with("NEG = 1.0;"));
+    assert!(set_knobs(src, &[("TEAL".into(), 1e9)]).is_err() && set_knobs(src, &[("INNER".into(), 1.0)]).is_err());
+    assert!(sample(&k, &[("TEAL".into(), 0.0, 9.0)], 2).is_err(), "colors have no range");
+    assert!(!knobs("const A = 1; vary(\"A\", 1)")[0].name.is_empty() && !knobs("const A = 0x000001; vary(\"A\", 1)")[0].editable);
+    for broken in ["const", "const A", "const A =", "const A = 0x", "const A = 0xé", "const é = 1;", "}}} const A = 1"] {
+        assert!(knobs(broken).is_empty(), "{broken}");
+    }
+}
+
+#[test]
+fn adjustments_write_the_model_only_when_it_is_untouched() {
+    let d = dir();
+    let s = Store::init(&d.0, None).unwrap();
+    let put = |t: &str| std::fs::write(d.0.join("a.rhai"), t).unwrap();
+    let id = |v: &Value| v["id"].as_str().unwrap().to_string();
+    put("const W = 1.0;");
+    let (v1, _) = s.record_version(input("const W = 1.0;", "g1", None)).unwrap();
+    let adjust = |w: &str, g: &str, parent: String| s.record_version(VersionInput { adjusts: true, ..input(w, g, Some(parent)) }).unwrap().0;
+    let v2 = adjust("const W = 2.0;", "g2", id(&v1));
+    assert_eq!(std::fs::read_to_string(d.0.join("a.rhai")).unwrap(), "const W = 2.0;");
+    assert_eq!(s.assets()[0]["current"], v2["id"]);
+    put("const W = 2.0; // the agent was here");
+    let v3 = adjust("const W = 3.0;", "g3", id(&v2));
+    assert_eq!((v3["conflict"].clone(), s.assets()[0]["current"].clone()), (json!(true), v2["id"].clone()));
+    assert!(std::fs::read_to_string(d.0.join("a.rhai")).unwrap().ends_with("here"));
+    put("const W = 2.0;");
+    assert_eq!(adjust("const W = 4.0;", "g4", id(&v1))["conflict"], json!(true), "the parent is no longer current");
+}
+
+#[test]
+fn requests_reach_one_agent_and_survive_it() {
+    let d = dir();
+    let s = Store::init(&d.0, None).unwrap();
+    let (v1, _) = s.record_version(input("one", "g1", None)).unwrap();
+    let ask = |text: &str| s.ask(NewRequest { text: text.into(), version: v1["id"].as_str().unwrap().into(), parts: vec!["lid".into()], point: None, picture: Some(b"png".to_vec()) });
+    assert!(ask("  \n").is_err());
+    let r = ask("rounder\u{7} lid\nplease").unwrap();
+    assert_eq!(r["text"], json!("rounder lid\nplease"));
+    let id = r["id"].as_str().unwrap();
+    let one = Session::connect(&s, "one", "1").unwrap();
+    let (got, picture) = s.take_request(&one.actor()).unwrap().unwrap();
+    assert_eq!((got["id"].clone(), picture.unwrap()), (json!(id), b"png".to_vec()));
+    let two = Session::connect(&s, "two", "1").unwrap();
+    assert!(s.take_request(&two.actor()).unwrap().is_none(), "taken once");
+    assert!(s.finish_request(id, &two.actor(), true, "done").is_err());
+    drop(one);
+    assert_eq!(s.requests()[0]["state"], json!("waiting"), "its agent is gone");
+    s.take_request(&two.actor()).unwrap().unwrap();
+    let (v2, _) = s.record_version(VersionInput { agent: two.actor(), ..input("two", "g2", None) }).unwrap();
+    let r = s.finish_request(id, &two.actor(), true, "Rounder now").unwrap();
+    assert_eq!((r["state"].clone(), r["result_version"].clone()), (json!("done"), v2["id"].clone()));
+    assert!(s.finish_request(id, &two.actor(), true, "again").is_err() && s.withdraw_request(id).is_err());
+    let id = ask("other").unwrap()["id"].as_str().unwrap().to_string();
+    s.take_request(&two.actor()).unwrap().unwrap();
+    s.withdraw_request(&id).unwrap();
+    assert!(s.finish_request(&id, &two.actor(), true, "x").unwrap_err().contains("withdrew"));
+    assert!(s.withdraw_request("../../x").is_err());
+    for i in 0..20 {
+        ask(&i.to_string()).unwrap();
+    }
+    assert!(ask("one too many").is_err());
 }

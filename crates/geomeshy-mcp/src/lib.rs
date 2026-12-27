@@ -60,8 +60,31 @@ impl Server {
 
     fn track(&self, kind: &str, model: Option<&Path>) -> Option<Operation> {
         let store = self.project()?;
-        let actor = self.session.borrow().as_ref().map_or_else(|| Actor::new(&self.client.borrow().0, "mcp"), Session::actor);
-        tracked::begin(Some(&store), &actor, kind, model)
+        tracked::begin(Some(&store), &self.actor(), kind, model)
+    }
+
+    fn actor(&self) -> Actor {
+        self.session.borrow().as_ref().map_or_else(|| Actor::new(&self.client.borrow().0, "mcp"), Session::actor)
+    }
+
+    /// What an agent needs to work on a request without asking for more.
+    fn brief(&self, store: &Store, r: &Value) -> Result<Value, String> {
+        let id = |k: &str| r[k].as_str().unwrap_or_default();
+        let (asset, v) = (store.asset(id("asset"))?, store.version(id("version"))?);
+        let source = store.object(v["source"].as_str().unwrap_or_default())?;
+        let values: Vec<Value> = geomeshy_project::knobs(&String::from_utf8_lossy(&source)).iter().filter(|k| k.editable).map(|k| json!({"name": k.name, "value": k.value})).collect();
+        let mut rules = vec!["Keep everything the user did not mention as it is.".to_string()];
+        if asset["current"] != r["version"] {
+            rules.push(format!("The user was looking at version {}, which is not the current one. Work on a copy: duplicate_model with that version.", r["number"]));
+        }
+        if r["parts"].as_array().is_some_and(|p| !p.is_empty()) {
+            rules.push("The request is about the listed parts. Leave the other parts identical unless the request needs them to change.".into());
+        }
+        if asset["locked"].as_array().is_some_and(|l| !l.is_empty()) {
+            rules.push("Locked parts must not change or move at all; a build that touches them is not made current.".into());
+        }
+        Ok(json!({"request": r["id"], "text": r["text"], "model": r["model"], "asset": r["asset"], "version": r["version"], "version_number": r["number"],
+            "parts": r["parts"], "point": r["point"], "locked_parts": asset["locked"], "adjustable_values": values, "rules": rules}))
     }
 
     /// Resolve a workspace-relative path; reject absolute paths and escapes.
@@ -114,6 +137,10 @@ impl Server {
                     json!({"model": s, "out": s, "size": {"type": "integer", "minimum": 64, "maximum": 4096}, "remove_hidden": {"type": "boolean"}, "ao_in_color": {"type": "boolean"}}), &["model"]),
                 tool("init_project", "Make this workspace a GeoMeshy project, so that GeoMeshy Studio can follow your work live and every build_model is kept as a version. Creates a .geomeshy folder. Call it only when the user wants to use the Studio or keep history.", json!({"name": s}), &[]),
                 tool("duplicate_model", "Make an independent copy of a model that is tracked as a project asset, to try an alternative without touching the original. Copies the current version, or `version`, to a new model file and returns its path; edit and build that file. Locked parts stay locked in the copy.", json!({"model": s, "version": s, "name": s}), &["model"]),
+                tool("next_request", "Take the next change the user asked for in GeoMeshy Studio: their words, the model and version they were looking at, the selected parts, the exact spot they pointed to, locked parts, adjustable values, and a picture of their screen. Returns `request: null` when there is none. `wait_seconds` (up to 45) waits for one: when the user asks you to attend the Studio, call it in a loop. Do the work, build_model, look at the result, then call finish_request.",
+                    json!({"wait_seconds": {"type": "integer", "minimum": 0, "maximum": 45}}), &[]),
+                tool("finish_request", "Close a request taken with next_request. `reply` is shown to the user: say what changed, in their language. The last version you built is attached. Set `declined` when it cannot be done, and say why.",
+                    json!({"request": s, "reply": s, "declined": {"type": "boolean"}}), &["request", "reply"]),
                 tool("init_run", "Initialize a new run from a workspace-relative JSON plan.", json!({"run": s, "plan": s}), &["run", "plan"]),
                 tool(
                     "build_candidate",
@@ -149,6 +176,8 @@ impl Server {
             "bake_model",
             "init_project",
             "duplicate_model",
+            "next_request",
+            "finish_request",
             "init_run",
             "build_candidate",
             "decide_candidate",
@@ -295,8 +324,34 @@ impl Server {
                     Some(v) => v.to_string(),
                     None => asset["current"].as_str().unwrap_or_default().into(),
                 };
-                let actor = self.session.borrow().as_ref().map_or_else(|| Actor::new(&self.client.borrow().0, "mcp"), Session::actor);
-                store.duplicate(&version, a.get("name").and_then(Value::as_str), &actor)
+                store.duplicate(&version, a.get("name").and_then(Value::as_str), &self.actor())
+            }
+            "next_request" => {
+                let store = self.project().ok_or("this workspace is not a GeoMeshy project yet; call init_project")?;
+                let wait = Duration::from_secs(a.get("wait_seconds").and_then(Value::as_u64).unwrap_or(0).min(45));
+                let start = std::time::Instant::now();
+                if let Some(s) = self.session.borrow().as_ref() {
+                    s.listening();
+                }
+                let (r, picture) = loop {
+                    if let Some(found) = store.take_request(&self.actor())? {
+                        break found;
+                    }
+                    if start.elapsed() >= wait {
+                        return Ok(json!({"request": null}));
+                    }
+                    std::thread::sleep(Duration::from_millis(250));
+                };
+                let mut out = self.brief(&store, &r)?;
+                if let Some(png) = picture {
+                    out[IMAGE] = json!(geomeshy_export::base64(&png));
+                }
+                Ok(out)
+            }
+            "finish_request" => {
+                let store = self.project().ok_or("this workspace is not a GeoMeshy project yet; call init_project")?;
+                let done = a.get("declined").and_then(Value::as_bool) != Some(true);
+                store.finish_request(s("request")?, &self.actor(), done, s("reply")?)
             }
             "init_project" => {
                 Store::init(&self.root, a.get("name").and_then(Value::as_str))?;
@@ -346,7 +401,7 @@ impl Server {
                 Ok(
                     json!({"protocolVersion": version, "capabilities": {"tools": {"listChanged": false}},
                           "serverInfo": {"name": "GeoMeshy", "version": env!("CARGO_PKG_VERSION")},
-                          "instructions": "Read api_reference once, write a complete .rhai model, look at it with preview_model, zoom with focus, fix what you see, then build_model. discover_tools finds examples for faces, bodies, cloth, hair and scenery. Paths are workspace-relative."}),
+                          "instructions": "Read api_reference once, write a complete .rhai model, look at it with preview_model, zoom with focus, fix what you see, then build_model. discover_tools finds examples for faces, bodies, cloth, hair and scenery. Paths are workspace-relative. Write the few numbers and colors a person may want to adjust as top-level constants (const HEIGHT = 1.8; const CLOTH = 0x316C71;) or vary(\"height\", 1.8), and give each part a clear name: GeoMeshy Studio lets the user select parts and change those values. next_request returns what the user asked for there."}),
                 )
             }
             "ping" => Ok(json!({})),
@@ -356,6 +411,11 @@ impl Server {
                 let args = msg["params"].get("arguments").cloned().unwrap_or(json!({}));
                 Ok(match self.call(name, &args) {
                     Ok(mut v) => {
+                        // An agent that is already at work learns that the user wrote something.
+                        let waiting = if name == "next_request" { 0 } else { self.project().map_or(0, |s| s.waiting_requests()) };
+                        if let (Some(o), 1..) = (v.as_object_mut(), waiting) {
+                            o.insert("studio_requests".into(), json!(format!("{waiting} waiting from the user in GeoMeshy Studio; call next_request when you finish what you are doing")));
+                        }
                         let image = v.as_object_mut().and_then(|o| o.remove(IMAGE));
                         let text = match &v {
                             Value::String(s) => s.clone(),
@@ -583,6 +643,51 @@ mod tests {
         assert_eq!(r["structuredContent"]["parts"]["changed"], json!(["lid"]));
         let c = srv.call("duplicate_model", &json!({"model": "m.rhai", "version": v1["version"]})).unwrap();
         assert_eq!(std::fs::read_to_string(d.join(c["model"].as_str().unwrap())).unwrap(), src("global::W"));
+        drop(srv);
+        let _ = std::fs::remove_dir_all(d);
+    }
+
+    #[test]
+    fn requests_and_values_from_the_studio() {
+        let d = ws();
+        let text = "const TALL = 1.0;\nconst LID = 0xAA3300;\nfn build() { box(1, global::TALL, 1).move(0, global::TALL / 2, 0).named(\"body\") + box(1, 0.1, 1, global::LID).move(0, -1, 0).named(\"lid\") }";
+        std::fs::write(d.join("m.rhai"), text).unwrap();
+        let store = Store::init(&d, None).unwrap();
+        let srv = Server::new(&d, true).unwrap();
+        let v1 = srv.call("build_model", &json!({"model": "m.rhai", "out": "o"})).unwrap()["project"].clone();
+        let id = v1["version"].as_str().unwrap();
+
+        let dir = store.scratch_once().unwrap();
+        let (glb, info) = tracked::trial(&store, id, &json!({"TALL": 2.0}), &dir).unwrap();
+        assert!(glb.starts_with(b"glTF"));
+        assert_eq!((info["changed"].clone(), info["size_m"]["height"].clone()), (json!(["body"]), json!(3.05)), "{info}");
+        let mut last = json!(null);
+        tracked::influence(&store, id, &dir, Duration::from_secs(60), |v| { last = v.clone(); Ok(()) }).unwrap();
+        assert_eq!(last, json!({"TALL": ["body"], "LID": ["lid"]}));
+        let op = Operation::begin(&store, &Actor::new("studio", "studio"), "adjust", Some("m.rhai")).unwrap();
+        op.annotate("variant", json!({"from": id, "values": {"TALL": 1.5}}));
+        tracked::variant(op, &dir).unwrap();
+        let v2 = store.assets()[0]["current"].as_str().unwrap().to_string();
+        let made = store.version(&v2).unwrap();
+        assert!(v2 != id && made["variant"].is_null());
+        assert_eq!(made["parameters"], json!({"TALL": {"from": 1.0, "to": 1.5}}));
+        assert!(std::fs::read_to_string(d.join("m.rhai")).unwrap().contains("TALL = 1.5"));
+
+        let msg = |name: &str, args: Value| srv.handle(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})).unwrap()["result"].clone();
+        assert!(msg("next_request", json!({}))["structuredContent"]["request"].is_null());
+        store
+            .ask(geomeshy_project::NewRequest { text: "Mais robusto".into(), version: id.into(), parts: vec!["body".into()], point: None, picture: Some(b"png".to_vec()) })
+            .unwrap();
+        assert!(msg("project_status", json!({}))["structuredContent"]["studio_requests"].is_string());
+        let r = msg("next_request", json!({"wait_seconds": 1}));
+        let got = &r["structuredContent"];
+        assert_eq!((got["text"].clone(), got["parts"].clone(), r["content"][1]["type"].clone()), (json!("Mais robusto"), json!(["body"]), json!("image")));
+        assert!(got["rules"].to_string().contains("duplicate_model"), "it was asked about an older version");
+        assert!(msg("project_status", json!({}))["structuredContent"]["studio_requests"].is_null());
+        let done = msg("finish_request", json!({"request": got["request"], "reply": "Não dá", "declined": true}));
+        assert_eq!(done["structuredContent"]["state"], json!("declined"));
+        let ro = Server::new(&d, false).unwrap();
+        assert!(ro.call("next_request", &json!({})).is_err());
         drop(srv);
         let _ = std::fs::remove_dir_all(d);
     }

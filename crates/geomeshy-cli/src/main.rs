@@ -754,7 +754,7 @@ fn cmd_mcp(a: &Args) -> Result<ExitCode, String> {
 
 fn cmd_project(a: &Args) -> Result<ExitCode, String> {
     use geomeshy_project::{Actor, Operation, Store};
-    a.check(&["name", "project", "operation"])?;
+    a.check(&["name", "project", "operation", "version", "values", "out"])?;
     let dir = || Path::new(a.pos.get(1).map_or(".", String::as_str));
     match a.pos.first().map(String::as_str) {
         Some("init") => print_json(&Store::init(dir(), a.one("name"))?.state()?),
@@ -766,13 +766,29 @@ fn cmd_project(a: &Args) -> Result<ExitCode, String> {
             let id = a.one("operation").ok_or("give --operation")?;
             let op = Operation::adopt(&store, &Actor::new("GeoMeshy Studio", "studio"), id)?;
             let out = store.scratch(id)?;
-            let r = if op.record()["type"] == json!("variant") {
+            let r = if matches!(op.record()["type"].as_str(), Some("variant" | "adjust")) {
                 tracked::variant(op, &out)
             } else {
                 tracked::build(Some(op), Path::new(model), &out).map(drop)
             };
             let _ = std::fs::remove_dir_all(&out);
             r?;
+        }
+        // Also started by the Studio: geometry of a version with other values. The folder is
+        // private to the caller, who removes it.
+        Some("try") => {
+            let store = Store::open(Path::new(a.one("project").ok_or("give --project")?))?;
+            let (version, out) = (a.one("version").ok_or("give --version")?, Path::new(a.one("out").ok_or("give --out")?));
+            let write = |name: &str, bytes: &[u8]| std::fs::write(out.join(name), bytes).map_err(|e| format!("{name}: {e}"));
+            match a.one("values") {
+                Some(v) => {
+                    let values: Value = serde_json::from_str(v).map_err(|e| format!("--values: {e}"))?;
+                    let (glb, info) = tracked::trial(&store, version, &values, &out.join("source"))?;
+                    write("model.glb", &glb)?;
+                    write("info.json", info.to_string().as_bytes())?;
+                }
+                None => tracked::influence(&store, version, &out.join("source"), std::time::Duration::from_secs(20), |v| write("info.json", v.to_string().as_bytes()))?,
+            }
         }
         _ => return Err("project: geomeshy project <init|status> [dir]".into()),
     }
