@@ -2,7 +2,7 @@
 // that behaves like Claude Code or Codex. Run after `npm run build` and `cargo build`:
 //   node test/e2e.mjs <path to geomeshy> [folder for screenshots]
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
@@ -14,7 +14,7 @@ const [engine, shots] = process.argv.slice(2).map((p) => path.resolve(p));
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gm-e2e-"));
 const work = path.join(dir, "Armory");
 fs.mkdirSync(work);
-const env = { ...process.env, GEOMESHY_CONFIG_DIR: path.join(dir, "config") };
+const env = { ...process.env, GEOMESHY_CONFIG_DIR: path.join(dir, "config"), GEOMESHY_DEMO_DIR: path.join(dir, "home") };
 const examples = path.resolve(import.meta.dirname, "../../examples");
 fs.copyFileSync(path.join(examples, "robot_arm/robot_detail.rhai"), path.join(work, "robot.rhai"));
 
@@ -345,9 +345,69 @@ fn build() {
     claude.p.stdin.end();
     await page.getByRole("button", { name: "Connect agent" }).waitFor();
   });
+  await step("the quality report separates errors, warnings and what does not apply", async () => {
+    await page.locator(".assets .row", { hasText: "post" }).first().click();
+    await right.getByRole("button", { name: "Quality report" }).click();
+    const d = page.getByRole("dialog");
+    for (const s of ["Errors", "Warnings", "Information"]) await d.getByRole("heading", { name: s }).waitFor();
+    await d.getByText(/Not applicable:.*UVs.*Skeleton/).waitFor();
+    await d.getByText("Triangles", { exact: true }).waitFor();
+    await shot("quality");
+    await d.getByRole("button", { name: "Export" }).click();
+  });
+  await step("an export never replaces a different file without asking", async () => {
+    const d = page.getByRole("dialog");
+    const file = path.join(work, "exports/post/godot/post.glb");
+    await d.getByRole("button", { name: "Export", exact: true }).click();
+    await d.getByText("Exported to exports/post/godot").waitFor();
+    assert.equal(fs.readFileSync(file).subarray(0, 4).toString(), "glTF");
+    await shot("exported");
+    fs.writeFileSync(file, "mine");
+    await d.getByRole("button", { name: "OBJ" }).click();
+    await d.getByRole("button", { name: "Godot" }).click();
+    await d.getByRole("button", { name: "Export", exact: true }).click();
+    await d.getByText(/already exist/).waitFor();
+    assert.equal(fs.readFileSync(file, "utf8"), "mine");
+    await d.getByRole("button", { name: "Replace these files" }).click();
+    await d.getByText("Exported to exports/post/godot").waitFor();
+    assert.notEqual(fs.readFileSync(file, "utf8"), "mine");
+    await page.keyboard.press("Escape");
+  });
+  await step("an agent is set up, tested and removed only on request", async () => {
+    const file = path.join(work, ".mcp.json");
+    const mine = { mcpServers: { other: { command: "x" } } };
+    fs.writeFileSync(file, JSON.stringify(mine));
+    await page.getByRole("button", { name: "Connect agent" }).click();
+    const d = page.getByRole("dialog");
+    await d.getByRole("button", { name: "Test now" }).click();
+    await d.getByText(/answered in \d+ ms/).waitFor();
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), mine);
+    await shot("connect");
+    await d.getByRole("button", { name: "Write .mcp.json" }).click();
+    await d.getByText(/the agent can build models/).waitFor();
+    const now = JSON.parse(fs.readFileSync(file, "utf8"));
+    assert.deepEqual(now.mcpServers.other, mine.mcpServers.other);
+    // What was written really starts the server.
+    const { command, args } = now.mcpServers.geomeshy;
+    assert(execFileSync(command, args, { env, input: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}\n', encoding: "utf8" }).includes("export_model"));
+    await d.getByRole("button", { name: "Remove", exact: true }).click();
+    await d.getByText(/does not have GeoMeshy yet/).waitFor();
+    assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")), mine);
+    await page.keyboard.press("Escape");
+  });
   await step("reloading the page brings everything back", async () => {
     await page.reload();
     await page.locator(".assets .row", { hasText: "Crate" }).waitFor();
+  });
+  await step("the demo project opens and builds from the first screen", async () => {
+    await page.locator(".brand").click();
+    await shot("welcome");
+    await page.getByRole("button", { name: "Create the demo project" }).click();
+    await page.locator(".assets .row", { hasText: "lantern" }).getByRole("button", { name: /Build/ }).click();
+    await page.getByRole("dialog").getByRole("button").last().click();
+    await page.locator(".parts .row", { hasText: "glass" }).waitFor({ timeout: 20000 });
+    await shot("demo");
+    assert(fs.existsSync(path.join(dir, "home/GeoMeshy Demo/lantern.rhai")));
   });
   assert.deepEqual(outside, [], "no request leaves this computer");
   assert.deepEqual(failures, []);

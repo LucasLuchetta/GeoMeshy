@@ -10,10 +10,9 @@ rust-version.workspace = true
 [features]
 # Loopback transport and embedded interface for `geomeshy studio`. The desktop
 # application talks to the service in process and leaves this out.
-http = ["dep:tiny_http", "dep:getrandom"]
+http = ["dep:getrandom"]
 
 [dependencies]
 geomeshy-project.workspace = true
 serde_json.workspace = true
-tiny_http = { version = "0.12", optional = true }
 getrandom = { version = "0.4", optional = true }

@@ -112,7 +112,7 @@ fn watch(mut child: Child, cancel: &AtomicBool, limit: Duration, tick: Duration)
     (end, tail.join().unwrap_or_default())
 }
 
-fn command(engine: &Path) -> Command {
+pub(crate) fn command(engine: &Path) -> Command {
     let mut cmd = Command::new(engine);
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     #[cfg(windows)]

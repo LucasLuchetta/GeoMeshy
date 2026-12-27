@@ -162,8 +162,9 @@ Existing tools report automatically. Two were added: `project_status` (read-only
 `init_project`. A read-only server writes nothing, so it does not appear as connected.
 
 MCP clients start conversations; servers cannot. The Studio therefore cannot push a request into
-Claude Code. Phase 4 will use a request inbox: the Studio stores a structured request, and the
-agent reads it with a tool.
+Claude Code. It stores a structured request in `.geomeshy/requests`, and the agent takes it with
+`next_request`. A request in a project from somebody else reaches your agent like any other project
+file, so agents should treat it as content of that project.
 
 ## Plan
 
@@ -172,9 +173,9 @@ agent reads it with a tool.
 | 1. Foundation | Done | Store, protocol, service, desktop shell, viewport, projects, monitoring |
 | 2. MCP | Done, except a test with each real client | Tracking, live viewport, setup for Claude Code, Codex and Antigravity |
 | 3. History and variants | Done | Duplicate, restore and branch, comparison with one camera, variants from `vary` ranges, locked parts checked by `compare_reports` |
-| 4. Refinement | Next | `PARAMS` metadata in Rhai (name, range, part), parameter panel, request inbox |
-| 5. Quality and export | Planned | Checks for UVs, skeletons, weights, LODs and collision. Export profiles with real rules for each engine |
-| 6. Distribution | Planned | Signed installers, demo project, Windows and Linux test matrix |
+| 4. Refinement | Done | Values from `vary` and top-level constants, live trials, the parts each value changes, request inbox |
+| 5. Quality and export | Done, except a test inside Unity and Unreal | The GLB is read back and checked. Export profiles with real rules for each engine |
+| 6. Distribution | Done, except signing | Installers for Windows and Linux, agent setup and removal, demo project |
 
 Decisions that later phases depend on:
 
@@ -184,4 +185,15 @@ Decisions that later phases depend on:
   is kept aside and does not become the current version.
 - **Restoring** never discards unsaved edits to the model file. They are copied first. It moves the
   current pointer instead of adding a version, so the next build has the older version as its parent.
+- **Trials** build geometry only, in a process of their own, and are never recorded. A newer trial stops
+  the older one.
+- **The influence of a value** is measured, not declared: each value is nudged and the fingerprints of
+  the parts are compared. No `PARAMS` metadata is needed.
+- **Quality** is read from the finished file, so it also covers the exporter. The build report adds what
+  only the mesh knows, such as open edges.
+- **Export** has one implementation, in `geomeshy-workflow`, for the Studio and for agents.
+- **Agent files** are changed only inside the project and only on request. The connection test starts our
+  own engine, never the command found in a file.
+- **The loopback server** uses the standard library with a thread for each connection. `tiny_http` was
+  removed: its thread pool could leave a request unanswered while others waited for events.
 - **Variants** are built from the stored source and imports of a version, in a scratch folder.

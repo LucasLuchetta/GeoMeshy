@@ -9,7 +9,7 @@ Goal: reliable geometry-as-code for agents with a compact modeling language and 
 | 2. Incremental modeling | Ordered plans, persistent candidate/accept/reject runs, completion gate | Exact surface contact/collision and imported-source snapshots |
 | 3. Reference-aware critic | Registered mask IoU, landmark errors and structured diagnostics | Automated mask extraction, camera registration and independent visual critic |
 | 4. Game assets | PBR GLB factors, rigid hierarchy, pivot animations, authored LOD/collision exports, automatic UVs with a quality report, color/AO/normal baking to a textured GLB, hidden-face removal | Baking of skinned models, roughness/metal/glow maps, automatic LOD and engine validation |
-| 5. Studio and agent integration | Static run inspector, local MCP tools, project history with versions, branches, variants and comparison, live event protocol, [GeoMeshy Studio](docs/studio.md) with an offline viewport | Parameter editor, export profiles, installers, tests with every client ([plan](docs/studio-architecture.md#plan)) |
+| 5. Studio and agent integration | Static run inspector, local MCP tools, project history with versions, branches, variants and comparison, live event protocol, [GeoMeshy Studio](docs/studio.md) with an offline viewport | Signed installers, tests inside Unity and Unreal and with every client ([plan](docs/studio-architecture.md#plan)) |
 
 See [docs/agent-pipeline.md](docs/agent-pipeline.md) for commands.
 A stage's basic implementation is not a claim that the full production

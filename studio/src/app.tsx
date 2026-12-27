@@ -4,6 +4,7 @@ import { Compare, type Pick } from "./compare";
 import { Confirm, Connect, NameDialog, StorageDialog } from "./dialogs";
 import { bytes, t } from "./i18n";
 import { Activity, AssetList, describe, Inspector, PartList } from "./panels";
+import { ExportDialog, QualityDialog } from "./quality";
 import { Adjust, AskAgent } from "./refine";
 import { latest, result, running, versionOf, type Shown } from "./shown";
 import { follow } from "./sync";
@@ -74,9 +75,11 @@ export function App() {
   );
 }
 
-function Welcome(p: { onOpen(root: string): void; onError(e: Error): void }) {
+function Welcome(p: { onOpen(root: string, create?: boolean): void; onError(e: Error): void }) {
   const [recent, setRecent] = useState<Recent[]>([]);
   const [path, setPath] = useState("");
+  const [demo, setDemo] = useState("");
+  useEffect(() => void rpc<string>("demo.folder").then(setDemo, () => {}), []);
   useEffect(() => void rpc<Recent[]>("projects.recent").then(setRecent, p.onError), []);
   return (
     <main class="welcome">
@@ -102,6 +105,14 @@ function Welcome(p: { onOpen(root: string): void; onError(e: Error): void }) {
             </button>
           </div>
         </form>
+      )}
+      {demo && (
+        <p class="demo">
+          <button type="button" onClick={() => rpc<string>("demo.create").then((d) => p.onOpen(d, true), p.onError)}>
+            {t("demo")}
+          </button>
+          <small>{t("demoText", { folder: demo })}</small>
+        </p>
       )}
       <h2>{t("recent")}</h2>
       {recent.length === 0 && <p class="hint">{t("noRecent")}</p>}
@@ -139,7 +150,7 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
   const [usage, setUsage] = useState("");
   const [pair, setPair] = useState<[Pick, Pick] | null>(null);
   const [gallery, setGallery] = useState(false);
-  const [task, setTask] = useState<{ kind: "copy" | "continue" | "variants"; asset: Asset; version: Version } | null>(null);
+  const [task, setTask] = useState<{ kind: "copy" | "continue" | "variants" | "quality" | "export"; asset: Asset; version: Version } | null>(null);
   const [pin, setPin] = useState<Point | "placing" | null>(null);
   const [said, setSaid] = useState("");
   const viewer = useRef<Viewer | null>(null);
@@ -370,6 +381,8 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
               onCompare={compareWith}
               onDuplicate={(asset, version) => setTask({ kind: "copy", asset, version })}
               onContinue={(asset, version) => setTask({ kind: "continue", asset, version })}
+              onQuality={(asset, version) => setTask({ kind: "quality", asset, version })}
+              onExport={(asset, version) => setTask({ kind: "export", asset, version })}
               onVariants={(asset, version) => setTask({ kind: "variants", asset, version })}
               onGallery={() => setGallery(true)}
               onOrigin={(id) => {
@@ -433,6 +446,12 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
       )}
       {task?.kind === "continue" && (
         <Confirm title={t("continueTitle", { n: task.version.number })} text={t("continueText", { model: task.asset.model })} action={t("continue")} onYes={() => goOn(task.asset, task.version)} onClose={() => setTask(null)} />
+      )}
+      {task?.kind === "quality" && (
+        <QualityDialog project={project} asset={task.asset} version={task.version} onExport={() => setTask({ ...task, kind: "export" })} onClose={() => setTask((x) => (x?.kind === "quality" ? null : x))} onError={p.onError} />
+      )}
+      {task?.kind === "export" && (
+        <ExportDialog project={project} asset={task.asset} version={task.version} onAllowed={(work) => allowed(task.asset.model, async () => work())} onClose={() => setTask(null)} onError={p.onError} />
       )}
       {task?.kind === "variants" && (
         <VariantsDialog project={project} asset={task.asset} version={task.version} onStart={(r, n) => vary(task.asset, task.version, r, n)} onClose={() => setTask(null)} onError={p.onError} />

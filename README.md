@@ -224,6 +224,7 @@ geomeshy bake <model> [--out DIR] [--size N] [--maps color,ao,normal] [--remove-
 geomeshy api [TEXT]
 geomeshy tools [--query TEXT]
 geomeshy mcp --workspace <dir> [--allow-build]
+geomeshy check <file.glb>
 geomeshy studio [dir] [--port N] [--no-open]
 geomeshy project init|status [dir]
 ```

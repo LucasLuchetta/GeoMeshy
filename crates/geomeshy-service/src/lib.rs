@@ -16,6 +16,7 @@ use geomeshy_project::{discover, knobs, nonce_hex, read_json, sample, scoped, se
 use serde_json::{json, Value};
 
 mod clients;
+mod demo;
 mod config;
 #[cfg(feature = "http")]
 pub mod http;
@@ -71,6 +72,26 @@ fn text<'a>(p: &'a Value, k: &str) -> Answer<&'a str> {
     p[k].as_str().ok_or_else(|| Fault::from(format!("missing \"{k}\"")))
 }
 
+/// An AppImage runs from a folder that disappears when it closes, but the configuration of an
+/// agent names the engine by path. So the engine is copied to the user's folder once.
+fn lasting(engine: PathBuf, config: Option<PathBuf>) -> PathBuf {
+    let inside = std::env::var_os("APPDIR").is_some_and(|d| !d.is_empty() && engine.starts_with(d));
+    let (true, Some(dir)) = (inside, config) else { return engine };
+    let copy = dir.join("bin").join("geomeshy");
+    let place = || -> std::io::Result<()> {
+        let new = std::fs::read(&engine)?;
+        if std::fs::read(&copy).is_ok_and(|old| old == new) {
+            return Ok(());
+        }
+        std::fs::create_dir_all(dir.join("bin"))?;
+        // Renamed into place: an agent may be running the old one.
+        let part = dir.join("bin").join(format!("geomeshy.{}", std::process::id()));
+        std::fs::copy(&engine, &part)?;
+        std::fs::rename(&part, &copy)
+    };
+    if place().is_ok() { copy } else { engine }
+}
+
 /// The `geomeshy` program: `GEOMESHY_ENGINE`, next to this program, or on `PATH`.
 pub fn find_engine() -> Option<PathBuf> {
     let name = if cfg!(windows) { "geomeshy.exe" } else { "geomeshy" };
@@ -86,6 +107,7 @@ pub fn find_engine() -> Option<PathBuf> {
 impl Service {
     /// `config` is the folder for recent projects and permissions; `None` uses the user's.
     pub fn new(engine: Option<PathBuf>, config: Option<PathBuf>) -> Service {
+        let engine = engine.map(|e| lasting(e, config.clone().or_else(config::default_dir)));
         Service {
             engine,
             config: Config::load(config.or_else(config::default_dir)),
@@ -192,6 +214,18 @@ impl Service {
                 let engine = self.engine.as_deref().unwrap_or(Path::new("geomeshy"));
                 Ok(clients::setup(engine, self.store(p)?.root(), p["build"] != json!(false)))
             }
+            "clients.write" | "clients.remove" => {
+                let s = self.store(p)?;
+                let engine = self.engine.as_deref().ok_or_else(|| Fault::new("engine_missing", "the geomeshy program was not found"))?;
+                let build = (method == "clients.write").then_some(p["build"] == json!(true));
+                Ok(clients::write(text(p, "client")?, engine, s.root(), build)?)
+            }
+            "clients.test" => {
+                let engine = self.engine.as_deref().ok_or_else(|| Fault::new("engine_missing", "the geomeshy program was not found"))?;
+                Ok(clients::test(engine, self.store(p)?.root())?)
+            }
+            "demo.folder" => Ok(json!(demo::folder()?.display().to_string())),
+            "demo.create" => Ok(json!(demo::create()?.display().to_string())),
             _ => Err(Fault::new("not_found", format!("unknown method {method}"))),
         }
     }

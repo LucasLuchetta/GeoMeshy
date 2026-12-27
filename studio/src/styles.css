@@ -249,3 +249,16 @@ input.full { width: 100%; margin-top: 12px; border-color: var(--line); }
   .workspace, .workspace:has(> .activity) { height: auto; min-height: 100%; grid-template: "top" 44px "stage" 62vh "dock" auto "left" auto "right" auto "status" 32px / minmax(0, 1fr); }
   .left .assets { max-height: none; }
 }
+
+.facts { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); margin: 10px 0 14px; }
+.facts > div { display: grid; gap: 1px; }
+.facts dd { text-align: left; }
+dialog label[for="folder"] { display: block; margin: 12px 0 4px; }
+dialog #folder { width: 100%; }
+.quality + .hint { margin-top: 10px; }
+.quality { display: grid; gap: 10px; margin-top: 12px; }
+.quality .findings { margin: 6px 0 0; }
+.files { margin: 6px 0; padding-left: 16px; }
+dialog .setup { display: grid; gap: 8px; margin: 12px 0; }
+dialog .setup pre { overflow: auto; margin: 6px 0 0; }
+.welcome .demo { display: grid; gap: 4px; justify-items: start; margin-top: 14px; }

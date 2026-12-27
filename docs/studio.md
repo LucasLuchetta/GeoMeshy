@@ -3,13 +3,32 @@
 Watch your AI agent build 3D models, look at every version, and decide. The Studio runs on your
 computer, uses the agent you already have, and needs no API key, no cloud and no graphics card.
 
-It currently covers the first three phases of the [plan](studio-architecture.md#plan). A parameter
-editor and export profiles are **not** there yet.
+## Install
 
-## Start
+Neither Rust nor Node.js is needed.
 
-You need [stable Rust](https://rustup.rs) and Node.js 22 or newer to build it. There are no
-installers yet.
+1. Download the file for your system. Every green run of the
+   [Studio workflow](https://github.com/LucasLuchetta/GeoMeshy/actions/workflows/studio.yml) keeps
+   installers under **Artifacts** for 30 days (GitHub asks you to sign in). Tagged versions appear in
+   [Releases](https://github.com/LucasLuchetta/GeoMeshy/releases).
+2. Install it.
+
+   | System | File | How |
+   | --- | --- | --- |
+   | Windows 10 or 11 | `*-setup.exe` | Run it. It installs for your user only |
+   | Ubuntu, Debian | `*.deb` | `sudo apt install ./GeoMeshy*.deb` |
+   | Other Linux | `*.AppImage` | Make it executable and open it |
+
+3. Open **GeoMeshy Studio** and choose **Create the demo project**. Build the lantern, then choose
+   **Connect agent**.
+
+The installers are **not signed**. Windows shows "Windows protected your PC": choose **More info**,
+then **Run anyway**, only if you downloaded the file from this repository. The `geomeshy` engine and
+its MCP server are inside, and nothing else runs in the background.
+
+## Build it yourself
+
+You need [stable Rust](https://rustup.rs) and Node.js 22 or newer.
 
 ### In the browser
 
@@ -50,12 +69,19 @@ packed with it.
 
 1. Open a folder. The Studio asks before it starts tracking: it adds a `.geomeshy` folder and leaves
    your files alone.
-2. Choose **Connect agent** and copy the configuration. The paths are already filled in.
+2. Choose **Connect agent**. It shows which agents it found, writes the configuration into this
+   project when you press the button, and tests the connection. Or copy the text yourself.
 3. Ask your agent for a model: "Create a wooden crate with iron corners using GeoMeshy."
 
 The model appears as soon as it has geometry, before the build ends. Every `build_model` becomes a
 version. Look at an older version, or turn **Follow** off, and the viewport stays there while the
 agent works.
+
+What the button writes is shown first. Only the `geomeshy` entry changes, in `.mcp.json` (Claude
+Code), `.codex/config.toml` (Codex) or `.agents/mcp_config.json` (Antigravity) of the project. The
+file as it was is copied to `.geomeshy/backups`, and **Remove** takes the entry out again. The settings
+in your home folder are never touched. A file with unusual syntax is left alone. The entry holds paths
+of this computer, so do not commit it to a shared repository.
 
 ### Claude Code
 
@@ -142,6 +168,51 @@ your agent. It uses `duplicate_model`, so each alternative keeps its link to the
 the history but does not become current, and the agent is told why. Locks compare final positions, so
 making the legs longer also changes a locked head above them. Agents have no tool to remove a lock.
 
+## Change values
+
+The **Values** section lists the numbers and colors a model declares: `vary("name", 0.5)`, or
+`const HEIGHT = 1.8;` and `const CLOTH = 0x316C71;` at the top of the file. Select a part to see first
+the values that change it.
+
+Moving a value builds only the geometry and shows it as a trial. Nothing is saved until you press
+**Keep**, which writes the values to the model file and makes a version. If the file changed since that
+version, the Studio refuses instead of overwriting it.
+
+## Ask the agent
+
+Write what should change, optionally with a part, a spot on the model and a picture of the view. The
+request waits in the project until your agent reads it with `next_request`. MCP servers cannot start a
+conversation, so the Studio says whether an agent is listening. If none is, tell yours: "Take the next
+GeoMeshy request". When it finishes, its answer appears with **Compare before and after**.
+
+A part that has no name of its own cannot be selected. Point to the spot instead, or ask the agent to
+name the parts.
+
+## Check and export
+
+**Quality report** reads the stored GLB, LODs and collision mesh the way an engine would. It lists
+errors, warnings, information and what does not apply: geometry, topology, size, normals, UVs,
+materials, textures, hierarchy, skeleton, skin weights, animations, LODs and collision. It cannot say
+whether a model looks right.
+
+**Export** writes to `exports/<model>/<destination>` unless you name another folder of the project.
+
+| Destination | What it does |
+| --- | --- |
+| Godot 4 | One GLB. The collision mesh becomes a `-colonly` node, from which Godot makes a static body. LODs stay out because Godot makes its own |
+| Unity | GLB, `_LOD1`… and `_collision` files. Needs the glTFast package |
+| Unreal | The same files. Warns when colors are stored in vertices |
+| GLB, glTF | One file, or `.gltf` with its buffer and images beside it |
+| OBJ, STL | Built again from the stored source. No skeleton or animation |
+
+Nothing is written when a check finds errors, unless you accept them. Files that differ are replaced
+only after you confirm. Agents have the same rules with `quality_report` and `export_model`, and cannot
+accept errors.
+
+**What was tested:** all destinations for four example models against the Khronos glTF validator, and
+the Godot files by importing them in Godot 4.4 (triangles, colors, collision and animations). Unity and
+Unreal were **not** run.
+
 ## Permissions and privacy
 
 - Looking at a project runs nothing. The first **Build** asks for permission, because it runs the
@@ -174,12 +245,16 @@ are not listed or deleted. Agents have no tool to delete history.
 | "The geomeshy program was not found" | Set `GEOMESHY_ENGINE` to its full path |
 | No model and a WebGL message | Update the graphics driver, or use the browser version |
 
+If the Studio or an agent is closed in the middle of a build, the work is marked as interrupted within
+30 seconds and the last good version stays current.
+
 ## Development
 
 | Command, in `studio` | Purpose |
 | --- | --- |
 | `npm test` | Interface logic |
 | `npm run e2e` | Real service, browser and MCP client. Needs Playwright and a release build |
+| `npm run exports` | Every export destination against the Khronos validator, and Godot when `GODOT` names it |
 | `npm run bench` | The measurements below |
 | `npm run desktop:dev` | Desktop application with live reload |
 
@@ -218,4 +293,5 @@ system WebView with software rendering.
 
 ## Not tested
 
-Windows and macOS, a real graphics card, and complete sessions with Codex or Antigravity.
+macOS, a real graphics card, the desktop window on Windows (its installer and engine are tested), Unity,
+Unreal, and complete sessions with Codex or Antigravity.

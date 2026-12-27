@@ -54,6 +54,7 @@ From the repository root, run `cargo run --locked -p geomeshy-cli --bin geomeshy
 | `run DIR candidate MODEL --change PART` | Build and gate a candidate; repeat --change/--remove as needed |
 | `run DIR status`, `run DIR studio` | Inspect state and generate local Studio |
 | `run DIR accept "visual evidence"`, `run DIR reject "reason"`, `run DIR finish` | Record decisions; never accept a failed gate |
+| `check FILE.glb` | Read any GLB as an engine would; JSON, exit code 1 on errors |
 | `studio [DIR]` | [GeoMeshy Studio](studio.md) in the browser |
 | `project init [DIR]`, `project status [DIR]` | Track a folder: every build becomes a version |
 | `mcp --workspace DIR` | Local read-only stdio MCP; --allow-build enables mutation |
@@ -80,6 +81,9 @@ MCP: initialize, call tools/list and use the advertised schemas. All file argume
 | preview_model | inline source or path; returns a PNG and the report, exports nothing | `--allow-build` |
 | build_model | path; writes GLB, OBJ, STL, HTML, PNG, JSON | `--allow-build` |
 | bake_model | model (out, size, remove_hidden, ao_in_color); writes the textured GLB, maps and report, returns the UV layout | `--allow-build` |
+| quality_report | model; optional version: errors, warnings and what does not apply in the stored GLB, LODs and collision | Read |
+| export_model | model, profile (glb, gltf, obj, stl, godot, unity, unreal); optional version, folder, overwrite | Write |
+| next_request, finish_request | What the user asked for in the Studio, with parts, a spot and a picture; then the answer | Write |
 | project_status | (asset: id or model path): what the [Studio](studio.md) shows, version history | Read |
 | compare_versions | a, b (version ids): both sheets and the parts that differ | Read |
 | duplicate_model | model, (version), (name): independent copy in a new file | `--allow-build` |

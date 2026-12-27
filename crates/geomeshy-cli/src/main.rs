@@ -891,6 +891,7 @@ fn run() -> ExitCode {
             let switches: &[&str] = match cmd.as_str() {
                 "mcp" => &["allow-build"],
                 "studio" => &["no-open"],
+                "project" => &["overwrite", "force"],
                 "photo" | "turntable" | "vary" => &["no-floor"],
                 "bake" => &["remove-hidden", "ao-in-color"],
                 _ => &[],

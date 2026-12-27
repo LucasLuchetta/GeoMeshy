@@ -172,7 +172,32 @@ export interface Report {
   quality?: { components: Record<string, Component> };
 }
 
+export interface Found {
+  level: "error" | "warning" | "info";
+  code: string;
+  data: unknown;
+}
+/** What `version.quality` found. A check is `na` when the model has nothing to check. */
+export interface Quality {
+  ok: boolean;
+  state: "passed" | "warnings" | "failed";
+  checks: { id: string; level: "ok" | "na" | Found["level"]; items: Found[] }[];
+  facts: Record<string, unknown> & { clips: { name: string; seconds: number }[]; lods: number[]; mesh_size: number[] | null };
+}
+export interface Exported {
+  state: "exported" | "failed" | "conflict";
+  profile: string;
+  folder?: string;
+  files: ({ file: string; bytes: number } | string)[];
+  report: Quality;
+}
+
 export interface Client {
+  detected: boolean;
+  /** The file of the project that holds its configuration. */
+  file: string | null;
+  state: "none" | "build" | "read" | "other" | "unreadable" | null;
+  entry: string | null;
   id: string;
   name: string;
   kind: "command" | "file";

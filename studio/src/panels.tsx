@@ -172,6 +172,8 @@ export function Inspector(p: {
   onCompare(a: Asset, v: Version): void;
   onDuplicate(a: Asset, v: Version): void;
   onContinue(a: Asset, v: Version): void;
+  onQuality(a: Asset, v: Version): void;
+  onExport(a: Asset, v: Version): void;
   onVariants(a: Asset, v: Version): void;
   onGallery(): void;
   onOrigin(asset: string): void;
@@ -316,6 +318,12 @@ export function Inspector(p: {
           <div class="actions">
             <button type="button" onClick={() => p.onCompare(asset, version)}>
               {t("compare")}
+            </button>
+            <button type="button" onClick={() => p.onQuality(asset, version)}>
+              {t("quality")}
+            </button>
+            <button type="button" onClick={() => p.onExport(asset, version)}>
+              {t("export")}
             </button>
             <button type="button" onClick={() => p.onVariants(asset, version)}>
               {t("makeAlternatives")}

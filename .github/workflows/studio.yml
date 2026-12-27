@@ -1,6 +1,8 @@
 name: Studio
 on:
   push:
+    tags: ['v*']
+    branches: ['**']
     paths: ['studio/**', 'crates/**', 'Cargo.*', '.github/workflows/studio.yml']
   pull_request:
     paths: ['studio/**', 'crates/**', 'Cargo.*', '.github/workflows/studio.yml']
@@ -44,5 +46,59 @@ jobs:
           npm install --no-save playwright
           npx playwright install --with-deps chromium
           npm run e2e
-      - run: npx tauri build --no-bundle
+      - name: Exports against the Khronos validator, and Godot on Linux
         working-directory: studio
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            curl -sSfL -o "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot/releases/download/4.4-stable/Godot_v4.4-stable_linux.x86_64.zip
+            unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+            export GODOT="$RUNNER_TEMP/godot/Godot_v4.4-stable_linux.x86_64"
+          fi
+          node test/exports.mjs "../target/release/geomeshy$([ "$RUNNER_OS" = Windows ] && echo .exe)"
+      - run: npx tauri build
+        working-directory: studio
+      - if: runner.os == 'Linux'
+        name: Install the package and run its engine
+        run: |
+          sudo apt-get install -y ./studio/src-tauri/target/release/bundle/deb/*.deb
+          dpkg -L geo-meshy-studio
+          geomeshy build crates/geomeshy-service/demo/lantern.rhai -o "$RUNNER_TEMP/demo"
+      - if: runner.os == 'Windows'
+        name: Install silently and run its engine
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem studio/src-tauri/target/release/bundle/nsis/*-setup.exe
+          Start-Process $setup -ArgumentList '/S' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'GeoMeshy Studio'
+          Get-ChildItem $dir
+          & "$dir/geomeshy.exe" build crates/geomeshy-service/demo/lantern.rhai -o "$env:RUNNER_TEMP/demo"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $app = Start-Process (Get-ChildItem $dir/*.exe | Where-Object Name -notmatch 'geomeshy.exe|uninstall').FullName -PassThru
+          Start-Sleep 8
+          if ($app.HasExited) { throw 'the application closed by itself' }
+          Stop-Process $app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geomeshy-studio-${{ runner.os }}
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            studio/src-tauri/target/release/bundle/deb/*.deb
+            studio/src-tauri/target/release/bundle/appimage/*.AppImage
+            studio/src-tauri/target/release/bundle/nsis/*-setup.exe
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: studio
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+      - name: Draft a release, for a person to publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: find files -type f -print0 | xargs -0 gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes

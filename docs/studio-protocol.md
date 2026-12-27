@@ -31,9 +31,11 @@ One JSON object for each line in `.geomeshy/journal/<n>.jsonl`:
 | `asset.trashed` | `versions`, `whole` |
 | `asset.restored` | `versions` |
 | `trash.emptied` | `bytes` |
+| `asset.exported` | `profile`, `folder` |
+| `request.updated` | `request`, `state` |
+| `agent.listening` | `session` |
 | `asset.validation.completed` | `state`, `items` |
 
-`asset.exported` is reserved for a later phase and is not sent today.
 
 ### Cursors
 
@@ -44,7 +46,8 @@ may be seen twice but never missed.
 
 ## Operations
 
-`type`: `build`, `preview`, `bake`, `candidate`, `accept`, `variant`, `duplicate`, `continue`.
+`type`: `build`, `preview`, `bake`, `candidate`, `accept`, `variant`, `duplicate`, `continue`,
+`adjust`, `export`.
 `state`: `queued` → `running` → `completed`, `failed`, `cancelled` or `interrupted`.
 
 `beat` is renewed every 5 seconds. A running operation that is silent for 30 seconds is interrupted.
@@ -67,7 +70,8 @@ current when it was built. An asset may have `locked` (part names) and `origin` 
 ## Service requests
 
 `call(method, params)` returns a value or `{code, message}`, with `code` one of `permission`,
-`not_found`, `engine_missing`, `busy`, `error`.
+`not_found`, `engine_missing`, `busy`, `superseded` (a newer trial took over), `stale` (the model file
+changed), `error`.
 
 | Method | Parameters |
 | --- | --- |
@@ -83,6 +87,14 @@ current when it was built. An asset may have `locked` (part names) and `origin` 
 | `version.knobs` | `project`, `version`. Values that `vary("name", number)` exposes |
 | `version.duplicate` | `project`, `version`, `name` |
 | `version.continue` | `project`, `version`. Writes the model file; `kept` names a copy of unbuilt edits |
+| `version.try` | `project`, `version`, `values`. Geometry only; returns the id of a `try` blob. Needs `build` |
+| `version.try_stop` | `project` |
+| `version.influence` | `project`, `version`. The parts that each value changes. Needs `build` |
+| `version.adjust` | `project`, `version`, `values`. Writes the model file and builds. Needs `build` |
+| `version.quality` | `project`, `version`. `{ok, state, checks: [{id, level, items}], facts}` |
+| `version.export` | `project`, `version`, `profile`, `folder`, `overwrite`, `force`. `state` is `exported`, `conflict` or `failed`. `obj` and `stl` need `build` |
+| `request.create` | `project`, `version`, `text`, `parts`, `point`, `picture` |
+| `request.withdraw` | `project`, `request` |
 | `asset.lock` | `project`, `asset`, `parts` |
 | `variants.create` | `project`, `version`, `ranges` (`{name: [low, high]}`), `count` (1 to 12). Needs `build` |
 | `model.build` | `project`, `model`. Needs the `build` permission |
@@ -91,10 +103,13 @@ current when it was built. An asset may have `locked` (part names) and `origin` 
 | `storage.trash` | `project`, `asset`, `what` (`old` or `all`). Refused while the model is being built |
 | `storage.restore` | `project`, `asset` |
 | `storage.empty_trash`, `storage.clear_previews` | `project`. Return the bytes freed. Cannot be undone |
-| `clients.setup` | `project`, `build` |
+| `clients.setup` | `project`, `build`. Text, file, whether the agent was found, and what its file holds now |
+| `clients.write`, `clients.remove` | `project`, `client`, `build`. Change only the `geomeshy` entry; return `file` and `backup` |
+| `clients.test` | `project`. Starts the engine as an agent would |
+| `demo.folder`, `demo.create` | |
 
-`blob(project, kind, id)` returns bytes: `object` (SHA-256), `preview` (operation id) or `file` (a
-GLB inside the project).
+`blob(project, kind, id)` returns bytes: `object` (SHA-256), `preview` (operation id), `try` (once) or
+`file` (a GLB inside the project).
 
 The desktop application sends these through Tauri commands with the same names, `rpc` and `blob`.
 `geomeshy studio` serves `POST /rpc` and `GET /blob` on 127.0.0.1 and expects the header
