@@ -98,7 +98,11 @@ jobs:
         with:
           path: files
           merge-multiple: true
-      - name: Draft a release, for a person to publish
+      # The tag may come from a release made on the GitHub page: then only the files are missing.
+      - name: Add the installers to the release, or draft one for a person to publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: find files -type f -print0 | xargs -0 gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --generate-notes
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" || gh release create "$GITHUB_REF_NAME" --draft --generate-notes
+          find files -type f -print0 | xargs -0 gh release upload "$GITHUB_REF_NAME" --clobber
