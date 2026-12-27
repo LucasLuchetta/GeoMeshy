@@ -13,9 +13,7 @@
 
 [Quick start](#quick-start) · [Gallery](#gallery) · [Use with AI agents](#use-it-with-your-ai-agent) · [Docs](#documentation) · [Roadmap](ROADMAP.md)
 
-<!-- Buy Me a Coffee: replace YOUR_PAGE and move this line out of the comment.
-<a href="https://buymeacoffee.com/YOUR_PAGE"><img src="docs/img/brand/buy-me-a-coffee.svg" alt="Buy me a coffee" height="40"></a>
--->
+<a href="https://buymeacoffee.com/lucasluchetta"><img src="docs/img/brand/buy-me-a-coffee.svg" alt="Buy me a coffee" height="40"></a>
 
 </div>
 
@@ -250,6 +248,8 @@ Speed and mesh-count history is in the [migration benchmark](benchmarks/migratio
 
 GeoMeshy is free and open source. A star helps other people find it, and showing what you built in
 an [issue](https://github.com/LucasLuchetta/GeoMeshy/issues) helps decide what comes next.
+
+If it saved you time, you can also [buy me a coffee](https://buymeacoffee.com/lucasluchetta).
 
 ## License
 
