@@ -425,6 +425,37 @@ fn build() {
     await right.locator(".diff", { hasText: "pole" }).waitFor();
     await page.keyboard.press("Escape");
   });
+  await step("the user chooses which agent gets a request", async () => {
+    assert.equal(await right.getByLabel("Send to").count(), 0, "one agent needs no choice");
+    const codex = agent("codex");
+    await codex.ready;
+    await right.getByLabel("Send to").selectOption("codex");
+    const send = async (words) => {
+      await right.getByLabel("Ask the agent").fill(words);
+      await right.getByRole("button", { name: "Send", exact: true }).click();
+      await right.locator(".requests", { hasText: words }).waitFor();
+    };
+    await send("Only for codex");
+    await right.getByText("Waiting for codex").waitFor();
+    await shot("send-to");
+    const next = async (a) => (await a.tool("next_request", {})).structuredContent;
+    assert.equal((await next(claude)).request, null);
+    const q = await next(codex);
+    assert.equal(q.text, "Only for codex");
+    await codex.tool("finish_request", { request: q.request, reply: "Codex did it." });
+    await right.getByText("Codex did it.").waitFor();
+    codex.p.stdin.end();
+    await right.locator("#ask-to option", { hasText: "codex (not connected)" }).waitFor({ state: "attached" });
+    await send("For whoever is here");
+    assert.equal((await next(claude)).request, null);
+    await right.getByRole("button", { name: "Let any agent take it" }).click();
+    await right.getByText("Waiting for an agent").waitFor();
+    const free = await next(claude);
+    assert.equal(free.text, "For whoever is here");
+    await claude.tool("finish_request", { request: free.request, reply: "Claude did it." });
+    await right.getByLabel("Send to").selectOption("");
+    await right.getByLabel("Send to").waitFor({ state: "detached" });
+  });
   await step("an agent that leaves is noticed", async () => {
     claude.p.stdin.end();
     await page.getByRole("button", { name: "Connect agent" }).waitFor();

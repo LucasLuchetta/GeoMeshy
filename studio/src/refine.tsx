@@ -243,7 +243,8 @@ function CopyButton(p: { text: string; label: string; onError(e: Error): void })
 }
 
 const LISTENING = 120_000;
-export const listener = (s: ProjectState) => s.agents.find((a) => (a.listening ?? 0) > Date.now() - LISTENING);
+/** An agent that waits for requests: the named one, or any. */
+export const listener = (s: ProjectState, to = "") => s.agents.find((a) => (!to || a.name === to) && (a.listening ?? 0) > Date.now() - LISTENING);
 const open = (r: Request) => r.state === "waiting" || r.state === "working";
 
 export function AskAgent(p: {
@@ -266,14 +267,24 @@ export function AskAgent(p: {
   const project = p.state.project.id;
   const requests = p.state.requests.filter((r) => open(r) || r.asset === p.asset.id).slice(-6).reverse();
   const waiting = requests.some((r) => r.state === "waiting");
-  const who = listener(p.state);
+  // The choice stays with the project, also while that agent is away.
+  const choice = `geomeshy.agent.${project}`;
+  const [to, setTo] = useState(() => localStorage.getItem(choice) ?? "");
+  const choose = (name: string) => {
+    setTo(name);
+    if (name) localStorage.setItem(choice, name);
+    else localStorage.removeItem(choice);
+  };
+  const names = [...new Set([...p.state.agents.map((a) => a.name), ...(to ? [to] : [])])].sort();
+  const here = (name: string) => p.state.agents.some((a) => a.name === name);
+  const who = listener(p.state, to);
   const point = p.pin && p.pin !== "placing" ? p.pin : null;
   const send = async (e: Event) => {
     e.preventDefault();
     if (!text.trim() || sending) return;
     setSending(true);
     try {
-      await rpc("request.create", { project, version: p.version.id, text, parts: p.part ? [p.part] : [], point, picture: p.picture() });
+      await rpc("request.create", { project, version: p.version.id, text, parts: p.part ? [p.part] : [], point, picture: p.picture(), to: to || null });
       setText("");
       p.onPin(null);
     } catch (x) {
@@ -302,6 +313,19 @@ export function AskAgent(p: {
             ))}
           </div>
         )}
+        {(names.length > 1 || to) && (
+          <div class="to">
+            <label for="ask-to">{t("sendTo")}</label>
+            <select id="ask-to" value={to} onChange={(e) => choose(e.currentTarget.value)}>
+              <option value="">{t("anyAgent")}</option>
+              {names.map((n) => (
+                <option key={n} value={n}>
+                  {here(n) ? n : t("agentAway", { agent: n })}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div class="actions">
           <button type="submit" class="primary" disabled={!text.trim() || sending}>
             {t("send")}
@@ -318,7 +342,7 @@ export function AskAgent(p: {
       ) : (
         (waiting || text) && (
           <>
-            <p class="hint">{t("notListening")}</p>
+            <p class="hint">{to ? t("notListeningOne", { agent: to }) : t("notListening")}</p>
             <CopyButton text="Attend the requests I write in GeoMeshy Studio: call next_request with wait_seconds=45 in a loop, do each one, close it with finish_request, and keep going until I say stop." label={t("copyListen")} onError={p.onError} />
           </>
         )
@@ -329,11 +353,16 @@ export function AskAgent(p: {
             <li key={r.id}>
               <p>
                 <span class={`dot ${{ waiting: "none", working: "busy", done: "passed", declined: "warnings", cancelled: "none" }[r.state]}`} />
-                <em>{t(`request.${r.state}`, { agent: r.agent?.name ?? "" })}</em>
+                <em>{r.state === "waiting" && r.to ? t("waitingFor", { agent: r.to }) : t(`request.${r.state}`, { agent: r.agent?.name ?? "" })}</em>
                 {r.parts.length > 0 && <span class="note"> {r.parts.join(", ")}</span>}
               </p>
               <p class="words">{r.text}</p>
               {r.reply && <p class="words reply">{r.reply}</p>}
+              {r.state === "waiting" && r.to && (
+                <button type="button" class="link" onClick={() => rpc("request.direct", { project, request: r.id, to: null }).catch(p.onError)}>
+                  {t("letAnyone")}
+                </button>
+              )}
               {open(r) && (
                 <button type="button" class="link" onClick={() => rpc("request.withdraw", { project, request: r.id }).catch(p.onError)}>
                   {t("withdraw")}

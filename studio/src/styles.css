@@ -197,6 +197,8 @@ textarea { font: inherit; color: inherit; width: 100%; resize: vertical; backgro
 .requests { margin-top: 12px; display: grid; gap: 12px; }
 .requests em { font-style: normal; margin-left: 6px; }
 .requests .dot, .right .hint > .dot, .right h2 .dot { display: inline-block; }
+.ask .to { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.ask .to select { flex: 1; min-width: 0; }
 .ask form + .hint { margin-top: 10px; }
 .words { white-space: pre-line; overflow-wrap: anywhere; }
 .reply { color: var(--soft); }

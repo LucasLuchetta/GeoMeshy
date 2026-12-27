@@ -24,6 +24,20 @@ pub struct NewRequest {
     pub point: Option<Value>,
     /// PNG of what the user sees.
     pub picture: Option<Vec<u8>>,
+    /// Name of the only agent that may take it. By name, so that it survives a restart.
+    pub to: Option<String>,
+}
+
+/// It waits, and for this agent or for anyone.
+fn waits_for(r: &Value, agent: &Actor) -> bool {
+    r["state"] == json!("waiting") && r["to"].as_str().is_none_or(|to| to == agent.name)
+}
+
+fn addressee(to: Option<&str>) -> Result<(), String> {
+    match to {
+        Some(n) if n.is_empty() || n.len() > 200 || n.chars().any(char::is_control) => Err("invalid agent name".into()),
+        _ => Ok(()),
+    }
 }
 
 fn open(r: &Value) -> bool {
@@ -72,6 +86,7 @@ impl Store {
         if new.parts.len() > 100 || new.parts.iter().any(|p| p.is_empty() || p.len() > 400) {
             return Err("invalid list of parts".into());
         }
+        addressee(new.to.as_deref())?;
         let _lock = self.lock()?;
         let v = self.version(&new.version)?;
         let a = self.asset(v["asset"].as_str().unwrap_or_default())?;
@@ -93,19 +108,19 @@ impl Store {
         }
         let r = json!({"id": id, "created": rfc3339(millis()), "state": "waiting", "text": text, "asset": a["id"], "model": a["model"],
             "version": v["id"], "number": v["number"], "parts": new.parts, "point": new.point, "picture": new.picture.is_some(),
-            "agent": null, "taken": null, "reply": null, "result_version": null, "ended": null});
+            "to": new.to, "agent": null, "taken": null, "reply": null, "result_version": null, "ended": null});
         self.save_request(&r)?;
         Ok(r)
     }
 
-    /// Hand the oldest waiting request to an agent, with its picture.
+    /// Hand the oldest request that waits for this agent to it, with its picture.
     pub fn take_request(&self, agent: &Actor) -> Result<Option<(Value, Option<Vec<u8>>)>, String> {
         // Looking is cheap and needs no lock.
-        if self.waiting_requests() == 0 {
+        if self.waiting_requests(agent) == 0 {
             return Ok(None);
         }
         let _lock = self.lock()?;
-        let Some(mut r) = self.requests().into_iter().find(|r| r["state"] == json!("waiting")) else { return Ok(None) };
+        let Some(mut r) = self.requests().into_iter().find(|r| waits_for(r, agent)) else { return Ok(None) };
         r["state"] = json!("working");
         r["agent"] = agent.json();
         r["taken"] = json!(rfc3339(millis()));
@@ -114,8 +129,20 @@ impl Store {
         Ok(Some((r, picture)))
     }
 
-    pub fn waiting_requests(&self) -> usize {
-        self.requests().iter().filter(|r| r["state"] == json!("waiting")).count()
+    pub fn waiting_requests(&self, agent: &Actor) -> usize {
+        self.requests().iter().filter(|r| waits_for(r, agent)).count()
+    }
+
+    /// Give a request nobody has taken to another agent, or to anyone.
+    pub fn direct_request(&self, id: &str, to: Option<&str>) -> Result<(), String> {
+        addressee(to)?;
+        let _lock = self.lock()?;
+        let mut r = self.request(id)?;
+        if r["state"] != json!("waiting") {
+            return Err("an agent has already taken this request".into());
+        }
+        r["to"] = json!(to);
+        self.save_request(&r)
     }
 
     /// The agent is done, or cannot do it. The result is the last version it built since it

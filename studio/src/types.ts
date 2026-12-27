@@ -75,6 +75,8 @@ export interface Request {
   version: string;
   number: number;
   parts: string[];
+  /** Name of the only agent that may take it. */
+  to?: string | null;
   agent: Actor | null;
   reply: string | null;
   result_version: string | null;

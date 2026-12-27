@@ -444,11 +444,32 @@ fn adjustments_write_the_model_only_when_it_is_untouched() {
 }
 
 #[test]
+fn a_request_for_one_agent_is_not_taken_by_another() {
+    let d = dir();
+    let s = Store::init(&d.0, None).unwrap();
+    let (v1, _) = s.record_version(input("one", "g1", None)).unwrap();
+    let ask = |to: Option<&str>| s.ask(NewRequest { text: "x".into(), version: v1["id"].as_str().unwrap().into(), parts: vec![], point: None, picture: None, to: to.map(String::from) });
+    let (one, two) = (Session::connect(&s, "one", "1").unwrap(), Session::connect(&s, "two", "1").unwrap());
+    assert!(ask(Some("")).is_err() && ask(Some("a\nb")).is_err());
+    let first = ask(Some("two")).unwrap()["id"].clone();
+    let second = ask(None).unwrap()["id"].clone();
+    assert_eq!((s.waiting_requests(&one.actor()), s.waiting_requests(&two.actor())), (1, 2));
+    assert_eq!(s.take_request(&one.actor()).unwrap().unwrap().0["id"], second, "the older one is not for it");
+    assert!(s.take_request(&one.actor()).unwrap().is_none());
+    assert_eq!(s.take_request(&two.actor()).unwrap().unwrap().0["id"], first);
+    assert!(s.direct_request(first.as_str().unwrap(), None).is_err(), "taken");
+    drop(two);
+    assert!(s.take_request(&one.actor()).unwrap().is_none(), "still for the one that left");
+    s.direct_request(first.as_str().unwrap(), None).unwrap();
+    assert_eq!(s.take_request(&one.actor()).unwrap().unwrap().0["id"], first);
+}
+
+#[test]
 fn requests_reach_one_agent_and_survive_it() {
     let d = dir();
     let s = Store::init(&d.0, None).unwrap();
     let (v1, _) = s.record_version(input("one", "g1", None)).unwrap();
-    let ask = |text: &str| s.ask(NewRequest { text: text.into(), version: v1["id"].as_str().unwrap().into(), parts: vec!["lid".into()], point: None, picture: Some(b"png".to_vec()) });
+    let ask = |text: &str| s.ask(NewRequest { text: text.into(), version: v1["id"].as_str().unwrap().into(), parts: vec!["lid".into()], point: None, picture: Some(b"png".to_vec()), to: None });
     assert!(ask("  \n").is_err());
     let r = ask("rounder\u{7} lid\nplease").unwrap();
     assert_eq!(r["text"], json!("rounder lid\nplease"));

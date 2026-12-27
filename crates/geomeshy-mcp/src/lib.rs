@@ -483,7 +483,7 @@ impl Server {
                 Ok(match self.call(name, &args) {
                     Ok(mut v) => {
                         // An agent that is already at work learns that the user wrote something.
-                        let waiting = if name == "next_request" { 0 } else { self.project().map_or(0, |s| s.waiting_requests()) };
+                        let waiting = if name == "next_request" { 0 } else { self.project().map_or(0, |s| s.waiting_requests(&self.actor())) };
                         if let (Some(o), 1..) = (v.as_object_mut(), waiting) {
                             o.insert("studio_requests".into(), json!(format!("{waiting} waiting from the user in GeoMeshy Studio; call next_request when you finish what you are doing")));
                         }
@@ -747,7 +747,7 @@ mod tests {
         let msg = |name: &str, args: Value| srv.handle(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})).unwrap()["result"].clone();
         assert!(msg("next_request", json!({}))["structuredContent"]["request"].is_null());
         store
-            .ask(geomeshy_project::NewRequest { text: "Mais robusto".into(), version: id.into(), parts: vec!["body".into()], point: None, picture: Some(b"png".to_vec()) })
+            .ask(geomeshy_project::NewRequest { text: "Mais robusto".into(), version: id.into(), parts: vec!["body".into()], point: None, picture: Some(b"png".to_vec()), to: None })
             .unwrap();
         assert!(msg("project_status", json!({}))["structuredContent"]["studio_requests"].is_string());
         let r = msg("next_request", json!({"wait_seconds": 1}));

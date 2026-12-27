@@ -200,6 +200,11 @@ request waits in the project until your agent reads it with `next_request`. MCP 
 conversation, so the Studio says whether an agent is listening. If none is, tell yours: "Take the next
 GeoMeshy request". When it finishes, its answer appears with **Compare before and after**.
 
+With more than one agent connected, **Send to** chooses who gets the request; the project remembers it.
+With **Any agent**, the first one that asks takes it. A request for one agent waits for it, also when it
+is not connected, until you press **Let any agent take it**. Two windows of the same agent have the same
+name and count as one choice. Agents that were connected before an update must be restarted to follow this.
+
 A part that has no name of its own cannot be selected. Point to the spot instead, or ask the agent to
 name the parts.
 

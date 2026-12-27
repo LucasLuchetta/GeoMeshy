@@ -209,6 +209,10 @@ impl Service {
                 self.store(p)?.withdraw_request(text(p, "request")?)?;
                 Ok(json!(true))
             }
+            "request.direct" => {
+                self.store(p)?.direct_request(text(p, "request")?, p["to"].as_str())?;
+                Ok(json!(true))
+            }
             "variants.create" => self.variants(p),
             "model.build" => self.build(p),
             "operation.cancel" => {
@@ -432,7 +436,7 @@ impl Service {
         };
         let picture = p["picture"].as_str().map(|b| unbase64(b).filter(|b| b.starts_with(b"\x89PNG\r\n")).ok_or("picture: not a PNG")).transpose()?;
         let parts = p["parts"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
-        Ok(s.ask(NewRequest { text: text(p, "text")?.into(), version: text(p, "version")?.into(), parts, point, picture })?)
+        Ok(s.ask(NewRequest { text: text(p, "text")?.into(), version: text(p, "version")?.into(), parts, point, picture, to: p["to"].as_str().map(String::from) })?)
     }
 
     fn build(&self, p: &Value) -> Answer<Value> {
