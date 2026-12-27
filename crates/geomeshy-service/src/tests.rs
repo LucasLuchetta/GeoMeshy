@@ -160,3 +160,22 @@ fn requests_are_checked() {
         assert!(s.call("request.create", &q).is_err());
     }
 }
+
+#[test]
+fn the_library_is_paged_and_names_are_checked() {
+    let d = dir();
+    let s = Service::new(None, Some(d.0.join("c")));
+    let p = open(&s, &d);
+    let page = |q: Value| s.call("materials.list", &q).unwrap();
+    let (a, b) = (page(json!({"limit": 10})), page(json!({"limit": 10, "offset": 10})));
+    assert_eq!((a["items"].as_array().unwrap().len(), a["total"].clone()), (10, a["library"].clone()));
+    assert_ne!(a["items"][9], b["items"][0]);
+    assert_eq!(page(json!({"query": "tijolo", "finish": "plain"}))["items"][0]["id"], page(json!({"query": "brick", "finish": "plain"}))["items"][0]["id"]);
+    assert_eq!(page(json!({"offset": 99999}))["items"], json!([]));
+    for ok in ["red-brick", "red-brick/normal", "lava/emission"] {
+        assert!(s.blob(&p, "material", ok).unwrap().starts_with(b"\x89PNG"), "{ok}");
+    }
+    for bad in ["nothing", "../red-brick", "red-brick/emission", "red-brick/../x"] {
+        assert_eq!(s.blob(&p, "material", bad).unwrap_err().code, "not_found", "{bad}");
+    }
+}

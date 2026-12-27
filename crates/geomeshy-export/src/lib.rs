@@ -13,6 +13,7 @@ use serde_json::{json, Map, Value};
 
 pub mod assets;
 pub mod audit;
+pub mod texture;
 pub mod viewer;
 pub mod skin;
 mod atlas;
@@ -20,6 +21,7 @@ pub use atlas::{to_textured_glb, Atlas};
 pub use skin::{to_skinned_glb,to_animated_glb};
 
 pub use assets::{enrich_glb, pack_glb, unpack_glb};
+pub use texture::{texture_glb, texture_glb_at};
 pub use viewer::html;
 
 #[derive(Debug)]

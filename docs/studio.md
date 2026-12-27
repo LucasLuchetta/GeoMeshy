@@ -178,6 +178,16 @@ Moving a value builds only the geometry and shows it as a trial. Nothing is save
 **Keep**, which writes the values to the model file and makes a version. If the file changed since that
 version, the Studio refuses instead of overwriting it.
 
+## Materials
+
+The **Materials** section holds the [native library](materials.md). Select a part, search in English or
+Portuguese, or filter by kind and finish, and click a material: it appears on the part as a trial. Change the
+size of the pattern or turn it, then **Keep** it or discard it. Keeping writes `const TEXTURES` in the model
+file and makes a version, so agents, copies and older versions all have it. **Remove material** gives the part
+its own color again.
+
+A `.geo` file cannot hold materials, and models that compute `TEXTURES` must be changed in the file.
+
 ## Ask the agent
 
 Write what should change, optionally with a part, a spot on the model and a picture of the view. The
@@ -268,10 +278,10 @@ software rendering in headless Chromium: treat them as the worst case.
 
 | Model | Triangles | Parts | Load | Frame | Geometry memory |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| robot_detail | 4,728 | 11 | 32 ms | 32 ms | 0.5 MB |
-| iter_02_paladin | 44,922 | 20 | 37 ms | 91 ms | 1.4 MB |
-| iter_02_seasons | 96,754 | 62 | 40 ms | 137 ms | 5.3 MB |
-| castle | 242,588 | 20 | 70 ms | 75 ms | 25 MB |
+| robot_detail | 4,728 | 11 | 26 ms | 34 ms | 0.5 MB |
+| iter_02_paladin | 44,922 | 20 | 32 ms | 98 ms | 1.4 MB |
+| iter_02_seasons | 96,754 | 62 | 45 ms | 153 ms | 5.3 MB |
+| castle | 242,588 | 20 | 75 ms | 126 ms | 25 MB |
 
 A 1,107,752-triangle paladin appeared 0.7 s after it was clicked, with 208 ms per frame and 120 MB
 of geometry.
@@ -281,10 +291,11 @@ when nothing changes.
 
 | Cost | Value |
 | --- | ---: |
-| Service start | 3.6 ms |
-| Service memory | 6.9 MB |
+| Service start | 4.5 ms |
+| Service memory | 7.6 MB |
 | Processor use while idle | 0% |
-| Same build, untracked and tracked | 124 ms, 126 ms |
+| Same build, untracked and tracked | 139 ms, 148 ms |
+| 16 library thumbnails, once for each window | 1.3 s of processor time |
 | Loading an unchanged model again | 0 parts sent |
 
 The desktop application was run from its Linux package: 6 MB to download, 0% processor use while

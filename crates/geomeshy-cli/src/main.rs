@@ -54,6 +54,7 @@ USAGE
       Exact signatures of the script API, all of it or what matches TEXT.
   geomeshy check <file.glb>
       Read a GLB the way an engine would and list errors and warnings as JSON.
+  geomeshy materials [--query TEXT] [--category NAME] [--finish NAME] [--out SHEET.png]   native PBR materials
   geomeshy tools [--query TEXT]
       Discover native Rhai capabilities, source locations and example recipes.
   geomeshy mcp --workspace <dir> [--allow-build]
@@ -753,6 +754,24 @@ fn cmd_tools(a: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// Names of the native materials, and a picture of the first ones with `--out`.
+fn cmd_materials(a: &Args) -> Result<ExitCode, String> {
+    a.check(&["query", "category", "finish", "out"])?;
+    let found = geomeshy_materials::search(a.one("query").unwrap_or(""), a.one("category"), a.one("finish"));
+    if found.is_empty() {
+        return Err(format!("no material found; categories: {}; finishes: plain, {}", geomeshy_materials::categories().join(", "), geomeshy_materials::finishes().join(", ")));
+    }
+    for m in &found {
+        println!("{:<36} {:<18} {} m", m.id, m.category, m.meters);
+    }
+    if let Some(out) = a.one("out") {
+        let first = &found[..found.len().min(64)];
+        std::fs::write(out, geomeshy_materials::sheet(first, 8, 160)).map_err(|e| format!("{out}: {e}"))?;
+        println!("{out}: the first {} in this order, 8 in each row", first.len());
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
 fn cmd_mcp(a: &Args) -> Result<ExitCode, String> {
     a.check(&["workspace", "allow-build"])?;
     let ws = a.one("workspace").ok_or("mcp: give --workspace <dir>")?;
@@ -764,7 +783,7 @@ fn cmd_mcp(a: &Args) -> Result<ExitCode, String> {
 
 fn cmd_project(a: &Args) -> Result<ExitCode, String> {
     use geomeshy_project::{Actor, Operation, Store};
-    a.check(&["name", "project", "operation", "version", "values", "out", "profile", "to", "overwrite", "force"])?;
+    a.check(&["name", "project", "operation", "version", "values", "textures", "out", "profile", "to", "overwrite", "force"])?;
     let dir = || Path::new(a.pos.get(1).map_or(".", String::as_str));
     match a.pos.first().map(String::as_str) {
         Some("init") => print_json(&Store::init(dir(), a.one("name"))?.state()?),
@@ -793,7 +812,8 @@ fn cmd_project(a: &Args) -> Result<ExitCode, String> {
             match a.one("values") {
                 Some(v) => {
                     let values: Value = serde_json::from_str(v).map_err(|e| format!("--values: {e}"))?;
-                    let (glb, info) = tracked::trial(&store, version, &values, &out.join("source"))?;
+                    let textures = a.one("textures").map(serde_json::from_str::<Value>).transpose().map_err(|e| format!("--textures: {e}"))?;
+                    let (glb, info) = tracked::trial(&store, version, &values, textures.as_ref(), &out.join("source"))?;
                     write("model.glb", &glb)?;
                     write("info.json", info.to_string().as_bytes())?;
                 }
@@ -914,6 +934,7 @@ fn run() -> ExitCode {
                 "bake" => cmd_bake(&a),
                 "api" => cmd_api(&a),
                 "tools" => cmd_tools(&a),
+                "materials" => cmd_materials(&a),
                 "check" => cmd_check(&a),
                 "mcp" => cmd_mcp(&a),
                 "project" => cmd_project(&a),

@@ -12,7 +12,7 @@ use geomeshy_project::{imports, knobs, read_json, set_knobs, Actor, Operation, S
 use geomeshy_validation::{check, quality};
 use serde_json::{json, Map, Value};
 
-use crate::{build_observed, model_glb, stem, Run, Stage};
+use crate::{build_observed, components, model_glb, model_glb_at, stem, Run, Stage};
 
 /// Start tracking work on a model. `None` when there is no project, the file is outside of
 /// it, or the store cannot be written: the work itself must go on.
@@ -83,10 +83,13 @@ struct Sources {
     imports: Vec<(String, Vec<u8>)>,
 }
 
-fn unpack(store: &Store, from: &Value, values: &[(String, f64)], root: &Path) -> Result<Sources, String> {
+fn unpack(store: &Store, from: &Value, values: &[(String, f64)], textures: Option<&Value>, root: &Path) -> Result<Sources, String> {
     let asset = store.asset(from["asset"].as_str().unwrap_or_default())?;
     let text = String::from_utf8(store.object(from["source"].as_str().unwrap_or_default())?).map_err(|e| e.to_string())?;
-    let text = set_knobs(&text, values)?;
+    let mut text = set_knobs(&text, values)?;
+    if let Some(t) = textures {
+        text = geomeshy_project::set_textures(&text, t)?;
+    }
     let put = |rel: &str, bytes: &[u8]| -> Result<PathBuf, String> {
         std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
         let p = geomeshy_project::scoped(&std::fs::canonicalize(root).map_err(|e| e.to_string())?, rel)?;
@@ -116,7 +119,7 @@ pub fn variant(op: Operation, scratch: &Path) -> Result<(), String> {
     type Made = (Sources, String, String);
     let made = (|| -> Result<Made, String> {
         let from = op.store().version(r["variant"]["from"].as_str().ok_or("the variant has no origin")?)?;
-        let s = unpack(op.store(), &from, &numbers(&r["variant"]["values"]), &scratch.join("source"))?;
+        let s = unpack(op.store(), &from, &numbers(&r["variant"]["values"]), r["variant"].get("textures"), &scratch.join("source"))?;
         let (model, _) = build_observed(&s.path, &scratch.join("out"), &mut follow(Some(&op)))?;
         let name = stem(&s.path);
         Ok((s, model.meta.title.unwrap_or_else(|| name.clone()), name))
@@ -137,6 +140,8 @@ pub fn variant(op: Operation, scratch: &Path) -> Result<(), String> {
 
 /// Longest a script may run while the user waits for a slider.
 const TRIAL_LIMIT: Duration = Duration::from_secs(60);
+/// Largest texture of a trial, which is made again on every change.
+const TRIAL_TEXTURE: usize = 512;
 
 fn geometry(s: &Sources) -> Result<Model, String> {
     let m = geomeshy_lang::load_model_limited(&s.path, Some(TRIAL_LIMIT))?;
@@ -148,21 +153,21 @@ fn geometry(s: &Sources) -> Result<Model, String> {
 
 /// A stored version, built again as it was.
 pub fn stored_model(store: &Store, version: &Value, scratch: &Path) -> Result<Model, String> {
-    geometry(&unpack(store, version, &[], scratch)?)
+    geometry(&unpack(store, version, &[], None, scratch)?)
 }
 
 /// Geometry of a version with other values, and nothing else: no exports, no pictures, no
 /// record. Returns the GLB and what differs from the version.
-pub fn trial(store: &Store, version: &str, values: &Value, scratch: &Path) -> Result<(Vec<u8>, Value), String> {
+pub fn trial(store: &Store, version: &str, values: &Value, textures: Option<&Value>, scratch: &Path) -> Result<(Vec<u8>, Value), String> {
     let from = store.version(version)?;
-    let model = geometry(&unpack(store, &from, &numbers(values), scratch)?)?;
-    let (before, after) = (store.report(&from)?, json!({"quality": quality::component_report(&model.mesh)}));
+    let model = geometry(&unpack(store, &from, &numbers(values), textures, scratch)?)?;
+    let (before, after) = (store.report(&from)?, json!({"quality": components(&model)}));
     let parts = quality::compare_reports(&before["quality"], &after["quality"], &quality::Scope::default())?;
     let locked = locks(&store.asset(from["asset"].as_str().unwrap_or_default())?);
     let size = check::report(&model.mesh, None)?;
     let info = json!({"changed": parts["changed"], "added": parts["added"], "removed": parts["removed"],
         "broken_locks": broken(&locked, &before, &after), "triangles": size["triangles"], "size_m": size["size_m"]});
-    Ok((model_glb(&model)?, info))
+    Ok((model_glb_at(&model, TRIAL_TEXTURE)?, info))
 }
 
 /// Which parts each value changes, found by building the model with that value moved a
@@ -171,7 +176,7 @@ pub fn trial(store: &Store, version: &str, values: &Value, scratch: &Path) -> Re
 pub fn influence(store: &Store, version: &str, scratch: &Path, budget: Duration, mut found: impl FnMut(&Value) -> Result<(), String>) -> Result<(), String> {
     let start = Instant::now();
     let from = store.version(version)?;
-    let report = |values: &[(String, f64)]| -> Result<Value, String> { Ok(quality::component_report(&geometry(&unpack(store, &from, values, scratch)?)?.mesh)) };
+    let report = |values: &[(String, f64)]| -> Result<Value, String> { Ok(components(&geometry(&unpack(store, &from, values, None, scratch)?)?)) };
     let base = report(&[])?;
     let text = String::from_utf8_lossy(&store.object(from["source"].as_str().unwrap_or_default())?).into_owned();
     let mut out = Map::new();

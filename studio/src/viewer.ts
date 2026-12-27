@@ -12,7 +12,7 @@ export type View = "front" | "back" | "left" | "right" | "top" | "bottom" | "thr
 export interface PartInfo {
   key: string;
   triangles: number;
-  material: { name: string; color: string; metallic: number; roughness: number; textured: boolean };
+  material: { name: string; color: string; metallic: number; roughness: number; textured: boolean; mapped: boolean };
 }
 
 /** A spot on the surface, in model coordinates: meters, Y up. */
@@ -323,7 +323,7 @@ export class Viewer {
       return {
         key,
         triangles: meshes.reduce((n, x) => n + (x.geometry.index?.count ?? x.geometry.attributes.position!.count) / 3, 0),
-        material: { name: m.name, color: meanColor(meshes, m), metallic: m.metalness, roughness: m.roughness, textured: !!m.map },
+        material: { name: m.name, color: typeof m.userData.geomeshy_color === "string" ? m.userData.geomeshy_color : meanColor(meshes, m), metallic: m.metalness, roughness: m.roughness, textured: !!m.map, mapped: !!m.roughnessMap },
       };
     });
   }

@@ -6,6 +6,7 @@
 use std::ops::{Add, Mul, Sub};
 
 use geomeshy_core::{Rgb, Vec3};
+use geomeshy_materials::Use;
 use geomeshy_mesh::Mesh;
 
 use crate::Image;
@@ -72,13 +73,15 @@ impl Mul<f32> for V {
 }
 
 /// Surface properties of a group of triangles.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Look {
     /// Linear factor multiplied by the vertex colors.
     pub tint: [f64; 3],
     pub metallic: f64,
     pub roughness: f64,
     pub glow: f64,
+    /// Library material that gives the color point by point.
+    pub texture: Option<Use>,
 }
 
 impl Default for Look {
@@ -88,6 +91,7 @@ impl Default for Look {
             metallic: 0.0,
             roughness: 0.7,
             glow: 0.0,
+            texture: None,
         }
     }
 }
@@ -472,13 +476,25 @@ impl Tracer<'_> {
         if tilt > -0.02 {
             n = (n - d * (tilt + 0.02)).unit();
         }
-        let look = self.scene.looks[t.look as usize];
+        let mut look = self.scene.looks[t.look as usize].clone();
         let tint = V(look.tint[0] as f32, look.tint[1] as f32, look.tint[2] as f32);
+        let p = o + d * h.0;
+        let mut color = t.c[0] * w + t.c[1] * u + t.c[2] * v;
+        if let Some(x) = &look.texture {
+            let of = |v: V| [v.0, v.1, v.2].map(f64::from);
+            let c = x.material.paint().at(x.uv(of(p), of(t.e1.cross(t.e2))), 1.0 / 256.0);
+            let l = linear([0, 1, 2].map(|k| f64::from(c[k])));
+            color = V(l[0] as f32, l[1] as f32, l[2] as f32);
+            if c[3] > 0.3 {
+                look.glow = look.glow.max(f64::from(c[3]));
+            }
+        }
+        look.texture = None;
         Surface {
-            p: o + d * h.0,
+            p,
             n,
             g,
-            color: (t.c[0] * w + t.c[1] * u + t.c[2] * v).mul(tint),
+            color: color.mul(tint),
             look,
         }
     }

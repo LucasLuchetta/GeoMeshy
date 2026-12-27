@@ -25,7 +25,7 @@ impl Knob {
 }
 
 /// End of the string or comment that starts at `i`, or `i` when none does.
-fn skip(s: &[u8], i: usize) -> usize {
+pub(crate) fn skip(s: &[u8], i: usize) -> usize {
     let until_quote = |q: u8| {
         let mut k = i + 1;
         while k < s.len() && s[k] != q {
@@ -53,7 +53,7 @@ fn skip(s: &[u8], i: usize) -> usize {
 }
 
 /// Next byte that is neither space nor comment.
-fn blank(s: &[u8], mut i: usize) -> usize {
+pub(crate) fn blank(s: &[u8], mut i: usize) -> usize {
     while i < s.len() {
         if s[i].is_ascii_whitespace() {
             i += 1;
@@ -201,7 +201,7 @@ pub fn set_knobs(src: &str, values: &[(String, f64)]) -> Result<String, String> 
     Ok(out)
 }
 
-fn decimal(v: f64) -> String {
+pub(crate) fn decimal(v: f64) -> String {
     let s = format!("{v:.5}");
     let s = s.trim_end_matches('0');
     if s.ends_with('.') { format!("{s}0") } else { s.into() }

@@ -45,6 +45,11 @@ await page.goto(url.replace("/#", "/?debug#"));
 await page.waitForFunction(() => window.viewer?.parts.size > 0);
 result["window to first model ms"] = performance.now() - t;
 result["service MB"] = rss(studio.pid);
+// Pictures of the material library that are in view are made once for each window.
+const made = cpu(studio.pid);
+await page.waitForTimeout(3500);
+result["material pictures"] = await page.locator(".swatches img:not(.blank)").count();
+result["their cpu ms"] = cpu(studio.pid) - made;
 const before = cpu(studio.pid);
 await page.waitForTimeout(5000);
 result["service idle cpu %"] = (cpu(studio.pid) - before) / 50;

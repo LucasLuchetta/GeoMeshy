@@ -2,8 +2,9 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { rpc } from "./api";
 import { meters, t } from "./i18n";
-import { hex, limits, touches } from "./parts";
-import type { Asset, Knob, ProjectState, Request, Trial, Version } from "./types";
+import { Materials } from "./materials";
+import { hex, limits, lookup, touches } from "./parts";
+import type { Asset, Knob, ProjectState, Report, Request, Texture, Trial, Version } from "./types";
 import type { Point } from "./viewer";
 
 /** Which parts each value changes, by version. A version never changes, so neither does this. */
@@ -26,6 +27,9 @@ export function Adjust(p: {
   const { project, asset, version } = p;
   const [knobs, setKnobs] = useState<Knob[]>([]);
   const [edits, setEdits] = useState<Record<string, number>>({});
+  const [report, setReport] = useState<Report | null>(null);
+  /** Materials of every part, once one of them was changed. */
+  const [textures, setTextures] = useState<Record<string, Texture> | null>(null);
   const [trial, setTrial] = useState<Trial | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState("");
@@ -36,6 +40,7 @@ export function Adjust(p: {
   useEffect(() => {
     let live = true;
     rpc<Knob[]>("version.knobs", { project, version: version.id }).then((k) => live && setKnobs(k.filter((x) => x.editable)), p.onError);
+    rpc<Report>("version.report", { project, version: version.id }).then((r) => live && setReport(r), p.onError);
     return () => {
       live = false;
       turn.current++;
@@ -62,11 +67,11 @@ export function Adjust(p: {
     };
   }, [wanted, version.id]);
 
-  const run = async (values: Record<string, number>) => {
+  const run = async (values: Record<string, number>, textures: Record<string, Texture> | null) => {
     const mine = ++turn.current;
     setBusy(true);
     try {
-      const r = await rpc<Trial>("version.try", { project, version: version.id, values });
+      const r = await rpc<Trial>("version.try", { project, version: version.id, values, ...(textures && { textures }) });
       if (mine !== turn.current) return;
       setTrial(r);
       setProblem("");
@@ -81,6 +86,7 @@ export function Adjust(p: {
     turn.current++;
     clearTimeout(timer.current);
     setEdits({});
+    setTextures(null);
     setTrial(null);
     setBusy(false);
     setProblem("");
@@ -91,14 +97,30 @@ export function Adjust(p: {
     if (!Number.isFinite(v)) return;
     const next = { ...edits, [k.name]: k.whole ? Math.round(v) : v };
     if (next[k.name] === k.value) delete next[k.name];
-    if (!Object.keys(next).length) return reset();
+    again(next, textures);
+  };
+  const again = (next: Record<string, number>, look: Record<string, Texture> | null) => {
+    if (!Object.keys(next).length && !look) return reset();
     setEdits(next);
+    setTextures(look);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => p.onAllowed(() => run(next)), PAUSE) as unknown as number;
+    timer.current = setTimeout(() => p.onAllowed(() => run(next, look)), PAUSE) as unknown as number;
+  };
+  // The report says `object/material` even when both have one name, and so must the model:
+  // the object name alone would cover all its materials.
+  const components = report?.quality?.components;
+  const layer = p.part && components && !components[p.part] && lookup(components, p.part) ? `${p.part}/${p.part}` : p.part;
+  const looks = textures ?? report?.textures ?? {};
+  const entry = layer && (looks[layer] ? layer : Object.keys(looks).filter((k) => layer.startsWith(`${k}/`)).sort((a, b) => b.length - a.length)[0]);
+  const paint = (v: Texture | null) => {
+    const { [v ? layer! : entry!]: _, ...rest } = looks;
+    const next = v ? { ...rest, [layer!]: v } : rest;
+    const sorted = (x: object) => JSON.stringify(Object.entries(x).sort());
+    again(edits, sorted(next) === sorted(report?.textures ?? {}) ? null : next);
   };
   const keep = async () => {
     try {
-      await rpc("version.adjust", { project, version: version.id, values: edits });
+      await rpc("version.adjust", { project, version: version.id, values: edits, ...(textures && { textures }) });
       reset();
       p.onKept();
     } catch (e) {
@@ -112,12 +134,12 @@ export function Adjust(p: {
     const near = knobs.filter((k) => !map[k.name] || touches(map[k.name]!, p.part!));
     return [near, knobs.filter((k) => !near.includes(k))];
   }, [knobs, map, p.part]);
-  if (!knobs.length) return <NoValues model={asset.model} onError={p.onError} />;
   const row = (k: Knob) => <Value key={k.name} knob={k} value={edits[k.name] ?? k.value} onChange={(v) => change(k, v)} />;
-  const changed = Object.keys(edits).length > 0;
+  const changed = Object.keys(edits).length > 0 || !!textures;
   const moved = trial && [...trial.changed, ...trial.added, ...trial.removed];
   return (
-    <section class="adjust">
+    <>
+    {!knobs.length ? <NoValues model={asset.model} onError={p.onError} /> : <section class="adjust">
       <h2>
         {t("values")}
         {busy && <span class="dot busy" role="status" aria-label={t("trying")} />}
@@ -137,6 +159,17 @@ export function Adjust(p: {
           {others.map(row)}
         </details>
       )}
+    </section>}
+    {report && (asset.model.endsWith(".geo") ? (
+      <section>
+        <h2>{t("library")}</h2>
+        <p class="hint">{t("materialGeo")}</p>
+      </section>
+    ) : (
+      <Materials project={project} part={layer} value={entry ? looks[entry]! : null} shared={entry && entry !== layer ? entry : null} onChange={paint} onError={p.onError} />
+    ))}
+    {changed && <section class="trial">
+      {busy && !trial && <p class="hint">{t("trying")}</p>}
       {problem && <p class="warn" role="alert">{t("tryFailed", { e: problem })}</p>}
       {changed && trial && !problem && (
         <p class="hint" role="status">
@@ -155,7 +188,8 @@ export function Adjust(p: {
         </div>
       )}
       {changed && version.id !== asset.current && <p class="hint">{t("tryOld")}</p>}
-    </section>
+    </section>}
+    </>
   );
 }
 

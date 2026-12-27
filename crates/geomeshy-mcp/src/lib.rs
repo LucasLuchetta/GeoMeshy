@@ -111,6 +111,8 @@ impl Server {
         let list = json!({"type": "array", "items": {"type": "string"}});
         let mut t = vec![
             tool("discover_tools", "Discover native Rhai geometry capabilities before writing a model. Search by intent (face, smoothing, repair, hair, cloth, animation) or exact function name; returns documentation, examples and registration lines. Empty query lists categories. Read-only; does not execute geometry.", json!({"query": {"type":"string"}}), &[]),
+            tool("search_materials", "Find native PBR materials (brick, stone, wood, metal, fabric, scales, lava, sci-fi panels...; about 1200) and see them: returns ids and one picture with the materials in the same order, row by row. Put them on parts in the model with const TEXTURES = #{ wall: \"red-brick\", floor: #{ material: \"oak-planks\", scale: 2.0, turned: true, tint: 0xD8D0C0 } }; keys are part names, or object/material for asset models. No UVs are needed. Empty query lists the categories. Read-only.",
+                json!({"query": s, "category": s, "finish": {"type": "string", "description": "plain, or a finish such as mossy, wet, rusty"}, "limit": {"type": "integer", "minimum": 1, "maximum": 48}}), &[]),
             tool("api_reference", "Exact signatures and options of the .rhai script API, taken from the source. Filter by function name or category (box, sdf, asset, refinement); empty returns everything (about 10k tokens), which is worth reading once before writing a model.", json!({"query": s}), &[]),
             tool(
                 "run_status",
@@ -207,6 +209,23 @@ impl Server {
             return Err("this server is read-only; start it with --allow-build".into());
         }
         match name {
+            "search_materials" => {
+                let get = |k: &str| a.get(k).map(|v| v.as_str().ok_or(format!("{k} must be a string"))).transpose().map(|v| v.filter(|v| !v.is_empty()));
+                let (query, category, finish) = (get("query")?, get("category")?, get("finish")?);
+                let kinds = json!({"categories": geomeshy_materials::categories(), "finishes": geomeshy_materials::finishes()});
+                if query.is_none() && category.is_none() && finish.is_none() {
+                    return Ok(kinds);
+                }
+                let limit = a.get("limit").and_then(Value::as_u64).unwrap_or(18).clamp(1, 48) as usize;
+                let found = geomeshy_materials::search(query.unwrap_or(""), category, finish);
+                if found.is_empty() {
+                    return Ok(json!({"found": 0, "try": kinds}));
+                }
+                let shown = &found[..found.len().min(limit)];
+                Ok(json!({"found": found.len(), "columns": 6,
+                    "materials": shown.iter().map(|m| json!({"id": m.id, "tile_meters": m.meters})).collect::<Vec<_>>(),
+                    IMAGE: geomeshy_export::base64(&geomeshy_materials::sheet(shown, 6, 140))}))
+            }
             "discover_tools" => {
                 let query = match a.get("query") {
                     None => "",
@@ -431,7 +450,7 @@ impl Server {
                 Ok(
                     json!({"protocolVersion": version, "capabilities": {"tools": {"listChanged": false}},
                           "serverInfo": {"name": "GeoMeshy", "version": env!("CARGO_PKG_VERSION")},
-                          "instructions": "Read api_reference once, write a complete .rhai model, look at it with preview_model, zoom with focus, fix what you see, then build_model. discover_tools finds examples for faces, bodies, cloth, hair and scenery. Paths are workspace-relative. Write the few numbers and colors a person may want to adjust as top-level constants (const HEIGHT = 1.8; const CLOTH = 0x316C71;) or vary(\"height\", 1.8), and give each part a clear name: GeoMeshy Studio lets the user select parts and change those values. next_request returns what the user asked for there."}),
+                          "instructions": "Read api_reference once, write a complete .rhai model, look at it with preview_model, zoom with focus, fix what you see, then build_model. discover_tools finds examples for faces, bodies, cloth, hair and scenery; search_materials finds textures for the parts. Paths are workspace-relative. Write the few numbers and colors a person may want to adjust as top-level constants (const HEIGHT = 1.8; const CLOTH = 0x316C71;) or vary(\"height\", 1.8), and give each part a clear name: GeoMeshy Studio lets the user select parts and change those values. next_request returns what the user asked for there."}),
                 )
             }
             "ping" => Ok(json!({})),
@@ -528,7 +547,7 @@ mod tests {
         let tools = ro
             .handle(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}))
             .unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 7);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 8);
         let found = ro.handle(&json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"discover_tools","arguments":{"query":"rosto"}}})).unwrap();
         assert_eq!(found["result"]["isError"], json!(false));
         assert!(found["result"]["structuredContent"]["categories"].as_array().unwrap().iter().any(|v|v["id"]=="facial"));
@@ -688,7 +707,7 @@ mod tests {
         let id = v1["version"].as_str().unwrap();
 
         let dir = store.scratch_once().unwrap();
-        let (glb, info) = tracked::trial(&store, id, &json!({"TALL": 2.0}), &dir).unwrap();
+        let (glb, info) = tracked::trial(&store, id, &json!({"TALL": 2.0}), None, &dir).unwrap();
         assert!(glb.starts_with(b"glTF"));
         assert_eq!((info["changed"].clone(), info["size_m"]["height"].clone()), (json!(["body"]), json!(3.05)), "{info}");
         let mut last = json!(null);

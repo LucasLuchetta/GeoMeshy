@@ -313,6 +313,44 @@ fn build() {
     await right.getByText(/does not work with these values|Changes/).waitFor();
     await right.getByRole("button", { name: "Discard" }).click();
   });
+  await step("a library material is found, tried, kept and removed", async () => {
+    await page.locator(".parts .row", { hasText: "foot" }).click();
+    const library = right.locator(".materials");
+    const texture = () => page.evaluate(() => [...window.viewer.parts.get("foot")][0].userData.base.map?.name ?? null);
+    const before = fs.readFileSync(post, "utf8");
+    await library.getByLabel(/^Search/).fill("tijolo vermelho");
+    await library.getByRole("button", { name: "Red Brick", exact: true }).click();
+    await page.waitForFunction(() => window.viewer.parts.get("foot")[0].userData.base.map);
+    assert.equal(fs.readFileSync(post, "utf8"), before, "trying writes nothing");
+    await right.getByText("Changes foot.").waitFor();
+    await library.locator("#material-scale").fill("0.5");
+    await library.locator("#material-scale").press("Enter");
+    await page.waitForFunction(() => [...document.querySelectorAll(".used img")].every((i) => i.naturalWidth > 0));
+    await page.waitForFunction(() => !document.querySelector(".adjust .busy"));
+    await library.scrollIntoViewIfNeeded();
+    await shot("materials");
+    await right.getByRole("button", { name: "Keep" }).click();
+    await right.locator(".row", { hasText: "v3 current" }).waitFor();
+    assert.match(fs.readFileSync(post, "utf8"), /const TEXTURES = #\{\n    "foot": #\{ scale: 0\.5, material: "red-brick" \},\n\};\n$/);
+    assert.equal(await texture(), "red-brick_base_color");
+    // Every page of a large list can be reached, and pictures come only when seen.
+    await library.getByLabel(/^Search/).fill("");
+    await library.getByLabel("Finish").selectOption("");
+    await page.waitForFunction(() => Number((document.querySelector(".materials h2 .note")?.textContent ?? "").replace(/\D/g, "")) > 1000);
+    await page.waitForFunction(() => document.querySelectorAll(".swatches li").length === 48);
+    assert((await library.locator(".swatches img.blank").count()) > 10);
+    await library.locator(".swatches").evaluate((x) => x.scrollTo(0, x.scrollHeight));
+    await page.waitForFunction(() => document.querySelectorAll(".swatches li").length === 96);
+    await library.getByRole("button", { name: "Remove material" }).click();
+    await page.waitForFunction(() => !window.viewer.parts.get("foot")[0].userData.base.map);
+    await right.getByRole("button", { name: "Keep" }).click();
+    await right.locator(".row", { hasText: "v4 current" }).waitFor();
+    assert.equal(fs.readFileSync(post, "utf8").trim(), before.trim());
+  });
+  await step("an agent sees the library", async () => {
+    const r = await claude.tool("search_materials", { query: "dragon scales", limit: 6 });
+    assert(r.structuredContent.materials.some((m) => m.id === "red-dragon-scales") && r.content[1].type === "image");
+  });
   await step("a request reaches the agent with the part, the spot and a picture", async () => {
     const waiting = claude.tool("next_request", { wait_seconds: 20 });
     await page.getByRole("button", { name: "Front", exact: true }).click();

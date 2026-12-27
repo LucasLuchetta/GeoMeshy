@@ -11,6 +11,7 @@ name = "geomeshy"
 path = "src/main.rs"
 
 [dependencies]
+geomeshy-materials.workspace = true
 geomeshy-core.workspace = true
 geomeshy-mesh.workspace = true
 geomeshy-export.workspace = true

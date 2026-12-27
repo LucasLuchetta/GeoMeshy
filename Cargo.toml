@@ -13,6 +13,7 @@ rust-version = "1.82"
 
 [workspace.dependencies]
 geomeshy-project = { path = "crates/geomeshy-project" }
+geomeshy-materials = { path = "crates/geomeshy-materials" }
 geomeshy-service = { path = "crates/geomeshy-service" }
 geomeshy-core = { path = "crates/geomeshy-core" }
 geomeshy-mesh = { path = "crates/geomeshy-mesh" }

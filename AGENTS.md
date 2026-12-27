@@ -41,7 +41,7 @@ cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/robot_arm/ro
 cargo test --locked --workspace
 ```
 
-Rust MSRV is 1.80 (workspace manifest); use stable Rust. After dependencies are cached, add `--offline` to Cargo commands. Core builds are CPU-only; `beauty` needs a supported headless browser. Do not install unrelated tools or require Blender for the default workflow.
+Rust MSRV is 1.82 (workspace manifest); use stable Rust. After dependencies are cached, add `--offline` to Cargo commands. Core builds are CPU-only; `beauty` needs a supported headless browser. Do not install unrelated tools or require Blender for the default workflow.
 
 ## Modeling and contribution rules
 

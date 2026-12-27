@@ -87,10 +87,12 @@ changed), `error`.
 | `version.knobs` | `project`, `version`. Values that `vary("name", number)` exposes |
 | `version.duplicate` | `project`, `version`, `name` |
 | `version.continue` | `project`, `version`. Writes the model file; `kept` names a copy of unbuilt edits |
-| `version.try` | `project`, `version`, `values`. Geometry only; returns the id of a `try` blob. Needs `build` |
+| `materials.list` | Optional `query`, `category`, `finish`, `offset`, `limit` (up to 200). Returns `{total, library, categories, finishes, items}` |
+| `materials.get` | `id` |
+| `version.try` | `project`, `version`, `values`, optional `textures`. Geometry only; returns the id of a `try` blob. Needs `build` |
 | `version.try_stop` | `project` |
 | `version.influence` | `project`, `version`. The parts that each value changes. Needs `build` |
-| `version.adjust` | `project`, `version`, `values`. Writes the model file and builds. Needs `build` |
+| `version.adjust` | `project`, `version`, `values`, optional `textures`: the whole `TEXTURES` map, `{}` to remove it. Writes the model file and builds. Needs `build` |
 | `version.quality` | `project`, `version`. `{ok, state, checks: [{id, level, items}], facts}` |
 | `version.export` | `project`, `version`, `profile`, `folder`, `overwrite`, `force`. `state` is `exported`, `conflict` or `failed`. `obj` and `stl` need `build` |
 | `request.create` | `project`, `version`, `text`, `parts`, `point`, `picture` |
@@ -108,7 +110,8 @@ changed), `error`.
 | `clients.test` | `project`. Starts the engine as an agent would |
 | `demo.folder`, `demo.create` | |
 
-`blob(project, kind, id)` returns bytes: `object` (SHA-256), `preview` (operation id), `try` (once) or
+`blob(project, kind, id)` returns bytes: `material` (`red-brick` is a thumbnail; `red-brick/base_color`,
+`/normal`, `/orm` and `/emission` are its maps, 256 px), `object` (SHA-256), `preview` (operation id), `try` (once) or
 `file` (a GLB inside the project).
 
 The desktop application sends these through Tauri commands with the same names, `rpc` and `blob`.

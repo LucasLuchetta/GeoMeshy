@@ -13,6 +13,7 @@ rust-version.workspace = true
 http = ["dep:getrandom"]
 
 [dependencies]
+geomeshy-materials.workspace = true
 geomeshy-project.workspace = true
 serde_json.workspace = true
 getrandom = { version = "0.4", optional = true }

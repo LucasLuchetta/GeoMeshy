@@ -182,6 +182,8 @@ impl Service {
                 let parts = p["parts"].as_array().ok_or("missing \"parts\"")?.iter().filter_map(|x| x.as_str().map(String::from)).collect();
                 Ok(self.store(p)?.lock_parts(text(p, "asset")?, parts)?)
             }
+            "materials.list" => materials(p),
+            "materials.get" => geomeshy_materials::find(text(p, "id")?).map(|m| m.json()).ok_or_else(|| Fault::new("not_found", "no such material")),
             "version.try" => self.try_values(p),
             "version.try_stop" => {
                 self.trials.stop(&format!("{}/try", text(p, "project")?));
@@ -236,6 +238,7 @@ impl Service {
         match kind {
             "object" => Ok(s.object(id)?),
             "preview" => Ok(s.preview(id)?),
+            "material" => material_picture(id),
             // Handed over, not copied: it can be large and is asked for once.
             "try" => match self.tried.lock().unwrap_or_else(|e| e.into_inner()).remove(project) {
                 Some((sha, glb)) if sha == id => Ok(glb),
@@ -321,8 +324,10 @@ impl Service {
         let s = self.store(p)?;
         let engine = self.builder(&s)?;
         let (project, version) = (text(p, "project")?, s.version(text(p, "version")?)?);
-        let values = checked_values(&s, &version, p)?;
-        let args = ["try", "--version", version["id"].as_str().unwrap_or_default(), "--values", &values.to_string()];
+        let values = checked_values(&s, &version, p)?.to_string();
+        let textures = p.get("textures").map(Value::to_string);
+        let mut args = vec!["try", "--version", version["id"].as_str().unwrap_or_default(), "--values", &values];
+        args.extend(textures.iter().flat_map(|t| ["--textures", t.as_str()]));
         let done = self.trials.run(&format!("{project}/try"), &engine, &s, &args, |out| {
             let glb = std::fs::read(out.join("model.glb")).map_err(|e| e.to_string())?;
             Ok((glb, read_json(&out.join("info.json"))?))
@@ -394,7 +399,11 @@ impl Service {
             return Err(Fault::new("busy", "this model is already being built"));
         }
         let op = Operation::queue(&s, &me(), "adjust", Some(model))?;
-        op.annotate("variant", json!({"from": v["id"], "number": v["number"], "values": values}));
+        let mut plan = json!({"from": v["id"], "number": v["number"], "values": values});
+        if let Some(t) = p.get("textures") {
+            plan["textures"] = t.clone();
+        }
+        op.annotate("variant", plan);
         let id = op.id().to_string();
         self.workers.start(engine, s.root().join(model), op)?;
         Ok(json!({"operation": id}))
@@ -440,11 +449,46 @@ fn me() -> Actor {
 }
 
 /// `values` of a request, checked against the source before any process starts.
+/// A page of the library.
+fn materials(p: &Value) -> Answer<Value> {
+    use geomeshy_materials as lib;
+    let get = |k: &str| p[k].as_str().filter(|v| !v.is_empty());
+    let found = lib::search(&get("query").unwrap_or("").chars().take(200).collect::<String>(), get("category"), get("finish"));
+    let (from, count) = (p["offset"].as_u64().unwrap_or(0) as usize, p["limit"].as_u64().unwrap_or(60).clamp(1, 200) as usize);
+    Ok(json!({"total": found.len(), "library": lib::all().len(), "categories": lib::categories(), "finishes": lib::finishes(),
+        "items": found.iter().skip(from).take(count).map(|m| m.json()).collect::<Vec<_>>()}))
+}
+
+/// `red-brick` is its thumbnail, `red-brick/normal` one of its maps, small.
+fn material_picture(id: &str) -> Answer<Vec<u8>> {
+    let (name, map) = id.split_once('/').map_or((id, None), |(a, b)| (a, Some(b)));
+    let m = geomeshy_materials::find(name).ok_or_else(|| Fault::new("not_found", "no such material"))?;
+    let Some(map) = map else { return Ok(m.thumbnail(144)) };
+    let maps = m.maps(256);
+    match map {
+        "base_color" => Some(maps.base_color),
+        "normal" => Some(maps.normal),
+        "orm" => Some(maps.orm),
+        "emission" => maps.emission,
+        _ => None,
+    }
+    .ok_or_else(|| Fault::new("not_found", "no such map"))
+}
+
+/// The numbers and materials of a request, if the model can take them.
 fn checked_values(s: &Store, v: &Value, p: &Value) -> Answer<Value> {
-    let map = p["values"].as_object().ok_or("missing \"values\"")?;
+    let given = p["values"].as_object();
+    let map = given.cloned().or_else(|| p.get("textures").map(|_| Default::default())).ok_or("missing \"values\"")?;
     let list: Vec<(String, f64)> = map.iter().map(|(k, x)| Some((k.clone(), x.as_f64()?))).collect::<Option<_>>().ok_or("values: numbers only")?;
-    set_knobs(&String::from_utf8_lossy(&s.object(v["source"].as_str().unwrap_or_default())?), &list)?;
-    Ok(p["values"].clone())
+    let source = set_knobs(&String::from_utf8_lossy(&s.object(v["source"].as_str().unwrap_or_default())?), &list)?;
+    if let Some(t) = p.get("textures") {
+        if s.asset(v["asset"].as_str().unwrap_or_default())?["model"].as_str().is_some_and(|m| m.ends_with(".geo")) {
+            return Err(Fault::new("no_textures", "a .geo file cannot hold materials; use a .rhai model"));
+        }
+        geomeshy_materials::uses(t)?;
+        geomeshy_project::set_textures(&source, t)?;
+    }
+    Ok(json!(map))
 }
 
 fn unbase64(s: &str) -> Option<Vec<u8>> {

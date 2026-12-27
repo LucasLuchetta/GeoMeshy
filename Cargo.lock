@@ -276,6 +276,7 @@ dependencies = [
  "geomeshy-core",
  "geomeshy-export",
  "geomeshy-lang",
+ "geomeshy-materials",
  "geomeshy-mcp",
  "geomeshy-mesh",
  "geomeshy-project",
@@ -303,6 +304,7 @@ name = "geomeshy-export"
 version = "0.1.0"
 dependencies = [
  "geomeshy-core",
+ "geomeshy-materials",
  "geomeshy-mesh",
  "serde_json",
 ]
@@ -314,6 +316,7 @@ dependencies = [
  "geomeshy-asset",
  "geomeshy-core",
  "geomeshy-curves",
+ "geomeshy-materials",
  "geomeshy-mesh",
  "geomeshy-procedural",
  "geomeshy-sdf",
@@ -324,12 +327,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "geomeshy-materials"
+version = "0.1.0"
+dependencies = [
+ "png",
+ "serde_json",
+]
+
+[[package]]
 name = "geomeshy-mcp"
 version = "0.1.0"
 dependencies = [
  "geomeshy-bake",
  "geomeshy-export",
  "geomeshy-lang",
+ "geomeshy-materials",
  "geomeshy-project",
  "geomeshy-render",
  "geomeshy-validation",
@@ -368,6 +380,7 @@ dependencies = [
  "font8x8",
  "geomeshy-core",
  "geomeshy-export",
+ "geomeshy-materials",
  "geomeshy-mesh",
  "gif",
  "png",
@@ -386,6 +399,7 @@ dependencies = [
 name = "geomeshy-service"
 version = "0.1.0"
 dependencies = [
+ "geomeshy-materials",
  "geomeshy-project",
  "getrandom",
  "serde_json",
@@ -421,6 +435,7 @@ dependencies = [
  "geomeshy-core",
  "geomeshy-export",
  "geomeshy-lang",
+ "geomeshy-materials",
  "geomeshy-mesh",
  "geomeshy-project",
  "geomeshy-render",

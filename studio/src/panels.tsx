@@ -252,9 +252,9 @@ export function Inspector(p: {
               <span class="swatch" style={{ background: p.part.material.color }} /> {p.part.material.textured ? t("textured") : p.part.material.color}
             </dd>
             <dt>{t("metallic")}</dt>
-            <dd>{number(Math.round(p.part.material.metallic * 100) / 100)}</dd>
+            <dd>{p.part.material.mapped ? t("textured") : number(Math.round(p.part.material.metallic * 100) / 100)}</dd>
             <dt>{t("roughness")}</dt>
-            <dd>{number(Math.round(p.part.material.roughness * 100) / 100)}</dd>
+            <dd>{p.part.material.mapped ? t("textured") : number(Math.round(p.part.material.roughness * 100) / 100)}</dd>
           </dl>
         </section>
       )}

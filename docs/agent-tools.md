@@ -25,6 +25,7 @@ For an explicit request to reconstruct a reference mesh from an RGBA image on CP
 | [geomeshy-render](../crates/geomeshy-render/src/lib.rs) | CPU renders; beauty.rs for browser PBR |
 | [geomeshy-validation](../crates/geomeshy-validation/src/lib.rs) | Geometry reports, quality comparisons, plan gates, image critic |
 | [geomeshy-export](../crates/geomeshy-export/src/lib.rs) | GLB/OBJ/STL; assets.rs for authored rigs/LODs/collision |
+| [geomeshy-materials](../crates/geomeshy-materials/src/lib.rs) | Native PBR material library: catalog, generated maps, search, `TEXTURES` |
 | [geomeshy-bake](../crates/geomeshy-bake/src/lib.rs) | Color, occlusion and normal maps, textured GLB; the UV atlas is in geomeshy-mesh `uv.rs` |
 | [geomeshy-workflow](../crates/geomeshy-workflow/src/lib.rs) | Build outputs; run.rs for revisions, studio.rs for inspection |
 | [geomeshy-project](../crates/geomeshy-project/src/lib.rs) | Tracked projects: versions, operations, events. No geometry |
@@ -44,6 +45,7 @@ From the repository root, run `cargo run --locked -p geomeshy-cli --bin geomeshy
 | `build MODEL --out out/candidate` | Build .geo or .rhai; writes model-stem PNG, JSON, GLB, OBJ, STL and HTML |
 | `render MODEL -o out/front.png --view front` | Single fixed view; also supports size, style, sun, background |
 | `beauty MODEL -o out/beauty.png` | Browser-based PBR shot (Chrome/Edge, GEOMESHY_BROWSER); draws the full scene when the model declares `SCENE` ([scenes](scene.md)) |
+| `materials --query "mossy stone" --out sheet.png` | Ids and a picture of [native materials](materials.md) |
 | `uv MODEL -o out/layout.png` | Automatic UV layout and quality report ([texture baking](texture-baking.md)) |
 | `bake MODEL --out out --remove-hidden` | Textured GLB, color/AO/normal PNGs and report; the normal map needs `fn build_high()` |
 | `beauty MODEL.glb -o out/beauty.png` | PBR shot of a finished GLB with its own materials and textures |
@@ -118,6 +120,7 @@ Use [api.rs](../crates/geomeshy-lang/src/api.rs) to check overloaded signatures 
 | Curves / profiles / skeleton | bezier_curve, catmull_rom, bspline, resample_curve, curve_length, ellipse_profile, superellipse_profile, rect_profile, profile, sweep_profile, sweep_profile_open, loft, skeleton_graph (node, edge, chain, profile, mirror_x, build, skin_wrap, skin_field) — see [skeleton-graph.md](skeleton-graph.md) |
 | Volumetric mesh operations | mesh_to_sdf, mesh_to_udf, mesh_union, mesh_difference, mesh_intersection, mesh_smooth_union, mesh_union_many, voxel_remesh, mesh_offset, mesh_shell, mesh_thicken, sdf::volume_grid, grid_extract |
 | Spatial queries | bvh, nearest_surface, raycast, shrinkwrap, project_along, surface_correspondence, transfer_face_colors — see [mesh modifiers](mesh-modifiers.md#spatial-queries-bvh) |
+| Library materials on parts | `const TEXTURES = #{ wall: "red-brick" }` — see [native materials](materials.md) |
 | Hidden faces / UV quality | remove_hidden, hidden_faces, uv_report — see [texture baking](texture-baking.md) |
 | Surface detail (no UVs) | displace, displace_noise, noise3, fbm3, grain, occlusion |
 | Guide-based strands | blend_guides, curl_guide, project_guide_root, strand_guides, hair_lock, hair_ribbon, hair_bundle |

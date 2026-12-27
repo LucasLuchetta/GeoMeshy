@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use geomeshy_lang::Model;
+use geomeshy_materials::{pick, Use};
 use geomeshy_render::photo::{Look, Scene};
 use geomeshy_render::{sheet, Image, SheetOptions, Style};
 use geomeshy_validation::{check, quality};
@@ -74,6 +75,15 @@ pub fn build_observed(path: &Path, out: &Path, observe: &mut dyn FnMut(Stage)) -
 
 /// GLB of a built model, as `build` exports it.
 pub fn model_glb(model: &Model) -> Result<Vec<u8>, String> {
+    model_glb_at(model, usize::MAX)
+}
+
+/// [`model_glb`] with textures of at most `limit` pixels.
+pub fn model_glb_at(model: &Model, limit: usize) -> Result<Vec<u8>, String> {
+    geomeshy_export::texture_glb_at(&plain_glb(model)?, &model.meta.textures, limit).map_err(|e| e.to_string())
+}
+
+fn plain_glb(model: &Model) -> Result<Vec<u8>, String> {
     let (m, meta) = (&model.mesh, &model.meta);
     if let Some(a) = &model.asset {
         Ok(a.glb())
@@ -92,6 +102,46 @@ pub fn write_outputs(
     build_seconds: f64,
 ) -> Result<(Model, Value), String> {
     write_observed(model, name, out, build_seconds, &mut |_| {})
+}
+
+/// What each part is made of: geometry, material, texture, joint and motion. Builds and
+/// trials use the same, so they can be compared.
+pub fn components(model: &Model) -> Value {
+    let (m, meta) = (&model.mesh, &model.meta);
+    let mut q = quality::component_report(m);
+    if let Some(comps) = q["components"].as_object_mut() {
+        for (part, info) in comps.iter_mut() {
+            if let Some(mat) = meta.materials.as_ref().and_then(|mm| mm.get(part)) {
+                info["material"] = mat.clone();
+            }
+            if let Some(u) = pick(&meta.textures, part) {
+                info["texture"] = json!({"material": u.material.id, "scale": u.scale, "turned": u.turned, "tint": u.tint, "resolution": u.size});
+            }
+            if let Some(rig) = &meta.rig {
+                if let Some(j) = rig.get("joints").and_then(|j| j.get(part)) {
+                    info["joint"] = j.clone();
+                }
+                let tracks: Vec<Value> = rig
+                    .get("animations")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .flat_map(|clip| {
+                        clip["tracks"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter(|t| t["part"] == json!(part))
+                            .map(move |t| json!({"clip": clip["name"], "track": t}))
+                    })
+                    .collect();
+                if !tracks.is_empty() {
+                    info["animation_tracks"] = json!(tracks);
+                }
+            }
+        }
+    }
+    q
 }
 
 fn write_observed(
@@ -138,37 +188,10 @@ fn write_observed(
     if let Some(extra) = &model.extra {
         rep["extra"] = extra.clone();
     }
-    let mut q = quality::component_report(m);
-    if let Some(comps) = q["components"].as_object_mut() {
-        for (part, info) in comps.iter_mut() {
-            if let Some(mat) = meta.materials.as_ref().and_then(|mm| mm.get(part)) {
-                info["material"] = mat.clone();
-            }
-            if let Some(rig) = &meta.rig {
-                if let Some(j) = rig.get("joints").and_then(|j| j.get(part)) {
-                    info["joint"] = j.clone();
-                }
-                let tracks: Vec<Value> = rig
-                    .get("animations")
-                    .and_then(Value::as_array)
-                    .into_iter()
-                    .flatten()
-                    .flat_map(|clip| {
-                        clip["tracks"]
-                            .as_array()
-                            .into_iter()
-                            .flatten()
-                            .filter(|t| t["part"] == json!(part))
-                            .map(move |t| json!({"clip": clip["name"], "track": t}))
-                    })
-                    .collect();
-                if !tracks.is_empty() {
-                    info["animation_tracks"] = json!(tracks);
-                }
-            }
-        }
+    rep["quality"] = components(model);
+    if !meta.textures.is_empty() {
+        rep["textures"] = meta.textures.iter().map(|u| (u.part.clone(), u.json())).collect::<serde_json::Map<_, _>>().into();
     }
-    rep["quality"] = q;
     if let Some(a) = &model.asset {
         let (objects, warnings) = a.report();
         rep["objects"] = objects;
@@ -180,7 +203,8 @@ fn write_observed(
     let mut exports = serde_json::Map::new();
     for (level, lod) in &model.lods {
         let f = format!("{name}_lod{level}.glb");
-        geomeshy_export::export(lod, &out.join(&f)).map_err(|e| e.to_string())?;
+        let lod_glb = geomeshy_export::texture_glb(&geomeshy_export::to_glb(lod), &meta.textures).map_err(|e| e.to_string())?;
+        std::fs::write(out.join(&f), lod_glb).map_err(io(&out.join(&f)))?;
         exports.insert(
             format!("lod{level}"),
             json!({"file": f, "triangles": lod.f.len()}),
@@ -214,12 +238,16 @@ pub fn photo_scene(model: &Model, only: Option<&str>) -> Result<Scene, String> {
                 .mats
                 .iter()
                 .map(|name| {
+                    if let Some(u) = pick(&model.meta.textures, &format!("{}/{name}", o.name)) {
+                        return scene.look(textured(u));
+                    }
                     let m = a.materials.iter().find(|m| &m.name == name);
                     scene.look(m.map_or(Look::default(), |m| Look {
                         tint: m.color.map(|x| x.powf(2.2)),
                         metallic: m.metallic,
                         roughness: m.roughness,
                         glow: m.glow,
+                        texture: None,
                     }))
                 })
                 .collect();
@@ -239,6 +267,9 @@ pub fn photo_scene(model: &Model, only: Option<&str>) -> Result<Scene, String> {
     }
     let mats = model.meta.materials.as_ref();
     scene.add_mesh(&model.mesh, |part| {
+        if let Some(u) = pick(&model.meta.textures, part) {
+            return Some(textured(u));
+        }
         let m = mats?.get(part)?;
         let f = |k: &str, d: f64| m.get(k).and_then(Value::as_f64).unwrap_or(d);
         let rgb = |k: &str| -> Option<Vec<f64>> { m.get(k)?.as_array().map(|a| a.iter().filter_map(Value::as_f64).collect()) };
@@ -249,19 +280,27 @@ pub fn photo_scene(model: &Model, only: Option<&str>) -> Result<Scene, String> {
             metallic: f("metallic", 0.0),
             roughness: f("roughness", 0.85),
             glow: if model.mesh.glow.contains(part) { glow.max(1.0) } else { glow },
+            texture: None,
         })
     });
     Ok(scene)
 }
 
+fn textured(u: &Use) -> Look {
+    let p = u.material.paint();
+    Look { tint: u.tint.map(|x| f64::from(x).powf(2.2)), metallic: p.metal.into(), roughness: p.roughness.into(), glow: 0.0, texture: Some(u.clone()) }
+}
+
 /// Contact sheet of a model. An asset with a few objects gets one row for each.
 pub fn sheet_of(model: &Model, o: &SheetOptions) -> Result<Image, String> {
-    let rows = match &model.asset {
+    let o = &SheetOptions { textures: model.meta.textures.clone(), ..o.clone() };
+    let mut rows = match &model.asset {
         Some(a) if (2..=6).contains(&a.objects.len()) => a.previews(),
         _ => return sheet(&model.mesh, o),
     };
     let mut images = Vec::new();
-    for (name, mesh) in &rows {
+    for (name, mesh) in &mut rows {
+        geomeshy_lang::dress(mesh, &model.meta.textures);
         // A focused layer may exist in only some of the objects.
         if o.focus.as_ref().is_some_and(|f| !geomeshy_render::has_layer(mesh, f)) {
             continue;
@@ -319,4 +358,76 @@ pub fn default_out(model: &Path) -> PathBuf {
         .parent()
         .map(|p| p.join("out"))
         .unwrap_or_else(|| PathBuf::from("out"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn model(src: &str) -> Result<Model, String> {
+        geomeshy_lang::run_model(src, None)
+    }
+
+    /// Materials, by node, and the problems the audit found.
+    fn looks(m: &Model) -> (Vec<(String, Vec<String>)>, Value) {
+        let raw = model_glb_at(m, 128).unwrap();
+        let (doc, _) = geomeshy_export::unpack_glb(&raw).unwrap();
+        let of = |n: &Value| {
+            let mesh = &doc["meshes"][n["mesh"].as_u64()? as usize];
+            let used = mesh["primitives"].as_array()?.iter().map(|p| doc["materials"][p["material"].as_u64().unwrap() as usize]["extras"]["geomeshy_material"].as_str().unwrap_or("-").to_string());
+            Some((n["name"].as_str()?.to_string(), used.collect()))
+        };
+        (doc["nodes"].as_array().unwrap().iter().filter_map(of).collect(), geomeshy_export::audit::audit(&raw))
+    }
+
+    const RIG: &str = r#"
+const RIG = #{ joints: #{ arm: #{ parent: "base", pivot: [0, 1, 0] } }, animations: [#{ name: "wave", duration: 1.0, tracks: [#{ part: "arm", axis: [0, 0, 1], keys: [[0, 0], [1, 30]] }] }] };
+const TEXTURES = #{ arm: #{ material: "brushed-steel", scale: 0.5 } };
+fn build() { box(1, 1, 1).move(0, 0.5, 0).named("base") + box(0.2, 1, 0.2).move(0, 1.5, 0).named("arm") }"#;
+
+    #[test]
+    fn textures_work_on_rigs_and_count_as_a_change() {
+        let m = model(RIG).unwrap();
+        let (list, audit) = looks(&m);
+        assert!(list.contains(&("arm".into(), vec!["brushed-steel".into()])) && list.contains(&("base".into(), vec!["-".into()])), "{list:?}");
+        assert_eq!(audit["ok"], json!(true), "{audit}");
+        let plain = model(&RIG.replace("const TEXTURES", "const OTHER")).unwrap();
+        let bigger = model(&RIG.replace("scale: 0.5", "scale: 0.6")).unwrap();
+        for other in [&plain, &bigger] {
+            let d = quality::compare_reports(&components(&m), &components(other), &quality::Scope::default()).unwrap();
+            assert_eq!((&d["changed"], &d["unchanged"]), (&json!(["arm"]), &json!(["base"])));
+        }
+    }
+
+    #[test]
+    fn textures_work_on_objects_with_materials() {
+        let src = r#"
+const MATERIALS = #{ wood: #{ color: 0x8a5a33 }, iron: #{ color: 0x444444, metallic: 1.0 } };
+const TEXTURES = #{ "crate/wood": "oak-planks", barrel: "rusted-iron" };
+fn build() {
+    let c = object("crate");
+    c.box([0, 0, 0], [1, 1, 1], "wood");
+    c.box([0, 0.5, 0], [1.1, 0.1, 1.1], "iron");
+    let b = object("barrel");
+    b.box([0, 0, 0], [1, 1, 1], "wood");
+    [c, b]
+}"#;
+        let m = model(src).unwrap();
+        let (list, audit) = looks(&m);
+        let of = |n: &str| list.iter().find(|x| x.0 == n).unwrap().1.clone();
+        assert!(of("crate").contains(&"oak-planks".to_string()) && of("crate").contains(&"-".to_string()), "{list:?}");
+        assert_eq!(of("barrel"), ["rusted-iron"]);
+        assert_eq!(audit["ok"], json!(true), "{audit}");
+        assert!(sheet_of(&m, &SheetOptions { size: 64, ..Default::default() }).is_ok());
+    }
+
+    #[test]
+    fn mistakes_in_textures_say_what_to_write() {
+        let e = |t: &str| model(&format!("const TEXTURES = {t};\nfn build() {{ box(1, 1, 1).named(\"wall\") }}")).unwrap_err();
+        assert!(e("#{ wal: \"red-brick\" }").contains("no part \"wal\"; parts: wall"));
+        assert!(e("#{ wall: \"red-bric\" }").contains("red-brick"));
+        assert!(e("#{ wall: #{ material: \"red-brick\", size: 2 } }").contains("options: material, scale"));
+        assert!(e("#{ wall: #{ material: \"red-brick\", scale: 0 } }").contains("scale"));
+        assert!(e("3").contains("must be a map"));
+    }
 }

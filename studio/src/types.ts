@@ -170,6 +170,31 @@ export interface Component {
 
 export interface Report {
   quality?: { components: Record<string, Component> };
+  /** `TEXTURES` of the model: library materials by part. */
+  textures?: Record<string, Texture>;
+}
+export interface Texture {
+  material: string;
+  scale: number;
+  turned?: boolean;
+  tint?: number;
+  resolution?: number;
+}
+export interface LibraryMaterial {
+  id: string;
+  name: string;
+  category: string;
+  finish: string | null;
+  tags: string[];
+  meters: number;
+  glows: boolean;
+}
+export interface MaterialPage {
+  total: number;
+  library: number;
+  categories: string[];
+  finishes: string[];
+  items: LibraryMaterial[];
 }
 
 export interface Found {

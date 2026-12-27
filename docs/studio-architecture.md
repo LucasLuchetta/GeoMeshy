@@ -42,7 +42,7 @@ Checked in the code at commit `ef0d62e`, not in the roadmap.
 - Release builds use `panic = "abort"`. A panic ends the process, so the Studio never runs models
   in its own process.
 - `.geo` has no parameters.
-- Some dependencies in `Cargo.lock` need a newer compiler than the declared Rust 1.80.
+- Some dependencies in `Cargo.lock` need a newer compiler than the declared Rust 1.82.
 
 ## Components
 
@@ -185,6 +185,11 @@ Decisions that later phases depend on:
   is kept aside and does not become the current version.
 - **Restoring** never discards unsaved edits to the model file. They are copied first. It moves the
   current pointer instead of adding a version, so the next build has the older version as its parent.
+- **Library materials** live in the model file (`const TEXTURES`), so versions, copies, locks and
+  agents need nothing new. The Studio edits that one statement as text; the engine checks names. Maps
+  are made by code (`geomeshy-materials`) and put on the finished GLB (`geomeshy_export::texture_glb`),
+  which works the same for plain, asset and rigged models. The viewer is unchanged: it loads a GLB.
+  Thumbnails are made when they scroll into view, four at once, and only the interface keeps them.
 - **Trials** build geometry only, in a process of their own, and are never recorded. A newer trial stops
   the older one.
 - **The influence of a value** is measured, not declared: each value is nudged and the fingerprints of

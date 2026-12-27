@@ -262,3 +262,22 @@ dialog #folder { width: 100%; }
 dialog .setup { display: grid; gap: 8px; margin: 12px 0; }
 dialog .setup pre { overflow: auto; margin: 6px 0 0; }
 .welcome .demo { display: grid; gap: 4px; justify-items: start; margin-top: 14px; }
+
+.materials > input[type="search"] { width: 100%; }
+.materials .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 8px; }
+.materials img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 4px; background: var(--raised); }
+.materials img.blank { visibility: visible; color: transparent; }
+.swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; max-height: 292px; overflow-y: auto; scrollbar-width: thin; padding: 2px; }
+.swatches button { display: block; width: 100%; padding: 0; border-radius: 5px; background: none; outline-offset: 1px; }
+.swatches button:hover img { filter: brightness(1.12); }
+.swatches button[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--pick); }
+.swatches button:disabled { opacity: 0.55; }
+.used { margin-bottom: 14px; }
+.used .name { font-weight: 600; margin: 6px 0; }
+.used .check { display: flex; align-items: center; gap: 7px; min-height: 28px; }
+.used .maps { display: flex; gap: 6px; }
+.used figure { flex: 1; margin: 0; }
+.used figcaption { font-size: 11px; line-height: 1.25; color: var(--soft); margin-top: 3px; }
+/* What is being tried can be kept from anywhere in the panel. */
+.right > .trial { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); z-index: 1; }
+.trial .actions:first-child { margin-top: 0; }
