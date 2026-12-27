@@ -448,7 +448,7 @@ fn a_request_for_one_agent_is_not_taken_by_another() {
     let d = dir();
     let s = Store::init(&d.0, None).unwrap();
     let (v1, _) = s.record_version(input("one", "g1", None)).unwrap();
-    let ask = |to: Option<&str>| s.ask(NewRequest { text: "x".into(), version: v1["id"].as_str().unwrap().into(), parts: vec![], point: None, picture: None, to: to.map(String::from) });
+    let ask = |to: Option<&str>| s.ask(NewRequest { text: "x".into(), version: v1["id"].as_str().map(String::from), file: None, parts: vec![], point: None, picture: None, to: to.map(String::from) });
     let (one, two) = (Session::connect(&s, "one", "1").unwrap(), Session::connect(&s, "two", "1").unwrap());
     assert!(ask(Some("")).is_err() && ask(Some("a\nb")).is_err());
     let first = ask(Some("two")).unwrap()["id"].clone();
@@ -469,7 +469,7 @@ fn requests_reach_one_agent_and_survive_it() {
     let d = dir();
     let s = Store::init(&d.0, None).unwrap();
     let (v1, _) = s.record_version(input("one", "g1", None)).unwrap();
-    let ask = |text: &str| s.ask(NewRequest { text: text.into(), version: v1["id"].as_str().unwrap().into(), parts: vec!["lid".into()], point: None, picture: Some(b"png".to_vec()), to: None });
+    let ask = |text: &str| s.ask(NewRequest { text: text.into(), version: v1["id"].as_str().map(String::from), file: None, parts: vec!["lid".into()], point: None, picture: Some(b"png".to_vec()), to: None });
     assert!(ask("  \n").is_err());
     let r = ask("rounder\u{7} lid\nplease").unwrap();
     assert_eq!(r["text"], json!("rounder lid\nplease"));
@@ -518,4 +518,21 @@ fn models_of_other_programs_are_found_with_their_files() {
     for bad in ["cars/notes.txt", "../x.glb", ".geomeshy/project.json", "/etc/passwd"] {
         assert!(super::outside_file(&s, bad).is_err(), "{bad}");
     }
+}
+
+#[test]
+fn something_new_can_be_asked_for() {
+    let d = dir();
+    let s = Store::init(&d.0, None).unwrap();
+    std::fs::write(d.0.join("car.fbx"), "x").unwrap();
+    let ask = |file: Option<&str>| s.ask(NewRequest { text: "a chair".into(), version: None, file: file.map(String::from), parts: vec![], point: None, picture: None, to: None });
+    let one = Session::connect(&s, "one", "1").unwrap();
+    let r = ask(None).unwrap();
+    assert!(r["asset"].is_null() && r["version"].is_null() && r["file"].is_null());
+    s.take_request(&one.actor()).unwrap().unwrap();
+    let (v, _) = s.record_version(VersionInput { agent: one.actor(), ..input("chair", "g", None) }).unwrap();
+    let r = s.finish_request(r["id"].as_str().unwrap(), &one.actor(), true, "Here").unwrap();
+    assert_eq!((r["result_version"].clone(), r["result_asset"].clone()), (v["id"].clone(), v["asset"].clone()));
+    assert_eq!(ask(Some("car.fbx")).unwrap()["file"], json!("car.fbx"));
+    assert!(ask(Some("../x")).is_err() && ask(Some("none.fbx")).is_err());
 }

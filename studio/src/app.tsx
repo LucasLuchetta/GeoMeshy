@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { desktop, pickFolder, requestedProject, rpc } from "./api";
+import { Chat } from "./chat";
 import { Compare, type Pick } from "./compare";
 import { Confirm, Connect, NameDialog, StorageDialog } from "./dialogs";
 import { bytes, t } from "./i18n";
 import { Activity, AssetList, describe, Inspector, PartList } from "./panels";
 import { ExportDialog, QualityDialog } from "./quality";
-import { Adjust, AskAgent } from "./refine";
+import { Adjust } from "./refine";
 import { latest, outside, result, running, versionOf, type Shown } from "./shown";
 import { follow } from "./sync";
 import type { Asset, ModelFile, Operation, ProjectState, Request, Trial, Version } from "./types";
@@ -357,7 +358,6 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
               part={parts.find((x) => x.key === selected) ?? null}
               onVersion={showVersion}
               tools={(a, v) => (
-                <>
                   <Adjust
                     key={v.id}
                     project={project}
@@ -370,20 +370,6 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
                     onKept={() => setLive(true)}
                     onError={p.onError}
                   />
-                  <AskAgent
-                    state={state}
-                    asset={a}
-                    version={v}
-                    part={selected}
-                    single={parts.length === 1}
-                    pin={pin}
-                    onPin={setPin}
-                    picture={() => viewer.current?.picture(880, getComputedStyle(document.documentElement).getPropertyValue("--ground").trim()) ?? null}
-                    onRefresh={() => rpc<ProjectState>("project.state", { project }).then(setState, () => {})}
-                    onCompare={(r: Request) => setPair([{ asset: r.asset, version: r.version }, { asset: r.result_asset!, version: r.result_version! }])}
-                    onError={p.onError}
-                  />
-                </>
               )}
               onCompare={compareWith}
               onDuplicate={(asset, version) => setTask({ kind: "copy", asset, version })}
@@ -407,6 +393,26 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
           </aside>
         </>
       )}
+      <Chat
+        state={state}
+        hidden={!!pair}
+        subject={asset?.name ?? (shown?.kind === "file" ? shown.path.split("/").pop()! : null)}
+        version={shown?.kind === "version" || shown?.kind === "trial" ? shown.version : (asset?.current ?? null)}
+        file={shown?.kind === "file" ? shown.path : null}
+        part={selected}
+        single={parts.length === 1}
+        pin={pin}
+        onPin={setPin}
+        onPart={setSelected}
+        picture={() => viewer.current?.picture(880, getComputedStyle(document.documentElement).getPropertyValue("--ground").trim()) ?? null}
+        onRefresh={() => rpc<ProjectState>("project.state", { project }).then(setState, () => {})}
+        onResult={(r: Request) => {
+          const made = state.assets.find((a) => a.id === r.result_asset);
+          if (r.version) setPair([{ asset: r.asset!, version: r.version }, { asset: r.result_asset!, version: r.result_version! }]);
+          else if (made) look(versionOf(made));
+        }}
+        onError={p.onError}
+      />
       {gallery && !pair && asset && !activity && (
         <Gallery
           state={state}

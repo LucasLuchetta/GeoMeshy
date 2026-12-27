@@ -1,11 +1,11 @@
-/** Values of a version, tried live, and requests for the connected agent. */
+/** Values of a version, tried live. */
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { rpc } from "./api";
 import { meters, t } from "./i18n";
 import { Materials } from "./materials";
 import { hex, limits, lookup, touches } from "./parts";
-import type { Asset, Knob, ProjectState, Report, Request, Texture, Trial, Version } from "./types";
-import type { Point } from "./viewer";
+import type { Asset, Knob, Report, Texture, Trial, Version } from "./types";
+import { CopyButton, Fold } from "./ui";
 
 /** Which parts each value changes, by version. A version never changes, so neither does this. */
 const influences = new Map<string, Record<string, string[]>>();
@@ -139,12 +139,11 @@ export function Adjust(p: {
   const moved = trial && [...trial.changed, ...trial.added, ...trial.removed];
   return (
     <>
-    {!knobs.length ? <NoValues model={asset.model} onError={p.onError} /> : <section class="adjust">
-      <h2>
+    {!knobs.length ? <NoValues model={asset.model} onError={p.onError} /> : <Fold id="values" class="adjust" title={<>
         {t("values")}
         {busy && <span class="dot busy" role="status" aria-label={t("trying")} />}
         {wanted && <span class="note">{t("measuring")}</span>}
-      </h2>
+      </>}>
       {p.part && map && mine.length === 0 && <p class="hint">{t("noValueHere")}</p>}
       {mine.slice(0, FEW).map(row)}
       {mine.length > FEW && (
@@ -159,12 +158,11 @@ export function Adjust(p: {
           {others.map(row)}
         </details>
       )}
-    </section>}
+    </Fold>}
     {report && (asset.model.endsWith(".geo") ? (
-      <section>
-        <h2>{t("library")}</h2>
+      <Fold id="materials" title={t("library")}>
         <p class="hint">{t("materialGeo")}</p>
-      </section>
+      </Fold>
     ) : (
       <Materials project={project} part={layer} value={entry ? looks[entry]! : null} shared={entry && entry !== layer ? entry : null} onChange={paint} onError={p.onError} />
     ))}
@@ -225,158 +223,9 @@ function Value({ knob: k, value, onChange }: { knob: Knob; value: number; onChan
 
 function NoValues(p: { model: string; onError(e: Error): void }) {
   return (
-    <section>
-      <h2>{t("values")}</h2>
+    <Fold id="values" title={t("values")}>
       <p class="hint">{t("noValues")}</p>
       <CopyButton text={`Using GeoMeshy, expose in ${p.model} the few numbers and colors I may want to adjust as top-level constants, such as const HEIGHT = 1.8; or const CLOTH = 0x316C71;. Do not change how the model looks. Then build it.`} label={t("copyForAgent")} onError={p.onError} />
-    </section>
-  );
-}
-
-function CopyButton(p: { text: string; label: string; onError(e: Error): void }) {
-  const [done, setDone] = useState(false);
-  return (
-    <button type="button" onClick={() => navigator.clipboard.writeText(p.text).then(() => setDone(true), p.onError)}>
-      {done ? t("copied") : p.label}
-    </button>
-  );
-}
-
-const LISTENING = 120_000;
-/** An agent that waits for requests: the named one, or any. */
-export const listener = (s: ProjectState, to = "") => s.agents.find((a) => (!to || a.name === to) && (a.listening ?? 0) > Date.now() - LISTENING);
-const open = (r: Request) => r.state === "waiting" || r.state === "working";
-
-export function AskAgent(p: {
-  state: ProjectState;
-  asset: Asset;
-  version: Version;
-  part: string | null;
-  /** The model is a single part, so selecting says nothing about where. */
-  single: boolean;
-  pin: Point | "placing" | null;
-  onPin(v: Point | "placing" | null): void;
-  picture(): string | null;
-  onRefresh(): void;
-  onCompare(r: Request): void;
-  onError(e: Error): void;
-}) {
-  const [text, setText] = useState("");
-  const [sending, setSending] = useState(false);
-  const field = useRef<HTMLTextAreaElement>(null);
-  const project = p.state.project.id;
-  const requests = p.state.requests.filter((r) => open(r) || r.asset === p.asset.id).slice(-6).reverse();
-  const waiting = requests.some((r) => r.state === "waiting");
-  // The choice stays with the project, also while that agent is away.
-  const choice = `geomeshy.agent.${project}`;
-  const [to, setTo] = useState(() => localStorage.getItem(choice) ?? "");
-  const choose = (name: string) => {
-    setTo(name);
-    if (name) localStorage.setItem(choice, name);
-    else localStorage.removeItem(choice);
-  };
-  const names = [...new Set([...p.state.agents.map((a) => a.name), ...(to ? [to] : [])])].sort();
-  const here = (name: string) => p.state.agents.some((a) => a.name === name);
-  const who = listener(p.state, to);
-  const point = p.pin && p.pin !== "placing" ? p.pin : null;
-  const send = async (e: Event) => {
-    e.preventDefault();
-    if (!text.trim() || sending) return;
-    setSending(true);
-    try {
-      await rpc("request.create", { project, version: p.version.id, text, parts: p.part ? [p.part] : [], point, picture: p.picture(), to: to || null });
-      setText("");
-      p.onPin(null);
-    } catch (x) {
-      p.onError(x as Error);
-    }
-    setSending(false);
-  };
-  const start = (s: string) => {
-    setText(s);
-    field.current?.focus();
-  };
-  const ideas = p.part ? (["ideaDetail", "ideaSimple", "ideaCopy", "ideaVary"] as const) : [];
-  return (
-    <section class="ask">
-      <h2>{t("askTitle")}</h2>
-      <form onSubmit={send}>
-        <p class="hint">{p.part ? t("askPart", { part: p.part }) : t("askModel")}</p>
-        {p.single && !point && <p class="hint">{t("askSingle")}</p>}
-        <textarea ref={field} rows={3} maxLength={4000} aria-label={t("askTitle")} placeholder={t("askPlaceholder")} value={text} onInput={(e) => setText(e.currentTarget.value)} onFocus={p.onRefresh} />
-        {ideas.length > 0 && !text && (
-          <div class="actions">
-            {ideas.map((i) => (
-              <button type="button" onClick={() => start(t(`${i}Text`))}>
-                {t(i)}
-              </button>
-            ))}
-          </div>
-        )}
-        {(names.length > 1 || to) && (
-          <div class="to">
-            <label for="ask-to">{t("sendTo")}</label>
-            <select id="ask-to" value={to} onChange={(e) => choose(e.currentTarget.value)}>
-              <option value="">{t("anyAgent")}</option>
-              {names.map((n) => (
-                <option key={n} value={n}>
-                  {here(n) ? n : t("agentAway", { agent: n })}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        <div class="actions">
-          <button type="submit" class="primary" disabled={!text.trim() || sending}>
-            {t("send")}
-          </button>
-          <button type="button" aria-pressed={!!p.pin} onClick={() => p.onPin(p.pin ? null : "placing")}>
-            {t(point ? "pinned" : p.pin ? "pinning" : "pin")}
-          </button>
-        </div>
-      </form>
-      {who ? (
-        <p class="hint">
-          <span class="dot live" /> {t("listening", { agent: who.name })}
-        </p>
-      ) : (
-        (waiting || text) && (
-          <>
-            <p class="hint">{to ? t("notListeningOne", { agent: to }) : t("notListening")}</p>
-            <CopyButton text="Attend the requests I write in GeoMeshy Studio: call next_request with wait_seconds=45 in a loop, do each one, close it with finish_request, and keep going until I say stop." label={t("copyListen")} onError={p.onError} />
-          </>
-        )
-      )}
-      {requests.length > 0 && (
-        <ul class="requests">
-          {requests.map((r) => (
-            <li key={r.id}>
-              <p>
-                <span class={`dot ${{ waiting: "none", working: "busy", done: "passed", declined: "warnings", cancelled: "none" }[r.state]}`} />
-                <em>{r.state === "waiting" && r.to ? t("waitingFor", { agent: r.to }) : t(`request.${r.state}`, { agent: r.agent?.name ?? "" })}</em>
-                {r.parts.length > 0 && <span class="note"> {r.parts.join(", ")}</span>}
-              </p>
-              <p class="words">{r.text}</p>
-              {r.reply && <p class="words reply">{r.reply}</p>}
-              {r.state === "waiting" && r.to && (
-                <button type="button" class="link" onClick={() => rpc("request.direct", { project, request: r.id, to: null }).catch(p.onError)}>
-                  {t("letAnyone")}
-                </button>
-              )}
-              {open(r) && (
-                <button type="button" class="link" onClick={() => rpc("request.withdraw", { project, request: r.id }).catch(p.onError)}>
-                  {t("withdraw")}
-                </button>
-              )}
-              {r.result_version && (
-                <button type="button" class="link" onClick={() => p.onCompare(r)}>
-                  {t("seeResult")}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    </Fold>
   );
 }

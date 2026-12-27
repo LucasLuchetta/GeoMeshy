@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use serde_json::{json, Value};
 
-use crate::files::{millis, rfc3339, write_atomic, write_json};
+use crate::files::{millis, rfc3339, scoped, write_atomic, write_json};
 use crate::store::{new_id, Actor, Store};
 
 /// Requests kept, closed ones included.
@@ -17,8 +17,10 @@ const LONGEST: usize = 4000;
 
 pub struct NewRequest {
     pub text: String,
-    /// The version on the user's screen.
-    pub version: String,
+    /// The version on the user's screen. Without one it asks for something new.
+    pub version: Option<String>,
+    /// A model of another program on the user's screen, when there is no version.
+    pub file: Option<String>,
     pub parts: Vec<String>,
     /// `{part, position, normal}` in model coordinates.
     pub point: Option<Value>,
@@ -88,8 +90,13 @@ impl Store {
         }
         addressee(new.to.as_deref())?;
         let _lock = self.lock()?;
-        let v = self.version(&new.version)?;
-        let a = self.asset(v["asset"].as_str().unwrap_or_default())?;
+        let v = new.version.as_deref().map_or(Ok(Value::Null), |v| self.version(v))?;
+        let a = v["asset"].as_str().map_or(Ok(Value::Null), |a| self.asset(a))?;
+        let file = match new.file.filter(|_| v.is_null()) {
+            Some(f) if scoped(self.root(), &f)?.is_file() => json!(f),
+            Some(_) => return Err("the file is not there any more".into()),
+            None => Value::Null,
+        };
         let known = self.requests();
         if known.iter().filter(|r| open(r)).count() >= MOST_OPEN {
             return Err(format!("{MOST_OPEN} requests are already open"));
@@ -107,7 +114,7 @@ impl Store {
             write_atomic(&self.request_picture(&id)?, png)?;
         }
         let r = json!({"id": id, "created": rfc3339(millis()), "state": "waiting", "text": text, "asset": a["id"], "model": a["model"],
-            "version": v["id"], "number": v["number"], "parts": new.parts, "point": new.point, "picture": new.picture.is_some(),
+            "version": v["id"], "number": v["number"], "file": file, "parts": new.parts, "point": new.point, "picture": new.picture.is_some(),
             "to": new.to, "agent": null, "taken": null, "reply": null, "result_version": null, "ended": null});
         self.save_request(&r)?;
         Ok(r)

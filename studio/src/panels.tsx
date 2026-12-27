@@ -7,7 +7,7 @@ import { lookup } from "./parts";
 import type { Shown } from "./shown";
 import type { Asset, ModelFile, Operation, ProjectState, Report, Validation, Version } from "./types";
 import { tree, type Folder } from "./tree";
-import { IconButton } from "./ui";
+import { Fold, IconButton } from "./ui";
 import type { PartInfo } from "./viewer";
 
 const MOST_PARTS = 300;
@@ -40,8 +40,8 @@ export function AssetList(p: {
     </li>
   );
   return (
-    <section class="assets">
-      <h2>{t("assets")}</h2>
+    <>
+    <Fold id="assets" class="assets" title={t("assets")}>
       {p.state.assets.length === 0 && <p class="hint">{t("noAssets")}</p>}
       {groups.map(([name, assets]) => (
         <div>
@@ -60,14 +60,12 @@ export function AssetList(p: {
           </ul>
         </div>
       ))}
-      <details hidden={files.length === 0 && p.state.assets.length > 0} open>
-        <summary>
-          {t("files")} <span class="note">{files.length}</span>
-        </summary>
-        {files.length === 0 && <p class="hint">{t("noFiles")}</p>}
-        <FolderItems folder={tree(files)} row={row} />
-      </details>
-    </section>
+    </Fold>
+    <Fold id="files" class="assets" hidden={files.length === 0 && p.state.assets.length > 0} title={<>{t("files")} <span class="note">{files.length}</span></>}>
+      {files.length === 0 && <p class="hint">{t("noFiles")}</p>}
+      <FolderItems folder={tree(files)} row={row} />
+    </Fold>
+    </>
   );
 }
 
@@ -103,15 +101,18 @@ export function PartList(p: { parts: PartInfo[]; selected: string | null; hidden
     p.onHidden(h);
   };
   return (
-    <section class="parts">
-      <h2>
-        {t("parts")} {p.parts.length > 0 && <span class="note">{p.parts.length}</span>}
-        {p.hidden.size > 0 && (
+    <Fold
+      id="parts"
+      class="parts"
+      title={<>{t("parts")} {p.parts.length > 0 && <span class="note">{p.parts.length}</span>}</>}
+      action={
+        p.hidden.size > 0 && (
           <button type="button" class="link" onClick={() => p.onHidden(new Set())}>
             {t("showAll")}
           </button>
-        )}
-      </h2>
+        )
+      }
+    >
       {p.parts.length === 0 && <p class="hint">{t("noParts")}</p>}
       {p.parts.length > 12 && <input type="search" placeholder={t("filter")} aria-label={t("filter")} value={filter} onInput={(e) => setFilter(e.currentTarget.value)} />}
       <ul>
@@ -140,7 +141,7 @@ export function PartList(p: { parts: PartInfo[]; selected: string | null; hidden
         })}
       </ul>
       {matching.length > list.length && <p class="hint">{t("more", { n: matching.length - list.length })}</p>}
-    </section>
+    </Fold>
   );
 }
 
@@ -231,19 +232,68 @@ export function Inspector(p: {
   const categories = [...new Set(state.assets.map((a) => a.category).filter(Boolean))];
   const op = shown?.kind === "preview" ? state.operations.find((o) => o.id === shown.operation) : undefined;
 
-  // Next to what they act on. The key keeps unsaved values when the place changes.
-  const tools = asset && version && <Fragment key="tools">{p.tools(asset, version)}</Fragment>;
   return (
     <>
-      {p.part && (
-        <section key="part">
+      {op && (
+        <section>
+          <h2>{t("previewTitle")}</h2>
+          <p class="hint">{t("previewText", { agent: op.agent.name })}</p>
+        </section>
+      )}
+      {shown?.kind === "file" && (
+        <section>
+          <h2>{shown.outside ? shown.path.split("/").pop() : t("fileTitle")}</h2>
+          <p class="hint">{t(shown.outside ? "outsideText" : "fileText")}</p>
+        </section>
+      )}
+      {!shown && <p class="hint">{t("nothing")}</p>}
+      {asset && version && (
+        <section class="head">
           <h2>
-            {t("part")}
+            {asset.name} <span class="note">v{version.number}</span>
+          </h2>
+          <p class="hint">
+            {t("trianglesOf", { n: number(version.triangles) })} · {meters(version.size_m)}
+          </p>
+          {version.note && <p>{version.note}</p>}
+          {version.variant && <p class="hint">{t("variantOf", { n: version.variant.number })}</p>}
+          {version.parameters && (
+            <p class="hint">
+              {Object.entries(version.parameters)
+                .map(([k, x]) => `${k}: ${number(x.from)} → ${number(x.to)}`)
+                .join(", ")}
+            </p>
+          )}
+          {version.broken_locks && <p class="warn">{t(version.id === asset.current ? "acceptedLocks" : "brokenLocks", { parts: version.broken_locks.join(", ") })}</p>}
+          {version.conflict && version.id !== asset.current && <p class="warn">{t("conflict")}</p>}
+          <div class="actions">
+            {version.id !== asset.current && (
+              <button type="button" class="primary" onClick={() => p.onContinue(asset, version)}>
+                {t("continue")}
+              </button>
+            )}
+            <button type="button" onClick={() => p.onCompare(asset, version)}>
+              {t("compare")}
+            </button>
+            <button type="button" onClick={() => p.onExport(asset, version)}>
+              {t("export")}
+            </button>
+          </div>
+        </section>
+      )}
+      {asset && version && <Fragment key="tools">{p.tools(asset, version)}</Fragment>}
+      {p.part && (
+        <Fold
+          key="part"
+          id="part"
+          closed
+          title={<>{t("part")} <span class="note">{p.part.key}</span></>}
+          action={
             <button type="button" class="link" onClick={() => p.onIsolate(p.part!.key)}>
               {t("isolate")}
             </button>
-          </h2>
-          <p class="title">{p.part.key}</p>
+          }
+        >
           <dl>
             <dt>{t("triangles")}</dt>
             <dd>{number(p.part.triangles)}</dd>
@@ -272,101 +322,21 @@ export function Inspector(p: {
             <dt>{t("roughness")}</dt>
             <dd>{p.part.material.mapped ? t("textured") : number(Math.round(p.part.material.roughness * 100) / 100)}</dd>
           </dl>
-        </section>
+        </Fold>
       )}
-      {p.part && tools}
-      {op && (
-        <section>
-          <h2>{t("previewTitle")}</h2>
-          <p class="hint">{t("previewText", { agent: op.agent.name })}</p>
-        </section>
-      )}
-      {shown?.kind === "file" && (
-        <section>
-          <h2>{shown.outside ? shown.path.split("/").pop() : t("fileTitle")}</h2>
-          <p class="hint">{t(shown.outside ? "outsideText" : "fileText")}</p>
-        </section>
-      )}
-      {!shown && <p class="hint">{t("nothing")}</p>}
-      {asset && (
-        <section>
-          <h2>{asset.name}</h2>
-          <dl>
-            <Field key={`${asset.id}n`} label={t("name")} value={asset.name} onSave={(name) => name.trim() && update({ name })} />
-            <Field key={`${asset.id}c`} label={t("category")} value={asset.category} placeholder={t("noCategory")} list={categories} onSave={(category) => update({ category })} />
-            <dt>{t("model")}</dt>
-            <dd class="path">{asset.model}</dd>
-            {asset.origin && (
-              <>
-                <dt>{t("origin")}</dt>
-                <dd>
-                  <button type="button" class="link" disabled={!state.assets.some((a) => a.id === asset.origin!.asset)} onClick={() => p.onOrigin(asset.origin!.asset)}>
-                    {asset.origin.name} v{asset.origin.number}
-                  </button>
-                </dd>
-              </>
-            )}
-            {version && (
-              <>
-                <dt>{t("triangles")}</dt>
-                <dd>{number(version.triangles)}</dd>
-                <dt>{t("size")}</dt>
-                <dd>{meters(version.size_m)}</dd>
-              </>
-            )}
-          </dl>
-        </section>
-      )}
-      {asset && version && (
-        <section>
-          <h2>{t("version", { n: version.number })}</h2>
-          {version.note && <p>{version.note}</p>}
-          {version.variant && <p class="hint">{t("variantOf", { n: version.variant.number })}</p>}
-          {version.parameters && (
-            <p class="hint">
-              {Object.entries(version.parameters)
-                .map(([k, x]) => `${k}: ${number(x.from)} → ${number(x.to)}`)
-                .join(", ")}
-            </p>
-          )}
-          {version.broken_locks && <p class="warn">{t(version.id === asset.current ? "acceptedLocks" : "brokenLocks", { parts: version.broken_locks.join(", ") })}</p>}
-          {version.conflict && version.id !== asset.current && <p class="warn">{t("conflict")}</p>}
-          <div class="actions">
-            <button type="button" onClick={() => p.onCompare(asset, version)}>
-              {t("compare")}
-            </button>
-            <button type="button" onClick={() => p.onQuality(asset, version)}>
-              {t("quality")}
-            </button>
-            <button type="button" onClick={() => p.onExport(asset, version)}>
-              {t("export")}
-            </button>
-            <button type="button" onClick={() => p.onVariants(asset, version)}>
-              {t("makeAlternatives")}
-            </button>
-            <button type="button" onClick={() => p.onDuplicate(asset, version)}>
-              {t("duplicate")}
-            </button>
-            {version.id !== asset.current && (
-              <button type="button" onClick={() => p.onContinue(asset, version)}>
-                {t("continue")}
-              </button>
-            )}
-          </div>
-        </section>
-      )}
-      {!p.part && tools}
-      {version && <Checks v={version.validation} />}
       {asset && versions.length > 0 && (
-        <section>
-          <h2>
-            {t("versions")} <span class="note">{versions.length}</span>
-            {versions.some((v) => v.variant) && (
+        <Fold
+          key="versions"
+          id="versions"
+          title={<>{t("versions")} <span class="note">{versions.length}</span></>}
+          action={
+            versions.some((v) => v.variant) && (
               <button type="button" class="link" onClick={p.onGallery}>
                 {t("gallery")}
               </button>
-            )}
-          </h2>
+            )
+          }
+        >
           <ul>
             {versions.map((v) => (
               <li key={v.id} class={v.id === id ? "row on" : "row"}>
@@ -382,7 +352,38 @@ export function Inspector(p: {
               </li>
             ))}
           </ul>
-        </section>
+          {version && (
+            <div class="actions">
+              <button type="button" onClick={() => p.onVariants(asset, version)}>
+                {t("makeAlternatives")}
+              </button>
+              <button type="button" onClick={() => p.onDuplicate(asset, version)}>
+                {t("duplicate")}
+              </button>
+            </div>
+          )}
+        </Fold>
+      )}
+      {asset && version && <Checks v={version.validation} onQuality={() => p.onQuality(asset, version)} />}
+      {asset && (
+        <Fold key="details" id="details" closed title={t("details")}>
+          <dl>
+            <Field key={`${asset.id}n`} label={t("name")} value={asset.name} onSave={(name) => name.trim() && update({ name })} />
+            <Field key={`${asset.id}c`} label={t("category")} value={asset.category} placeholder={t("noCategory")} list={categories} onSave={(category) => update({ category })} />
+            <dt>{t("model")}</dt>
+            <dd class="path">{asset.model}</dd>
+            {asset.origin && (
+              <>
+                <dt>{t("origin")}</dt>
+                <dd>
+                  <button type="button" class="link" disabled={!state.assets.some((a) => a.id === asset.origin!.asset)} onClick={() => p.onOrigin(asset.origin!.asset)}>
+                    {asset.origin.name} v{asset.origin.number}
+                  </button>
+                </dd>
+              </>
+            )}
+          </dl>
+        </Fold>
       )}
     </>
   );
@@ -396,20 +397,21 @@ function branch(v: Version, all: Version[], current: string | null): string {
   return from && from.number !== v.number - 1 ? t("branchTag", { n: from.number }) : "";
 }
 
-function Checks({ v }: { v: Validation }) {
+function Checks({ v, onQuality }: { v: Validation; onQuality(): void }) {
   return (
-    <section>
-      <h2>{t("checks")}</h2>
-      <p class={`verdict ${v.state}`}>
-        <Dot v={v} busy={false} /> {t(v.state)}
-      </p>
+    <Fold id="checks" closed title={<>{t("checks")} <span class="note"><Dot v={v} busy={false} /> {t(v.state)}</span></>}>
       <ul class="findings">
         {v.items.map((i) => (
           <li class={i.level}>{i.code === "engine" ? String(i.data.text) : t(`find.${i.code}`, { ...i.data, range: Array.isArray(i.data.range) ? i.data.range.join(" – ") : "" })}</li>
         ))}
       </ul>
       <p class="hint">{t("checksNote")}</p>
-    </section>
+      <div class="actions">
+        <button type="button" onClick={onQuality}>
+          {t("quality")}
+        </button>
+      </div>
+    </Fold>
   );
 }
 

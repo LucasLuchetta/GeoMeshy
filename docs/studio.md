@@ -193,6 +193,11 @@ library**.
 
 A `.geo` file cannot hold materials, and models that compute `TEXTURES` must be changed in the file.
 
+## Panels
+
+Every section on the left and on the right folds away when you click its title, and stays that way the next
+time. What can be edited comes first: values, then materials. Select a part to see what applies to it.
+
 ## Models from other programs
 
 GLB, glTF, OBJ, STL and FBX files of the folder are listed with the others. Click one to see it: turn it,
@@ -205,16 +210,21 @@ shows the new one as soon as its window gets the focus. Files are only read, nev
 - Rigged models stand still in the pose of the file; animations are not played.
 - STL files are taken as Z up, as printing programs write them, and one unit as one meter.
 - Draco, Meshopt and KTX2 compression, FBX older than version 7 and files above 512 MB are not read.
-- These models have no versions, adjustable values, quality report or export, and cannot be sent to an agent.
+- These models have no versions, adjustable values, quality report or export. You can ask an agent for a new model based on one.
 
-## Ask the agent
+## Talk to the agent
 
-Write what should change, optionally with a part, a spot on the model and a picture of the view. The
-request waits in the project until your agent reads it with `next_request`. MCP servers cannot start a
+Write in the bar at the bottom and press Enter (Shift+Enter starts a new line). The labels above it say what
+the request is about: the model on screen, the selected part, and the spot you pointed to with the pin. The
+agent also gets a picture of the view. With no model on screen, or for a file of another program, you ask for
+something new. The line above the bar shows the last answer; click it to read the whole conversation, with
+**Compare before and after** for each change.
+
+The request waits in the project until your agent reads it with `next_request`. MCP servers cannot start a
 conversation, so the Studio says whether an agent is listening. If none is, tell yours: "Take the next
-GeoMeshy request". When it finishes, its answer appears with **Compare before and after**.
+GeoMeshy request".
 
-With more than one agent connected, **Send to** chooses who gets the request; the project remembers it.
+With more than one agent connected, the list next to the bar chooses who gets the request; the project remembers it.
 With **Any agent**, the first one that asks takes it. A request for one agent waits for it, also when it
 is not connected, until you press **Let any agent take it**. Two windows of the same agent have the same
 name and count as one choice. Agents that were connected before an update must be restarted to follow this.

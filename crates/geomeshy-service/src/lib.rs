@@ -437,7 +437,7 @@ impl Service {
         };
         let picture = p["picture"].as_str().map(|b| unbase64(b).filter(|b| b.starts_with(b"\x89PNG\r\n")).ok_or("picture: not a PNG")).transpose()?;
         let parts = p["parts"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
-        Ok(s.ask(NewRequest { text: text(p, "text")?.into(), version: text(p, "version")?.into(), parts, point, picture, to: p["to"].as_str().map(String::from) })?)
+        Ok(s.ask(NewRequest { text: text(p, "text")?.into(), version: p["version"].as_str().map(String::from), file: p["file"].as_str().map(String::from), parts, point, picture, to: p["to"].as_str().map(String::from) })?)
     }
 
     fn build(&self, p: &Value) -> Answer<Value> {

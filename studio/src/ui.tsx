@@ -1,6 +1,6 @@
 /** Small shared pieces. */
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { t } from "./i18n";
 
 const PATHS = {
@@ -20,6 +20,8 @@ const PATHS = {
   close: "M4 4l8 8M12 4l-8 8",
   play: "M5 3l8 5-8 5z",
   light: "M8 1.500v1.500M8 13v1.500M1.5 8H3M13 8h1.500M3.4 3.400l1 1M11.6 11.600l1 1M3.4 12.600l1-1M11.6 4.400l1-1M8 5.200a2.8 2.8 0 1 0 0 5.6 2.8 2.8 0 0 0 0-5.600z",
+  send: "M8 13V3.500M4 7.200L8 3.200l4 4",
+  pin: "M8 14.500S3.500 10 3.500 6.500a4.500 4.500 0 0 1 9 0C12.500 10 8 14.500 8 14.500zM8 5a1.600 1.600 0 1 0 0 3.200A1.600 1.600 0 0 0 8 5z",
   chevron: "M4 6l4 4 4-4",
 };
 
@@ -50,5 +52,39 @@ export function Dialog(p: { title: string; onClose(): void; children: ComponentC
       </header>
       {p.children}
     </dialog>
+  );
+}
+
+/** A section that folds away. Whether it is open is remembered for every project. */
+export function Fold(p: { id: string; title: ComponentChildren; class?: string; closed?: boolean; hidden?: boolean; action?: ComponentChildren; children: ComponentChildren }) {
+  const key = `geomeshy.fold.${p.id}`;
+  const [open, setOpen] = useState(() => (localStorage.getItem(key) ?? (p.closed ? "0" : "1")) === "1");
+  return (
+    <section class={`fold ${p.class ?? ""}`} hidden={p.hidden}>
+      <details
+        open={open}
+        onToggle={(e) => {
+          if (e.target !== e.currentTarget || e.currentTarget.open === open) return;
+          setOpen(e.currentTarget.open);
+          localStorage.setItem(key, e.currentTarget.open ? "1" : "0");
+        }}
+      >
+        <summary>
+          <Icon name="chevron" />
+          <h2>{p.title}</h2>
+        </summary>
+        <div class="body">{p.children}</div>
+      </details>
+      {p.action && <div class="action">{p.action}</div>}
+    </section>
+  );
+}
+
+export function CopyButton(p: { text: string; label: string; link?: boolean; onError(e: Error): void }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button type="button" class={p.link ? "link" : ""} onClick={() => navigator.clipboard.writeText(p.text).then(() => setDone(true), p.onError)}>
+      {done ? t("copied") : p.label}
+    </button>
   );
 }

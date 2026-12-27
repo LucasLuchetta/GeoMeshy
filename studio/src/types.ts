@@ -71,9 +71,13 @@ export interface Request {
   created: string;
   state: "waiting" | "working" | "done" | "declined" | "cancelled";
   text: string;
-  asset: string;
-  version: string;
-  number: number;
+  /** Nothing when it asks for something new. */
+  asset: string | null;
+  version: string | null;
+  number: number | null;
+  model: string | null;
+  /** A model of another program that was on screen. */
+  file?: string | null;
   parts: string[];
   /** Name of the only agent that may take it. */
   to?: string | null;

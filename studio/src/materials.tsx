@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { blob, rpc } from "./api";
 import { number, t } from "./i18n";
+import { Fold } from "./ui";
 import type { LibraryMaterial, MaterialPage, Texture } from "./types";
 
 const PAGE = 48;
@@ -122,10 +123,7 @@ export function Materials(p: {
     if (page && items.length < page.total && x.scrollTop + x.clientHeight > x.scrollHeight - 200) load(items.length);
   };
   return (
-    <section class="materials">
-      <h2>
-        {t("library")} {page && <span class="note">{number(page.total)}</span>}
-      </h2>
+    <Fold id="materials" class="materials" title={<>{t("library")} {page && <span class="note">{number(page.total)}</span>}</>}>
       {!p.part && <p class="hint">{t("materialSelect")}</p>}
       {p.value && (
         <div class="used">
@@ -166,6 +164,7 @@ export function Materials(p: {
           </div>
         </div>
       )}
+      {p.part && <>
       <input type="search" placeholder={t("materialSearch")} aria-label={t("materialSearch")} value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
       <div class="filters">
         <select aria-label={t("materialKind")} value={category} onChange={(e) => setCategory(e.currentTarget.value)}>
@@ -188,6 +187,7 @@ export function Materials(p: {
           </li>
         ))}
       </ul>
-    </section>
+      </>}
+    </Fold>
   );
 }

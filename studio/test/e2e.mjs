@@ -199,6 +199,16 @@ fn build() {
     await text("This is a preview from claude-code");
     await page.waitForFunction(() => document.querySelectorAll(".parts li").length === 2);
   });
+  await step("something new is asked for before there is a model", async () => {
+    const field = page.locator(".chat").getByLabel("Ask the agent");
+    await field.fill("A wooden crate");
+    await field.press("Enter");
+    const q = (await claude.tool("next_request", { wait_seconds: 5 })).structuredContent;
+    assert.deepEqual([q.text, q.model, q.rules.length], ["A wooden crate", undefined, 1]);
+    await claude.tool("finish_request", { request: q.request, reply: "Next step." });
+    await page.locator(".chat .answer", { hasText: "Next step." }).waitFor();
+    await page.locator(".chat .latest").click();
+  });
   await step("an agent build becomes a version", async () => {
     fs.writeFileSync(path.join(work, "crate.rhai"), crate(0.1));
     const r = await claude.tool("build_model", { model: "crate.rhai" });
@@ -215,7 +225,7 @@ fn build() {
     await page.getByRole("button", { name: "Front", exact: true }).click();
     const b = await page.locator(".canvas canvas").boundingBox();
     await page.mouse.click(b.x + b.width / 2, b.y + b.height * 0.62);
-    await page.locator(".right .title", { hasText: "body" }).waitFor();
+    await page.locator(".right .fold", { hasText: "Part body" }).waitFor();
     await shot("selected");
     await page.locator(".parts .row", { hasText: "lid" }).hover();
     await page.locator(".parts .row", { hasText: "lid" }).getByRole("button", { name: "Hide" }).click();
@@ -241,6 +251,7 @@ fn build() {
     await page.locator(".activity").getByRole("button", { name: "Close" }).click();
   });
   await step("names and categories are saved", async () => {
+    await page.locator(".right summary", { hasText: "Details" }).click();
     await page.getByLabel("Category").fill("Props");
     await page.getByLabel("Category").press("Enter");
     await page.locator(".assets h3", { hasText: "Props" }).waitFor();
@@ -301,6 +312,7 @@ fn build() {
 }`;
   const lamp = path.join(work, "lamp.rhai");
   const right = page.locator(".right");
+  const chat = page.locator(".chat");
   await step("a locked part holds against the agent", async () => {
     await page.getByRole("button", { name: /^Follow/ }).getAttribute("aria-pressed").then((on) => on === "false" && page.getByRole("button", { name: "Follow", exact: true }).click());
     fs.writeFileSync(lamp, knobby());
@@ -478,8 +490,10 @@ fn build() {
     await library.getByRole("button", { name: "Save to my library" }).click();
     await library.locator(".swatches button[aria-label='Couro de dragão'][aria-pressed=true]").waitFor();
     await library.getByRole("button", { name: "Remove from my library" }).waitFor();
-    await page.waitForFunction(() => [...document.querySelectorAll(".used img, .swatches img")].every((i) => i.naturalWidth > 0));
-    await library.scrollIntoViewIfNeeded();
+    await library.locator(".used").scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => [...document.querySelectorAll(".used img")].every((i) => i.naturalWidth > 0));
+    await library.locator(".swatches").scrollIntoViewIfNeeded();
+    await page.waitForFunction(() => [...document.querySelectorAll(".swatches img")].every((i) => i.naturalWidth > 0));
     await shot("my-library");
     assert.equal(fs.readFileSync(path.join(dir, "config/materials.txt"), "utf8"), `${material}\n`);
     const found = await claude.tool("search_materials", { category: "Mine" });
@@ -499,61 +513,83 @@ fn build() {
   await step("a request reaches the agent with the part, the spot and a picture", async () => {
     const waiting = claude.tool("next_request", { wait_seconds: 20 });
     await page.getByRole("button", { name: "Front", exact: true }).click();
-    await right.getByRole("button", { name: "Point to a spot" }).click();
+    await chat.getByRole("button", { name: "Point to a spot" }).click();
     const c = await page.locator(".canvas canvas").boundingBox();
     await page.mouse.click(c.x + c.width / 2, c.y + c.height / 2);
-    await right.getByRole("button", { name: "Remove the spot" }).waitFor();
-    const words = right.getByLabel("Ask the agent");
+    await chat.getByRole("button", { name: "Remove the spot" }).waitFor();
+    const words = chat.getByLabel("Ask the agent");
     await words.fill("Make it sturdier");
-    await right.getByText("claude-code is waiting for your requests").waitFor();
+    await chat.getByText("claude-code is waiting for your requests").waitFor();
     await shot("request");
-    await right.getByRole("button", { name: "Send" }).click();
+    await chat.getByRole("button", { name: "Send" }).click();
     const r = await waiting;
     const q = r.structuredContent;
     assert.deepEqual([q.text, q.model, q.parts, q.point.part], ["Make it sturdier", "post.rhai", ["pole"], "pole"]);
     assert(Math.abs(q.point.position[2] - 0.1) < 1e-3, "the front face of the pole");
     assert.equal(r.content[1].type, "image");
     if (shots) fs.writeFileSync(path.join(shots, "request-picture.png"), Buffer.from(r.content[1].data, "base64"));
-    await right.getByText("claude-code is working on it").waitFor();
+    await chat.locator(".answer", { hasText: "claude-code is working on it" }).waitFor();
     fs.writeFileSync(post, fs.readFileSync(post, "utf8").replace("box(0.2, global::TALL, 0.2", "box(0.3, global::TALL, 0.3"));
     await claude.tool("build_model", { model: "post.rhai", note: "Sturdier pole" });
     await claude.tool("finish_request", { request: q.request, reply: "The pole is 30 cm wide now." });
-    await right.getByText("The pole is 30 cm wide now.").waitFor();
+    await chat.locator(".answer", { hasText: "The pole is 30 cm wide now." }).waitFor();
     await shot("request-done");
-    await right.getByRole("button", { name: "Compare before and after" }).click();
+    await chat.getByRole("button", { name: "Compare before and after" }).click();
     await right.locator(".diff", { hasText: "pole" }).waitFor();
     await page.keyboard.press("Escape");
   });
   await step("the user chooses which agent gets a request", async () => {
-    assert.equal(await right.getByLabel("Send to").count(), 0, "one agent needs no choice");
+    assert.equal(await chat.getByLabel("Send to").count(), 0, "one agent needs no choice");
     const codex = agent("codex");
     await codex.ready;
-    await right.getByLabel("Send to").selectOption("codex");
+    await chat.getByLabel("Send to").selectOption("codex");
     const send = async (words) => {
-      await right.getByLabel("Ask the agent").fill(words);
-      await right.getByRole("button", { name: "Send", exact: true }).click();
-      await right.locator(".requests", { hasText: words }).waitFor();
+      await chat.getByLabel("Ask the agent").fill(words);
+      await chat.getByRole("button", { name: "Send", exact: true }).click();
+      await chat.locator(".requests", { hasText: words }).waitFor();
     };
     await send("Only for codex");
-    await right.getByText("Waiting for codex").waitFor();
+    await chat.locator(".answer", { hasText: "Waiting for codex" }).waitFor();
     await shot("send-to");
     const next = async (a) => (await a.tool("next_request", {})).structuredContent;
     assert.equal((await next(claude)).request, null);
     const q = await next(codex);
     assert.equal(q.text, "Only for codex");
     await codex.tool("finish_request", { request: q.request, reply: "Codex did it." });
-    await right.getByText("Codex did it.").waitFor();
+    await chat.locator(".answer", { hasText: "Codex did it." }).waitFor();
     codex.p.stdin.end();
-    await right.locator("#ask-to option", { hasText: "codex (not connected)" }).waitFor({ state: "attached" });
+    await chat.locator("select option", { hasText: "codex (not connected)" }).waitFor({ state: "attached" });
     await send("For whoever is here");
     assert.equal((await next(claude)).request, null);
-    await right.getByRole("button", { name: "Let any agent take it" }).click();
-    await right.getByText("Waiting for an agent").waitFor();
+    await chat.getByRole("button", { name: "Let any agent take it" }).click();
+    await chat.locator(".answer", { hasText: "Waiting for an agent" }).waitFor();
     const free = await next(claude);
     assert.equal(free.text, "For whoever is here");
     await claude.tool("finish_request", { request: free.request, reply: "Claude did it." });
-    await right.getByLabel("Send to").selectOption("");
-    await right.getByLabel("Send to").waitFor({ state: "detached" });
+    await chat.getByLabel("Send to").selectOption("");
+    await chat.getByLabel("Send to").waitFor({ state: "detached" });
+  });
+  await step("lists fold away and stay so", async () => {
+    const versions = right.locator(".fold", { hasText: "Versions" });
+    await versions.locator("summary").click();
+    await versions.locator(".row").first().waitFor({ state: "hidden" });
+    await page.locator(".assets summary", { hasText: "Assets" }).click();
+    await page.locator(".assets .row", { hasText: "Crate" }).waitFor({ state: "hidden" });
+    await page.waitForFunction(() => localStorage.getItem("geomeshy.fold.assets") === "0");
+    await page.reload();
+    await page.locator(".assets summary", { hasText: "Assets" }).waitFor();
+    assert.equal(await page.locator(".assets .row", { hasText: "Crate" }).isVisible(), false);
+    await page.locator(".assets summary", { hasText: "Assets" }).click();
+    await page.locator(".assets .row", { hasText: /^Post/ }).click();
+    await versions.locator("summary").click();
+    await versions.locator(".row").first().waitFor();
+    for (const width of [900, 480]) {
+      await page.setViewportSize({ width, height: 900 });
+      await chat.getByLabel("Ask the agent").scrollIntoViewIfNeeded();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `nothing sticks out at ${width}`);
+      await shot(`narrow-${width}`);
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
   });
   await step("an agent that leaves is noticed", async () => {
     claude.p.stdin.end();
@@ -561,6 +597,7 @@ fn build() {
   });
   await step("the quality report separates errors, warnings and what does not apply", async () => {
     await page.locator(".assets .row", { hasText: "post" }).first().click();
+    await right.locator("summary", { hasText: "Checks" }).click();
     await right.getByRole("button", { name: "Quality report" }).click();
     const d = page.getByRole("dialog");
     for (const s of ["Errors", "Warnings", "Information"]) await d.getByRole("heading", { name: s }).waitFor();
