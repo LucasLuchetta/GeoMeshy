@@ -1827,7 +1827,7 @@ fn register_rig(e:&mut Engine){
 
 // Adult human body (MakeHuman base, CC0). Cuts and sections are written on the rest pose.
 fn register_human(e: &mut Engine) {
-    use geomeshy_human::{bone_names, shape_names, Human, Options, Shell, Spot, Turn};
+    use geomeshy_human::{bone_names, expression_names, shape_names, Human, Options, Shell, Spot, Turn};
     fn entries(v: &Dynamic, what: &str) -> Res<Map> {
         v.clone().try_cast::<Map>().ok_or_else(|| format!("human: {what} must be a map of bones").into())
     }
@@ -1857,6 +1857,9 @@ fn register_human(e: &mut Engine) {
                 },
                 "hand_l" => o.hands[0] = Some(crate::puppet::hand(v)?),
                 "hand_r" => o.hands[1] = Some(crate::puppet::hand(v)?),
+                "face" => for (name, x) in entries(v, "face")? {
+                    o.face.insert(name.to_string(), num(&x)?);
+                },
                 "aim" | "twist" | "pose" => {}
                 shape => {
                     o.shapes.insert(shape.into(), num(v)?);
@@ -1889,9 +1892,11 @@ fn register_human(e: &mut Engine) {
     }
     e.register_type_with_name::<Human>("Human");
     // Also any name of human_shapes(), -1 to 1. aim: bone -> direction; twist: bone -> degrees; pose: bone -> [x, y, z] degrees;
+    // face: #{ eyeBlink: 1, mouthSmileLeft: 0.4 }, names of human_expressions();
     // hand_l, hand_r: #{ fingers, palm } directions with curl 0-1, spread, or hold: radius of a bar
     e.register_fn("human", |o: Map| -> Res<Human> { serr(Human::new(&human_options(o)?)) });
     e.register_fn("human_shapes", || names(shape_names()));
+    e.register_fn("human_expressions", || names(expression_names()));
     e.register_fn("human_bones", || names(bone_names()));
     // Layers: skin, eyes.
     e.register_fn("body", |h: &mut Human, color: Dynamic| -> Res<Mesh> { Ok(h.mesh(rgb(&color)?)) });
@@ -1904,6 +1909,11 @@ fn register_human(e: &mut Engine) {
     e.register_fn("grip", |h: &mut Human, hand: &str| -> Res<Map> {
         let g = serr(h.grip(hand))?;
         Ok([("at".into(), Dynamic::from(g.at)), ("up".into(), Dynamic::from(g.up)), ("palm".into(), Dynamic::from(g.palm))].into())
+    });
+    // Eyeball "l" or "r": #{ center, radius, gaze }, to draw an iris on.
+    e.register_fn("eye", |h: &mut Human, side: &str| -> Res<Map> {
+        let g = serr(h.eye(left(side)?))?;
+        Ok([("center".into(), Dynamic::from(g.center)), ("radius".into(), Dynamic::from_float(g.radius)), ("gaze".into(), Dynamic::from(g.gaze))].into())
     });
     // Skin at a rest position: #{ point, normal } on the posed body.
     e.register_fn("skin_point", |h: &mut Human, rest: Dynamic| -> Res<Map> {

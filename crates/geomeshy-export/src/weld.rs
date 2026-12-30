@@ -113,6 +113,11 @@ pub fn weld_glb(raw: &[u8], crease: f64) -> Result<Vec<u8>> {
                 for (k, slot) in attributes {
                     doc["meshes"][i]["primitives"][j]["attributes"][k] = carry(&mut doc, &mut out, slot)?;
                 }
+                for (n, slot) in p["targets"].as_array().into_iter().flatten().enumerate() {
+                    for (k, slot) in slot.as_object().ok_or_else(bad)? {
+                        doc["meshes"][i]["primitives"][j]["targets"][n][k] = carry(&mut doc, &mut out, slot)?;
+                    }
+                }
                 continue;
             }
             let mut layers = Vec::new();
@@ -122,7 +127,15 @@ pub fn weld_glb(raw: &[u8], crease: f64) -> Result<Vec<u8>> {
                 }
                 let id = slot.as_u64().ok_or_else(bad)? as usize;
                 let (bytes, size) = read(&old, &bin, id).ok_or_else(bad)?;
-                layers.push((k, id, bytes, size));
+                layers.push((None, k, id, bytes, size));
+            }
+            // Shapes move with their vertex.
+            for (n, slot) in p["targets"].as_array().into_iter().flatten().enumerate() {
+                for (k, slot) in slot.as_object().ok_or_else(bad)? {
+                    let id = slot.as_u64().ok_or_else(bad)? as usize;
+                    let (bytes, size) = read(&old, &bin, id).ok_or_else(bad)?;
+                    layers.push((Some(n), k, id, bytes, size));
+                }
             }
             let count = old["accessors"][attributes["POSITION"].as_u64().ok_or_else(bad)? as usize]["count"].as_u64().ok_or_else(bad)? as usize;
             let mut known: HashMap<Vec<u8>, u32> = HashMap::new();
@@ -132,7 +145,7 @@ pub fn weld_glb(raw: &[u8], crease: f64) -> Result<Vec<u8>> {
                 let n = normal(first + c).to_array().map(|x| ((x * 1e4).round() / 1e4) as f32);
                 let mut id = Vec::with_capacity(64);
                 n.iter().for_each(|x| id.extend((x + 0.0).to_le_bytes()));
-                layers.iter().for_each(|(_, _, bytes, size)| id.extend(&bytes[c * size..(c + 1) * size]));
+                layers.iter().for_each(|(_, _, _, bytes, size)| id.extend(&bytes[c * size..(c + 1) * size]));
                 let color: Option<Vec<u8>> = blend(first + c).map(|c| [c[0], c[1], c[2], 65535.0].iter().flat_map(|x| (*x as u16).to_le_bytes()).collect());
                 id.extend(color.iter().flatten());
                 let next = known.len() as u32;
@@ -145,7 +158,7 @@ pub fn weld_glb(raw: &[u8], crease: f64) -> Result<Vec<u8>> {
                 });
                 index.extend(v.to_le_bytes());
             }
-            for (k, id, bytes, size) in layers {
+            for (shape, k, id, bytes, size) in layers {
                 let mut data: Vec<u8> = keep.iter().flat_map(|c| &bytes[c * size..(c + 1) * size]).copied().collect();
                 let a = &old["accessors"][id];
                 let mut kind = a["componentType"].as_u64().ok_or_else(bad)? as u32;
@@ -169,7 +182,10 @@ pub fn weld_glb(raw: &[u8], crease: f64) -> Result<Vec<u8>> {
                 if short {
                     doc["accessors"][n]["normalized"] = json!(true);
                 }
-                doc["meshes"][i]["primitives"][j]["attributes"][k] = json!(n);
+                match shape {
+                    Some(s) => doc["meshes"][i]["primitives"][j]["targets"][s][k] = json!(n),
+                    None => doc["meshes"][i]["primitives"][j]["attributes"][k] = json!(n),
+                }
             }
             if !colors.is_empty() {
                 let n = append(&mut doc, &mut out, &colors, 5123, keep.len(), "VEC4", Some(34962));

@@ -24,6 +24,8 @@ pub struct Baked {
     pub place: Vec3,
     /// Settings the object was finished with.
     pub finish: Finish,
+    /// Vertex of the object behind each vertex.
+    pub source: Vec<u32>,
     /// Hidden triangles dropped by [`Baked::remove_hidden`].
     pub removed: usize,
     /// Inward shells found before removal opened them.
@@ -51,6 +53,7 @@ impl Baked {
         let slot: Vec<u32> = used.iter().map(|&u| { let i = next; next += u32::from(u); i }).collect();
         self.f.iter_mut().flatten().for_each(|i| *i = slot[*i as usize]);
         (self.v, self.c, self.albedo) = (pick(&self.v, &used), pick(&self.c, &used), pick(&self.albedo, &used));
+        self.source = pick(&self.source, &used);
         self.removed += hidden.len();
         Ok(())
     }
@@ -158,6 +161,7 @@ pub fn bake(o: &Object) -> Result<Baked> {
         mats: o.mats.clone(),
         place: o.place,
         finish: o.finish.clone(),
+        source: (0..o.v.len() as u32).collect(),
         removed: 0,
         inverted: Vec::new(),
     };

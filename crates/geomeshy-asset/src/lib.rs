@@ -287,10 +287,17 @@ pub fn assembled(baked: &[Baked], materials: &[Material]) -> Mesh {
 /// curved are marked smooth, so a renderer that averages vertex normals shows the same
 /// shading as the GLB instead of facets.
 pub fn shaded(baked: &[Baked], materials: &[Material]) -> Mesh {
+    shaded_with_source(baked, materials).0
+}
+
+/// [`shaded`], and the object and object vertex behind each vertex.
+pub fn shaded_with_source(baked: &[Baked], materials: &[Material]) -> (Mesh, Vec<(usize, u32)>) {
+    let mut source = Vec::new();
     let mut curved = Vec::new();
     let split: Vec<Baked> = baked
         .iter()
-        .map(|b| {
+        .enumerate()
+        .map(|(bi, b)| {
             let mut out = b.clone();
             (out.v, out.c, out.albedo) = Default::default();
             let mut ids = std::collections::HashMap::new();
@@ -306,6 +313,7 @@ pub fn shaded(baked: &[Baked], materials: &[Material]) -> Mesh {
                     out.f[t][k] = *ids.entry((f[k], b.mat[t], key)).or_insert_with(|| {
                         let i = f[k] as usize;
                         out.v.push(b.v[i]);
+                        source.push((bi, b.source[i]));
                         out.c.push(b.c[i]);
                         out.albedo.push(b.albedo[i]);
                         out.v.len() as u32 - 1
@@ -320,7 +328,7 @@ pub fn shaded(baked: &[Baked], materials: &[Material]) -> Mesh {
     let mut m = assembled(&split, materials);
     // Metal and glow have shading of their own.
     m.smooth.extend(curved.into_iter().filter(|n| !m.metal.contains(n) && !m.glow.contains(n)));
-    m
+    (m, source)
 }
 
 fn lay_out(baked: &[Baked], materials: &[Material], may_spread: bool) -> Mesh {

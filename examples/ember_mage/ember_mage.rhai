@@ -543,7 +543,9 @@ fn front_z(H, x, y) {
 }
 // The surface of head_shape() closed around, then what is drawn on it: brows, blush, mouth.
 // Paint stays flat and thin: on an anime face the drawing carries the look, not the relief.
-fn face(o, H) {
+// `mood` moves the same points, never adds any, so every mood can become a shape of the puppet.
+fn CALM() { #{ open: 1.0, smile: 0.0 } }
+fn face(o, H, mood) {
     let rows = []; let tones = []; let n = 72;
     for k in 0..H.y.len() {
         let y = H.y[k]; let w = H.w[k]; let m = middle(H.f[k], H.b[k]); let row = [];
@@ -560,10 +562,10 @@ fn face(o, H) {
         rows.push(row);
     }
     o.grid(rows, "face", #{ away: [0, 0.01, 0], colors: tones });
-    for s in [-1, 1] { eye(o, H, s); }
+    for s in [-1, 1] { eye(o, H, s, mood.open); }
     let at = |x, y, k| vec3(x, y, front_z(H, x, y) + k);
     // Small confident smile, a touch higher on her left; a dot of shade under the nose.
-    let smile = linspace(-1, 1, 15).map(|t| at.call(t * 0.0180 + 0.0008, -0.0738 + 0.0036 * abs(t) ** 2.4 + 0.0008 * t, 0.0005));
+    let smile = linspace(-1, 1, 15).map(|t| at.call(t * (0.0180 + 0.0040 * mood.smile) + 0.0008, -0.0738 - 0.0014 * mood.smile + (0.0036 + 0.0040 * mood.smile) * abs(t) ** 2.4 + 0.0008 * t, 0.0005));
     o.tube(smile, linspace(-1, 1, 15).map(|t| 0.00085 * (1.0 - 0.55 * t * t)), "ink", #{ segs: 5, color: [0.62, 0.28, 0.27] });
     o.tube([at.call(-0.0014, -0.0515, 0.0004), at.call(0.0026, -0.0508, 0.0004)], 0.0005, "ink", #{ segs: 4, color: [0.75, 0.45, 0.42] });
     for s in [-1, 1] {
@@ -572,10 +574,12 @@ fn face(o, H) {
     }
 }
 // Sharp almond eye painted as thin layers that follow the face. u: -1 nose, 1 temple.
-fn eye(o, H, s) {
+// open: 1 to 0; the upper lid comes down to the lower one and takes the lashes along.
+fn eye(o, H, s, open) {
     let cx = 0.0402; let cy = -0.0195; let w = 0.0190;
-    let upper = |u| cy + 0.0112 * (1.0 - abs(u + 0.05) ** 2.6 * if u < -0.05 { 1.18 } else { 0.90 }) + 0.0042 * u;
+    let raised = |u| cy + 0.0112 * (1.0 - abs(u + 0.05) ** 2.6 * if u < -0.05 { 1.18 } else { 0.90 }) + 0.0042 * u;
     let lower = |u| cy - 0.0125 * (1.0 - abs(u - 0.06) ** 2.5 * if u > 0.06 { 1.12 } else { 0.92 }) + 0.0042 * u;
+    let upper = |u| lerp(lower.call(u) + 0.0010, raised.call(u), open);
     let at = |u, y, k| { let x = s * (cx + u * w); vec3(x, y, front_z(H, x, y) + k) };
     let us = linspace(-0.97, 0.97, 21); let ts = linspace(0, 1, 9); let tint = [];
     let rows = ts.map(|t| us.map(|u| { tint.push(mix([1, 1, 1], [0.76, 0.66, 0.70], smoothstep(0.66, 0.90, t))); at.call(u, lerp(fmin(lower.call(u), upper.call(u)), upper.call(u), t), 0.0006) }));
@@ -704,6 +708,7 @@ fn hair(o) {
     for q in [[566, 404, 28], [572, 424, -30]] { let p = trace("front", q[0], q[1], 1.17); o.box(p, [0.026, 0.0032, 0.003], "gold", #{ rot: [0, 38, q[2]], bevel: 0.0008 }); }
 }
 // A curve that thins out: sweep. The color runs along the path, one per ring.
+fn head_with(mood) { let o = object("head"); face(o, head_shape(), mood); horns(o); o.finish(#{ ao: 0.25, ao_distance: 0.03, sharp_angle: 80 }); o }
 fn horns(o) {
     for s in [-1, 1] {
         let path = catmull_rom([[s * 0.070, 0.078, -0.004], [s * 0.092, 0.098, -0.005], [s * 0.099, 0.122, -0.005], [s * 0.093, 0.145, -0.002], [s * 0.081, 0.168, 0.001]], 6);
@@ -807,14 +812,14 @@ fn dressed(casting) {
     wear_sleeves(c, sleeves(h, j).worn, j); wear_cuffs(c, cuffs(h, j).worn);
     let hip = object("sash"); let cloth = sash(h, j).worn; wear_sash(hip, cloth); hip.finish(#{ sharp_angle: 75 });
     gloves(c, h, j); belts(c, h, j);
-    let head = object("head"); face(head, head_shape()); horns(head); let locks = object("hair"); hair(locks);
+    let head = head_with(CALM()); let locks = object("hair"); hair(locks);
     let at = h.joint("head"); at = vec3(0, 1.420 + 0.1085, at.z - 0.008); neck(b, h, at);
     b.finish(#{ ao: 0.25, ao_distance: 0.03, sharp_angle: 80 }); c.finish(#{ ao: 0.35, ao_distance: 0.06, sharp_angle: 75 }); t.finish(#{ sharp_angle: 75 });
-    head.finish(#{ ao: 0.25, ao_distance: 0.03, sharp_angle: 80 }); locks.finish(#{ ao: 0.25, ao_distance: 0.03, sharp_angle: 80 });
-    let up = vec3(0, HEEL(), 0); for o in [b, c, t, hip] { o.place(up); } head.place(at + up); locks.place(at + up);
+    locks.finish(#{ ao: 0.25, ao_distance: 0.03, sharp_angle: 80 });
+    let up = vec3(0, HEEL(), 0); for o in [b, c, t, hip] { o.place(up); } head.place(at + up); let faces = #{ blink: [head_with(#{ open: 0.0, smile: 0.0 })], smile: [head_with(#{ open: 1.0, smile: 1.0 })] }; locks.place(at + up);
     let s = object("staff"); if casting { let g = h.grip("hand_r"); s.add(staff(), #{ at: g.at - g.up * 0.560 + up, rot: facing(g.up, [0, 0, 1]) }); } else { s.add(staff(), #{ at: [0.70, 0, 0.02] }); }
     let palm = h.grip("hand_l").at + vec3(0, 0.040, 0) + up;
-    #{ body: h, list: [b, c, t, hip, head, locks, s, fire(palm, 0.170)], palm: palm, head: at + up, tails: cape.lines.map(|l| l.map(|p| p + up)), sash: [-0.01, -0.10, -0.19, -0.28, -0.35].map(|y| cloth.at("sash", 0.09, y, 0).point + up) }
+    #{ body: h, faces: faces, list: [b, c, t, hip, head, locks, s, fire(palm, 0.170)], palm: palm, head: at + up, tails: cape.lines.map(|l| l.map(|p| p + up)), sash: [-0.01, -0.10, -0.19, -0.28, -0.35].map(|y| cloth.at("sash", 0.09, y, 0).point + up) }
 }
 // The dressed mage on bones: hair, tails, sash and flame swing. `more` adds things of a scene,
 // `hold`, `free` and `loose` say how those move (docs/stage.md).
@@ -823,7 +828,7 @@ fn puppet_of(m, more, hold, free, loose, materials) {
     let hair = [lock.call("lock_l", [[0.080, 0.045, 0.015], [0.108, -0.020, 0.015], [0.120, -0.085, 0.015], [0.118, -0.150, 0.015]], 150), lock.call("lock_r", [[-0.080, 0.045, 0.015], [-0.108, -0.020, 0.015], [-0.120, -0.085, 0.015], [-0.118, -0.150, 0.015]], 150),
         lock.call("lock_b", [[0, 0.050, -0.085], [0, -0.020, -0.120], [0, -0.085, -0.125], [0, -0.150, -0.110]], 130), lock.call("fringe", [[0, 0.085, 0.075], [0, 0.040, 0.100], [0, -0.010, 0.105]], 420)];
     let tails = [["tail_l", 0], ["tail_r", 1]].map(|q| #{ name: q[0], from: "spine_03", path: m.tails[q[1]], stiff: 60, drag: 6.5, hang: 0.85, wind: 1.0 });
-    m.body.puppet(m.list + more, #{ materials: materials, lift: [0, HEEL(), 0], hold: #{ staff: "hand_r", head: "head" } + hold, free: free,
+    m.body.puppet(m.list + more, #{ materials: materials, shapes: m.faces, lift: [0, HEEL(), 0], hold: #{ staff: "hand_r", head: "head" } + hold, free: free,
         loose: #{ hair: hair, tails: tails, sash: [#{ name: "sash", from: "pelvis", path: m.sash, stiff: 80, drag: 6, hang: 0.9, wind: 0.6 }],
             fire: [#{ name: "fire", from: "hand_l", path: [0.0, 0.05, 0.10, 0.16, 0.22].map(|y| m.palm + vec3(0, y, 0)), stiff: 150, drag: 6, hang: 1.0, wind: 0.8 }] } + loose })
 }

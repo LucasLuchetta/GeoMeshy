@@ -47,6 +47,9 @@ pub const LEVELS: [&str; 6] = ["knee", "crotch", "waist", "bust", "shoulders", "
 pub struct Options {
     /// Shape name to weight; see [`shape_names`].
     pub shapes: BTreeMap<String, f64>,
+    /// Expression name to amount, 0 to 1; see [`expression_names`]. A name without its Left or
+    /// Right moves both sides.
+    pub face: BTreeMap<String, f64>,
     /// Final height in meters, before posing.
     pub height: Option<f64>,
     /// Length of the legs, 1 is natural.
@@ -73,7 +76,7 @@ pub struct Options {
 
 impl Default for Options {
     fn default() -> Self {
-        Options { shapes: BTreeMap::new(), height: None, legs: 1.0, head: 1.0, smooth: 0, levels: BTreeMap::new(), trunk: Vec::new(), leg: Vec::new(), pose: Vec::new(), hands: [None; 2] }
+        Options { shapes: BTreeMap::new(), face: BTreeMap::new(), height: None, legs: 1.0, head: 1.0, smooth: 0, levels: BTreeMap::new(), trunk: Vec::new(), leg: Vec::new(), pose: Vec::new(), hands: [None; 2] }
     }
 }
 
@@ -100,6 +103,15 @@ pub struct Body {
     index: OnceLock<Bvh>,
 }
 
+/// An eyeball on the posed body, to draw the iris on.
+#[derive(Clone, Copy, Debug)]
+pub struct Eye {
+    pub center: Vec3,
+    pub radius: f64,
+    /// Where it looks, with the expression's turn of the eye.
+    pub gaze: Vec3,
+}
+
 /// A place on the skin: posed position and outward normal.
 #[derive(Clone, Copy, Debug)]
 pub struct Spot {
@@ -116,9 +128,17 @@ pub struct Shell {
 }
 
 pub fn shape_names() -> Vec<&'static str> {
-    let mut n: Vec<_> = base().shapes.keys().map(|k| &k[..k.len() - 1]).collect();
+    let mut n: Vec<_> = base().shapes.keys().filter(|k| !k.starts_with(FACE)).map(|k| &k[..k.len() - 1]).collect();
     n.dedup();
     n
+}
+
+/// Prefix of expressions in the data file.
+const FACE: &str = "face:";
+
+/// Names used by face capture, such as eyeBlinkLeft and mouthSmileRight.
+pub fn expression_names() -> Vec<&'static str> {
+    base().shapes.keys().filter_map(|k| k.strip_prefix(FACE)).collect()
 }
 
 pub fn bone_names() -> Vec<&'static str> {
@@ -353,6 +373,23 @@ impl Human {
             };
             for &(i, d) in rows {
                 p[i] += d * w.abs();
+            }
+        }
+        for (name, &w) in &o.face {
+            if !(0.0..=1.5).contains(&w) {
+                return Err(format!("human: face {name} must be from 0 to 1.5"));
+            }
+            let mut found = false;
+            for side in ["", "Left", "Right"] {
+                if let Some(rows) = b.shapes.get(&format!("{FACE}{name}{side}")) {
+                    found = true;
+                    for &(i, d) in rows {
+                        p[i] += d * w;
+                    }
+                }
+            }
+            if !found {
+                return Err(format!("human: unknown expression '{name}'; use one of {}, or a name without Left or Right for both sides", expression_names().join(", ")));
             }
         }
         for (label, x) in [("legs", o.legs), ("head", o.head)] {
@@ -624,6 +661,24 @@ impl Body {
     pub fn joint(&self, name: &str, rest: bool) -> Result<Vec3> {
         let i = bone(name)?;
         Ok(if rest { self.rest_bones[i].0 } else { self.bones[i].0 })
+    }
+
+    pub fn eye(&self, left: bool) -> Result<Eye> {
+        let b = base();
+        let part = b.parts.iter().find(|q| q.0 == "eyes").ok_or("human: no eyes")?;
+        let mut ids: Vec<usize> = b.faces[part.1..part.2].iter().flatten().map(|&i| i as usize).filter(|&i| (b.points[i].x > 0.0) == left).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        // The eyeball is an even sphere: opposite points around its center. Neutral eyes look ahead.
+        let bounds = |p: &[Vec3]| ids.iter().fold(([f64::MAX; 3], [f64::MIN; 3]), |(lo, hi), &i| {
+            let q = p[i].to_array();
+            (std::array::from_fn(|k| f64::min(lo[k], q[k])), std::array::from_fn(|k| f64::max(hi[k], q[k])))
+        });
+        let (lo, hi) = bounds(&self.posed);
+        let center = Vec3::from_fn(|k| 0.5 * (lo[k] + hi[k]));
+        let front = ids.iter().copied().max_by(|&i, &j| b.points[i].z.total_cmp(&b.points[j].z)).ok_or("human: no eyes")?;
+        let (radius, gaze) = ((self.posed[front] - center).length(), (self.posed[front] - center).normalize());
+        Ok(Eye { center, radius, gaze })
     }
 
     /// What `Options::hands` holds; `hand` is hand_l or hand_r.

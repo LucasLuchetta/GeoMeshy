@@ -1069,15 +1069,16 @@ const MATERIALS = #{ skin: #{ color: 0xffdcc8 }, wood: #{ color: 0x805030 } };
 const FILM = #{ shots: [#{ clip: "nod", seconds: 0.5 }] };
 fn build_skin() {
     let h = human(#{ height: 1.6, trunk: [[1.0, 0.24, 0.17, 0.0, 0.02]] });
-    let body = object("body"); body.mesh(h.body(0xffffff), "skin");
+    let body = object("body"); body.mesh(h.body(0xffffff).layer("skin"), "skin");
+    let shut = object("body"); shut.mesh(human(#{ height: 1.6, trunk: [[1.0, 0.24, 0.17, 0.0, 0.02]], face: #{ eyeBlink: 1 } }).body(0xffffff).layer("skin"), "skin");
     let hand = h.joint("hand_r"); let staff = object("staff"); staff.box(hand, [0.02, 1, 0.02], "wood");
     let tail = object("tail"); tail.box([0, 1.0, -0.3], [0.04, 0.4, 0.01], "wood");
     let rock = object("rock"); rock.box([1, 0, 0], [0.2, 0.2, 0.2], "wood");
-    h.puppet([body, staff, tail, rock], #{ materials: global::MATERIALS, hold: #{ staff: "hand_r" }, free: #{ rock: [1, 0, 0] },
+    h.puppet([body, staff, tail, rock], #{ materials: global::MATERIALS, hold: #{ staff: "hand_r" }, free: #{ rock: [1, 0, 0] }, shapes: #{ blink: [shut] },
         loose: #{ tail: [#{ name: "tail", from: "pelvis", path: [[0, 1.2, -0.3], [0, 1.0, -0.3], [0, 0.8, -0.3]], stiff: 40, drag: 6, hang: 1 }] } })
 }
 fn build_animations(skin) {
-    [skin.perform("nod", 0.5, 20, |t| #{ hand_l: #{ fingers: [0, 0, 1], palm: [0, 1, 0], curl: 0 }, turn: #{ head: [30 * t, 0, 0] }, move: #{ pelvis: [0, -0.05 * t, 0], rock: [0, 2 * t, 0] }, foot_l: #{}, foot_r: #{}, wind: [4, 0, 0] })]
+    [skin.perform("nod", 0.5, 20, |t| #{ face: #{ blink: 2 * t }, hand_l: #{ fingers: [0, 0, 1], palm: [0, 1, 0], curl: 0 }, turn: #{ head: [30 * t, 0, 0] }, move: #{ pelvis: [0, -0.05 * t, 0], rock: [0, 2 * t, 0] }, foot_l: #{}, foot_r: #{}, wind: [4, 0, 0] })]
 }"#;
     std::fs::write(&file, src).unwrap();
     let (skin, clips, meta) = load_performance(&file).unwrap();
@@ -1098,6 +1099,15 @@ fn build_animations(skin) {
     let pose = clips[0].sample(0.5, false).unwrap().world();
     let at = |bone: &str| pose[skin.rig().index(bone).unwrap()].translation;
     assert!((at("middle_03_l") - at("middle_01_l")).normalize().z > 0.999);
+    // The clip ends with closed eyes: only the lids moved on the skin, down over the eyes.
+    let blink = &skin.shapes()[0];
+    assert!(blink.name == "blink" && (100..4000).contains(&blink.moves.len()), "{}", blink.moves.len());
+    let lid = blink.moves.iter().max_by(|a, b| a.1.length().total_cmp(&b.1.length())).unwrap();
+    assert!(lid.1.y < -0.003, "{:?}", lid.1);
+    let mut open = clips[0].sample(0.5, false).unwrap();
+    open.set_shape("blink", 0.0).unwrap();
+    let still = skin.posed(&open).unwrap()[lid.0 as usize];
+    assert!(((b[lid.0 as usize] - still).length() - lid.1.length()).abs() < 1e-9);
     let sole = span("body").into_iter().min_by(|&i, &j| mesh.v[i].y.total_cmp(&mesh.v[j].y)).unwrap();
     assert!((b[sole] - a[sole]).length() < 0.004, "the feet stay planted");
     let fails = |from: &str, to: &str| {
@@ -1106,6 +1116,8 @@ fn build_animations(skin) {
     };
     assert!(fails("hold: #{ staff", "hold: #{ stick").contains("no object named"));
     assert!(fails("wind: [4", "gust: [4").contains("gust"));
+    assert!(fails("face: #{ blink", "face: #{ wink").contains("the puppet has: blink"));
+    assert!(fails("blink: [shut]", "blink: [rock, tail, staff, object(\"body\")]").contains("same points"));
     std::fs::remove_dir_all(dir).unwrap();
 }
 

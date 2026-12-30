@@ -129,6 +129,9 @@ fn build_skin() {
 // Things that stay under the lake unless a clip lifts them.
 fn sunk(m, t) { m.turn.ring = [0, 0, -5.0 * t]; for k in 0..ISLES().len() { m.move["isle_" + k] = [0, 0.09 * sin(t * 1.1 + k * 1.9), 0]; m.turn["isle_" + k] = [0, 6.0 * sin(t * 0.5 + k), 1.5 * sin(t * 0.9 + k)]; }
      for k in 0..SPIRES().len() { m.move["spire_" + k] = [0, -5, 0]; } m.move.crown_l = [0, -1, 0]; m.move.crown_r = [0, -1, 0]; m }
+// Lids at a time: shut in 0.08 s, open again in 0.16. Nobody blinks on a clock, so the
+// seconds are written by hand: on a turn of the head, never on the beat that matters.
+fn blinks(t, list) { let k = 0.0; for s in list { k = fmax(k, smoothstep(s - 0.08, s, t) * smoothstep(s + 0.20, s + 0.04, t)); } k }
 // Overshoot and settle, 0 to 1.
 fn burst(t) { if t <= 0.0 { 0.0 } else { 1.0 - exp(-9.0 * t) * cos(11.0 * t) } }
 fn wave(t, seconds, phase) { sin(2.0 * PI() * (t / seconds + phase)) }
@@ -142,7 +145,7 @@ fn ARM(which) { switch which {
     _ => [[0.70, -0.38, 0.16], [0.56, 0.78, 0.28], [0.84, 0.46, 0.26], [-0.45, 0.9, 0.15], 0.16] } }
 fn arm(m, a, b, t) { let p = ARM(a); let q = ARM(b); m.aim.upperarm_l = blend(p[0], q[0], t); m.aim.lowerarm_l = blend(p[1], q[1], t); m.hand_l = #{ fingers: blend(p[2], q[2], t), palm: blend(p[3], q[3], t), curl: lerp(p[4], q[4], t) }; m }
 fn more(a, d) { vec3(a[0], a[1], a[2]) + d }
-fn moment() { #{ turn: #{}, aim: #{}, move: #{}, foot_l: #{}, foot_r: #{}, wind: vec3(0.25, 0.1, -0.5) } }
+fn moment() { #{ turn: #{}, aim: #{}, move: #{}, foot_l: #{}, foot_r: #{}, face: #{ blink: 0, smile: 0 }, wind: vec3(0.25, 0.1, -0.5) } }
 
 // Catwalk toward the camera: each foot lands on the middle line, hips roll over it.
 const PACE = 1.06; const SPEED = 0.80; const START = -2.6;
@@ -161,7 +164,7 @@ fn walking(t) {
     m.turn += #{ pelvis: [2, -8.0 * fore, 5.5 * over], spine_01: [0, 3 * fore, -3.0 * over], spine_02: [-2, 5.0 * fore, -3.0 * over], spine_03: [-1, 5.0 * fore, -1.8 * over], neck_01: [2, -3.0 * fore, 1.0 * over], head: [1, -2.0 * fore, 1.6 * over], upperarm_r: [2.5 * fore, 0, 0] };
     m = arm(m, "down", "down", 0.0); m.aim.upperarm_l += vec3(0, 0, -0.26 * fore); m.aim.lowerarm_l += vec3(0, 0, -0.34 * fore + 0.06); m.hand_l.fingers += vec3(0, 0, -0.20 * fore);
     for q in [["crown_l", l, 1], ["crown_r", r, -1]] { let age = q[1].phase * global::PACE; m.move[q[0]] = vec3(q[2] * 0.035, -0.16 + 0.155 * burst(age * 1.6) * smoothstep(0.75, 0.30, age), q[1].land + 0.03); }
-    m.wind = vec3(0.4, 0.4, -3.2); m
+    m.face.blink = blinks(t, [0.6, 2.35, 3.9]); m.wind = vec3(0.4, 0.4, -3.2); m
 }
 // Weight on her left leg, hip out, the free knee in front; k goes from standing to the full pose.
 fn standing(t, k) {
@@ -175,15 +178,15 @@ fn build_animations(skin) {
     [
         skin.perform("walk", 5.0, 30, |t| walking(t)),
         // Hand to the hip.
-        skin.perform("pose", 4.0, 30, |t| { let k = smoothstep(0.1, 1.1, t); let m = standing(t, k); m.move.fire = [0, -6, 0]; m = arm(m, "down", "hip", smoothstep(0.2, 1.0, t)); m.wind = vec3(1.2, 0.3, -1.6); m }),
+        skin.perform("pose", 4.0, 30, |t| { let k = smoothstep(0.1, 1.1, t); let m = standing(t, k); m.move.fire = [0, -6, 0]; m = arm(m, "down", "hip", smoothstep(0.2, 1.0, t)); m.face = #{ blink: blinks(t, [0.35, 2.9]), smile: 0.9 * smoothstep(0.9, 1.6, t) }; m.wind = vec3(1.2, 0.3, -1.6); m }),
         // She looks at the flame, then at us.
         skin.perform("cast", 4.0, 30, |t| { let k = 0.55; let m = standing(t, k); m = arm(m, "down", "cast", smoothstep(-0.5, 0.7, t)); let look = smoothstep(0.1, 0.6, t) * smoothstep(2.6, 2.0, t);
-            m.turn.neck_01 = more(m.turn.neck_01, vec3(2, 10, 0) * look); m.turn.head = more(m.turn.head, vec3(1, 22, -4) * look); m.wind = vec3(1.6, 1.2, -1.0); m }),
+            m.turn.neck_01 = more(m.turn.neck_01, vec3(2, 10, 0) * look); m.turn.head = more(m.turn.head, vec3(1, 22, -4) * look); m.face = #{ blink: blinks(t, [0.22, 2.25]), smile: 0.6 * smoothstep(2.2, 2.9, t) }; m.wind = vec3(1.6, 1.2, -1.0); m }),
         // The lake breaks open.
         skin.perform("rise", 4.5, 30, |t| { let up = smoothstep(0.15, 0.65, t); let m = standing(t, 1.0); m = arm(m, "cast", "up", up); let hit = burst((t - 0.5) * 0.7) * smoothstep(3.2, 0.9, t);
             m.turn.spine_02 = more(m.turn.spine_02, vec3(-4, 0, 0) * up); m.turn.head = more(m.turn.head, vec3(-6, 3, 0) * up); m.turn.upperarm_r = vec3(-6, 0, -7) * up;
             let list = SPIRES(); for k in 0..list.len() { let q = list[k]; m.move["spire_" + k] = vec3(0, -(q[2] * 1.05 + 1.6 * blaze_size(q)) * (1.0 - burst((t - q[4]) * 0.8)), 0); }
-            m.wind = vec3(1.0, 0.6, -1.0) + vec3(0.5, 9.0, -3.0) * hit; m }),
+            m.face.blink = blinks(t, [0.28, 2.7]); m.wind = vec3(1.0, 0.6, -1.0) + vec3(0.5, 9.0, -3.0) * hit; m }),
     ]
 }
 const FILM = #{ fps: 24, shots: [

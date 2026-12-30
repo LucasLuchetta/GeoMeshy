@@ -44,6 +44,8 @@ pub struct Moment {
     pub feet: [Option<Foot>; 2],
     /// Left and right, from the root's view; replaces what `aim` says about them.
     pub hands: [Option<Hand>; 2],
+    /// Shapes of the skin, such as a blink, 0 to 1.
+    pub face: BTreeMap<String, f64>,
     /// Meters per second squared.
     pub wind: Vec3,
 }
@@ -238,6 +240,13 @@ impl Skin {
             let mut p = rig.pose()?;
             for (bone, v) in &m.turn {
                 p.local[rig.index(bone)?].linear = turned(*v);
+            }
+            for (name, &k) in &m.face {
+                if !self.shapes.iter().any(|s| s.name == *name) {
+                    let names: Vec<_> = self.shapes.iter().map(|s| s.name.as_str()).collect();
+                    return Err(format!("perform: no shape named \"{name}\"; the puppet has: {}", names.join(", ")));
+                }
+                p.set_shape(name, k)?;
             }
             for (bone, v) in &m.shift {
                 if !self.chains.iter().any(|c| c.name == *bone) {

@@ -43,6 +43,9 @@ impl Asset {
         asset::assembled(&self.objects, &self.materials)
     }
     /// Like `assembled`, carrying the finished shading; for the toon renderer.
+    pub(crate) fn shaded_with_source(&self) -> (Mesh, Vec<(usize, u32)>) {
+        asset::shaded_with_source(&self.objects, &self.materials)
+    }
     pub fn shaded(&self) -> Mesh {
         asset::shaded(&self.objects, &self.materials)
     }

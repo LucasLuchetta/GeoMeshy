@@ -366,6 +366,13 @@ pub fn audit(raw: &[u8]) -> Value {
                 animation.say("error", "key_order", a["name"].clone());
             }
             let per_key = if s["interpolation"] == json!("CUBICSPLINE") { 3 } else { 1 };
+            // Weights come one per shape of the mesh.
+            let shapes = (c["target"]["path"] == json!("weights"))
+                .then(|| nodes.get(index(&c["target"]["node"])?))
+                .flatten()
+                .and_then(|n| list(list(&j, "meshes").get(index(&n["mesh"])?)?, "primitives").first())
+                .map(|p| list(p, "targets").len());
+            let per_key = per_key * shapes.unwrap_or(1);
             if values.len() != times.len() * per_key {
                 animation.say("error", "key_count", a["name"].clone());
             }

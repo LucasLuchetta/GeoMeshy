@@ -66,12 +66,25 @@ impl Rig{
     }
     pub fn pose(&self)->Result<Pose,String>{
         if self.bones.is_empty(){return Err("rig: empty hierarchy".into());}
-        Ok(Pose{rig:self.clone(),local:vec![Transform::IDENTITY;self.bones.len()]})
+        Ok(Pose{rig:self.clone(),local:vec![Transform::IDENTITY;self.bones.len()],shapes:BTreeMap::new()})
     }
 }
 #[derive(Clone,Debug)]
-pub struct Pose{rig:Rig,local:Vec<Transform>}
+pub struct Pose{rig:Rig,local:Vec<Transform>,shapes:BTreeMap<String,f64>}
+/// Another state of the same surface, such as a closed eye: moves of rest vertices.
+#[derive(Clone,Debug,PartialEq)]
+pub struct Shape{pub name:String,pub moves:Vec<(u32,Vec3)>}
 impl Pose{
+    /// How much of each shape of the skin shows, 0 to 1. Others stay at 0.
+    pub fn shapes(&self)->&BTreeMap<String,f64>{&self.shapes}
+    pub fn set_shape(&mut self,name:&str,amount:f64)->Result<(),String>{
+        if !(-1.0..=2.0).contains(&amount){return Err(format!("pose: shape {name} goes from -1 to 2"));}
+        self.shapes.insert(name.into(),amount);Ok(())
+    }
+    fn mix_shapes(a:&BTreeMap<String,f64>,b:&BTreeMap<String,f64>,f:impl Fn(f64,f64)->f64)->BTreeMap<String,f64>{
+        let get=|m:&BTreeMap<String,f64>,k:&str|m.get(k).copied().unwrap_or(0.);
+        a.keys().chain(b.keys()).map(|k|(k.clone(),f(get(a,k),get(b,k)))).collect()
+    }
     /// Set (not accumulate) the local rotation about the rest joint.
     pub fn rotate(&mut self,name:&str,axis:Vec3,degrees:f64)->Result<(),String>{
         let i=self.rig.index(name)?;
@@ -124,7 +137,7 @@ impl Influence{
 }
 #[derive(Clone,Debug)]
 pub struct Skin{
-    mesh:Arc<Mesh>,rig:Arc<Rig>,weights:Arc<Vec<Influence>>,chains:Arc<Vec<Chain>>,
+    mesh:Arc<Mesh>,rig:Arc<Rig>,weights:Arc<Vec<Influence>>,chains:Arc<Vec<Chain>>,shapes:Arc<Vec<Shape>>,
 }
 fn validate_mesh(m:&Mesh)->Result<(),String>{
     // Whole dressed characters with their place, not only bodies.
@@ -143,13 +156,32 @@ impl Skin{
     pub fn weights(&self)->&[Influence]{&self.weights}
     /// Loose parts that `perform` swings.
     pub fn with_chains(mut self,chains:Vec<Chain>)->Self{self.chains=Arc::new(chains);self}
+    /// Expressions and other states of the surface that a pose can mix in.
+    pub fn with_shapes(mut self,shapes:Vec<Shape>)->Result<Self,String>{
+        let mut names=BTreeSet::new();
+        for s in &shapes{
+            if s.name.is_empty()||!names.insert(&s.name){return Err(format!("skin: shape \"{}\" needs a name of its own",s.name));}
+            if s.moves.iter().any(|m|m.0 as usize>=self.mesh.v.len()||!finite(m.1)){return Err(format!("skin: shape {} does not fit the mesh",s.name));}
+        }
+        self.shapes=Arc::new(shapes);Ok(self)
+    }
+    pub fn shapes(&self)->&[Shape]{&self.shapes}
+    /// Rest vertices with the shapes of a pose mixed in.
+    fn shaped(&self,pose:&Pose)->Result<Vec<Vec3>,String>{
+        let mut v=self.mesh.v.clone();
+        for (name,&k) in &pose.shapes{
+            let s=self.shapes.iter().find(|s|s.name==*name).ok_or_else(||format!("skin: no shape named {name}"))?;
+            if k!=0.{for &(i,d) in &s.moves{v[i as usize]+=d*k;}}
+        }
+        Ok(v)
+    }
     /// Posed vertices only, for pictures: linear, split over threads, without mesh checks.
     pub fn posed(&self,pose:&Pose)->Result<Vec<Vec3>,String>{
         if *self.rig!=pose.rig{return Err("skin: pose hierarchy differs from binding".into());}
         let transforms=pose.skin_transforms();
         let threads=std::thread::available_parallelism().map_or(1,|x|x.get());
         let part=self.mesh.v.len().div_ceil(threads).max(1);
-        let mut out=self.mesh.v.clone();
+        let mut out=self.shaped(pose)?;
         std::thread::scope(|s|for (v,w) in out.chunks_mut(part).zip(self.weights.chunks(part)){
             let transforms=&transforms;
             s.spawn(move||for (p,w) in v.iter_mut().zip(w){
@@ -163,7 +195,7 @@ impl Skin{
         if rig.bones.is_empty()||weights.len()!=mesh.v.len(){return Err("skin: empty rig or mismatched vertex weights".into());}
         let weights=weights.iter().map(|w|Influence::normalized(
             w.joints.iter().zip(&w.weights).map(|(&j,&w)|(j as usize,w)),rig.bones.len())).collect::<Result<Vec<_>,_>>()?;
-        Ok(Self{mesh:Arc::new(mesh.clone()),rig:Arc::new(rig.clone()),weights:Arc::new(weights),chains:Default::default()})
+        Ok(Self{mesh:Arc::new(mesh.clone()),rig:Arc::new(rig.clone()),weights:Arc::new(weights),chains:Default::default(),shapes:Default::default()})
     }
     /// Inverse-distance-to-segment weights. Radius regularizes the distance,
     /// power controls localization. No visibility or inside/outside test.
@@ -209,7 +241,7 @@ impl Skin{
             }
             w=next;
         }
-        Ok(Self{mesh:self.mesh.clone(),rig:self.rig.clone(),weights:Arc::new(w),chains:Default::default()})
+        Ok(Self{mesh:self.mesh.clone(),rig:self.rig.clone(),weights:Arc::new(w),chains:Default::default(),shapes:self.shapes.clone()})
     }
     /// Transfer weights from this rest mesh onto another rest mesh using
     /// nearest triangle and its barycentric coordinates.
@@ -236,6 +268,7 @@ impl Skin{
         if *self.rig!=pose.rig{return Err("skin: pose hierarchy differs from binding".into());}
         let transforms=pose.skin_transforms();
         let mut out=self.mesh.as_ref().clone();
+        out.v=self.shaped(pose)?;
         for (i,p) in out.v.iter_mut().enumerate(){
             *p=self.weights[i].iter().fold(Vec3::ZERO,|sum,(j,w)|sum+transforms[j].apply(*p)*w);
         }
@@ -388,7 +421,7 @@ impl Pose{
             linear:Quat::from_matrix(a.linear).slerp(Quat::from_matrix(b.linear),t).matrix(),
             translation:a.translation*(1.-t)+b.translation*t,
         }).collect();
-        Ok(Self{rig:self.rig.clone(),local})
+        Ok(Self{rig:self.rig.clone(),local,shapes:Self::mix_shapes(&self.shapes,&other.shapes,|a,b|a+(b-a)*t)})
     }
 }
 impl Skin{
@@ -428,6 +461,7 @@ impl Skin{
         if *self.rig!=pose.rig{return Err("skin: pose hierarchy differs from binding".into());}
         let transforms:Vec<_>=pose.skin_transforms().into_iter().map(DualQuat::from_transform).collect();
         let mut out=self.mesh.as_ref().clone();
+        out.v=self.shaped(pose)?;
         for (i,p) in out.v.iter_mut().enumerate(){
             *p=DualQuat::blend(&self.weights[i],&transforms,*p)?;
         }

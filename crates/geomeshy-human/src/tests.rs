@@ -129,3 +129,23 @@ fn takes_heights_and_silhouette_from_a_drawing() {
         assert!(Human::new(&bad).err().expect("must fail").contains(word));
     }
 }
+
+#[test]
+fn expressions_move_the_lids_and_leave_the_body_alone() {
+    let with = |name: &str| Human::new(&Options { face: [(name.to_string(), 1.0)].into(), ..Default::default() });
+    let (calm, shut) = (Human::new(&Options::default()).unwrap(), with("eyeBlink").unwrap());
+    let moved = |h: &Human| calm.posed.iter().zip(&h.posed).filter(|(a, b)| (**a - **b).length() > 1e-6).map(|(a, _)| *a).collect::<Vec<_>>();
+    let all = moved(&shut);
+    assert!(all.len() > 100 && all.iter().any(|p| p.x > 0.02) && all.iter().any(|p| p.x < -0.02), "a name without its side moves both");
+    // The bridge of the nose follows a little; the lid itself is on the left.
+    let wink = with("eyeBlinkLeft").unwrap();
+    let most = calm.posed.iter().zip(&wink.posed).map(|(a, b)| ((*a - *b).length(), a.x)).max_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+    assert!(most.0 > 0.008 && most.1 > 0.02, "{most:?}");
+    let eye = calm.eye(true).unwrap();
+    assert!(eye.gaze.z > 0.98 && (0.009..0.016).contains(&eye.radius) && eye.center.x > 0.02, "{eye:?}");
+    assert!(all.iter().all(|p| (p.y - eye.center.y).abs() < 0.04));
+    // Looking out on the left turns that eye to its own side.
+    assert!(with("eyeLookOutLeft").unwrap().eye(true).unwrap().gaze.x > 0.2);
+    assert!(expression_names().len() == 51 && !shape_names().iter().any(|n| n.contains("Blink")));
+    assert!(with("wink").err().unwrap().contains("eyeBlinkLeft"));
+}

@@ -49,6 +49,26 @@ pub fn to_skinned_glb(skin:&Skin)->Result<Vec<u8>>{
         let w=append(&mut doc,&mut bin,&weights,5126,count,"VEC4",Some(34962));
         let attr=&mut doc["meshes"][mi]["primitives"][0]["attributes"];
         attr["JOINTS_0"]=json!(j);attr["WEIGHTS_0"]=json!(w);
+        // Each mesh lists only the shapes that move it.
+        let corners:Vec<u32>=faces.iter().flat_map(|&f|mesh.f[f]).collect();
+        let (mut targets,mut names)=(Vec::new(),Vec::new());
+        for s in skin.shapes(){
+            let moves:std::collections::HashMap<u32,geomeshy_mesh::Vec3>=s.moves.iter().copied().collect();
+            if !corners.iter().any(|v|moves.contains_key(v)){continue;}
+            let (mut bytes,mut lo,mut hi)=(Vec::with_capacity(count*12),[f32::MAX;3],[f32::MIN;3]);
+            for v in &corners{
+                let d=moves.get(v).map_or([0f32;3],|d|d.to_array().map(|x|x as f32));
+                for k in 0..3{lo[k]=lo[k].min(d[k]);hi[k]=hi[k].max(d[k]);bytes.extend(d[k].to_le_bytes());}
+            }
+            let a=append(&mut doc,&mut bin,&bytes,5126,count,"VEC3",Some(34962));
+            doc["accessors"][a]["min"]=json!(lo);doc["accessors"][a]["max"]=json!(hi);
+            targets.push(json!({"POSITION":a}));names.push(s.name.clone());
+        }
+        if !targets.is_empty(){
+            doc["meshes"][mi]["weights"]=json!(vec![0.;targets.len()]);
+            doc["meshes"][mi]["primitives"][0]["targets"]=json!(targets);
+            doc["meshes"][mi]["extras"]["targetNames"]=json!(names);
+        }
         doc["nodes"][mi]["skin"]=json!(0);
     }
     let rig=skin.rig();
@@ -187,6 +207,18 @@ pub fn to_animated_glb(skin:&Skin,clips:&[AnimationClip])->Result<Vec<u8>>{
                 channels.push(json!({"sampler":sampler,"target":{"node":base+j,"path":path}}));
             }
         }
+        for node in 0..base{
+            let names:Vec<String>=doc["nodes"][node]["mesh"].as_u64()
+                .and_then(|m|doc["meshes"][m as usize]["extras"]["targetNames"].as_array())
+                .into_iter().flatten().filter_map(|n|n.as_str().map(String::from)).collect();
+            // A mesh without weights in this clip keeps its rest shape.
+            if !names.iter().any(|n|keys.iter().any(|(_,p)|p.shapes().get(n).is_some_and(|x|*x!=0.))){continue;}
+            let bytes:Vec<u8>=keys.iter().flat_map(|(_,p)|names.iter().map(|n|p.shapes().get(n).copied().unwrap_or(0.) as f32))
+                .flat_map(f32::to_le_bytes).collect();
+            let output=append(&mut doc,&mut bin,&bytes,5126,keys.len()*names.len(),"SCALAR",None);
+            channels.push(json!({"sampler":samplers.len(),"target":{"node":node,"path":"weights"}}));
+            samplers.push(json!({"input":input,"output":output,"interpolation":mode}));
+        }
         animations.push(json!({"name":clip.name(),"samplers":samplers,"channels":channels}));
     }
     if !animations.is_empty(){doc["animations"]=json!(animations);}
@@ -223,6 +255,36 @@ mod animation_tests{
         let z=f32::from_le_bytes(bin[offset+2*16+8..offset+2*16+12].try_into().unwrap());
         assert!((z-0.5f32.sqrt()).abs()<1e-6);
         assert!(to_animated_glb(&skin,&[c.clone(),c]).is_err());
+    }
+    #[test]
+    fn shapes_become_morph_targets_that_a_clip_drives(){
+        use geomeshy_mesh::rig::Shape;
+        let mut r=Rig::new();r.add("root",None,Vec3::ZERO,Vec3::Y).unwrap();
+        let m=prims::box_(1.,1.,1.,[0.5;3]).named("face");
+        let shape=Shape{name:"blink".into(),moves:vec![(0,Vec3::new(0.,-0.25,0.))]};
+        let skin=Skin::bind_distance(&m,&r,0.1,4.).unwrap().with_shapes(vec![shape]).unwrap();
+        let mut c=AnimationClip::new("wink",&r,1.,Interpolation::Linear).unwrap();
+        let a=r.pose().unwrap();let mut b=a.clone();b.set_shape("blink",1.).unwrap();
+        c.keyframe(0.,&a).unwrap();c.keyframe(1.,&b).unwrap();
+        // Halfway through, the picture and the file agree.
+        let half=skin.posed(&c.sample(0.5,false).unwrap()).unwrap();
+        assert!((half[0]-m.v[0]-Vec3::new(0.,-0.125,0.)).length()<1e-12);
+        let raw=to_animated_glb(&skin,&[c]).unwrap();
+        for raw in [raw.clone(),crate::weld_glb(&raw,50.).unwrap()]{
+            assert_eq!(crate::audit::audit(&raw)["ok"],json!(true));
+            let (doc,bin)=unpack_glb(&raw).unwrap();
+            let mesh=&doc["meshes"][0];let p=&mesh["primitives"][0];
+            assert_eq!(mesh["extras"]["targetNames"],json!(["blink"]));
+            let t=&doc["accessors"][p["targets"][0]["POSITION"].as_u64().unwrap() as usize];
+            assert_eq!(t["count"],doc["accessors"][p["attributes"]["POSITION"].as_u64().unwrap() as usize]["count"]);
+            assert_eq!(t["min"],json!([0.0,-0.25,0.0]));
+            let a=&doc["animations"][0];
+            let ch=a["channels"].as_array().unwrap().iter().find(|c|c["target"]["path"]=="weights").unwrap();
+            assert_eq!(ch["target"]["node"],0);
+            let out=&doc["accessors"][a["samplers"][ch["sampler"].as_u64().unwrap() as usize]["output"].as_u64().unwrap() as usize];
+            let at=doc["bufferViews"][out["bufferView"].as_u64().unwrap() as usize]["byteOffset"].as_u64().unwrap() as usize;
+            assert_eq!(bin[at..at+8],[0f32.to_le_bytes(),1f32.to_le_bytes()].concat());
+        }
     }
     #[test]
     fn rejects_float32_time_collisions(){

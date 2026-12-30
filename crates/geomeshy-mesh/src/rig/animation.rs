@@ -73,7 +73,8 @@ impl Pose{
             Transform{linear:Quat::from_matrix(b.linear).mul(id.slerp(delta,weight)).unit().matrix(),
                 translation:b.translation+(l.translation-r.translation)*weight}
         }).collect();
-        Ok(Self{rig:self.rig.clone(),local})
+        let delta=Self::mix_shapes(&reference.shapes,&layer.shapes,|r,l|(l-r)*weight);
+        Ok(Self{rig:self.rig.clone(),local,shapes:Self::mix_shapes(&self.shapes,&delta,|a,b|a+b)})
     }
     pub fn tip_position(&self,name:&str)->Result<Vec3,String>{
         let i=self.rig.index(name)?;

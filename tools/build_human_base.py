@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Pack the MakeHuman CC0 base mesh into crates/geomeshy-human/data/human_base.bin.
 
-Usage: python3 tools/build_human_base.py <mpfb2 data dir>
+Usage: python3 tools/build_human_base.py <mpfb2 data dir> <faceunits01 data dir>
 
-The data directory holds 3dobjs/base.obj, targets/ and rigs/standard/. It ships in the
-`anny` wheel on PyPI (anny/data/mpfb2) and in the MPFB2 repository. Only adult shapes are
+The first directory holds 3dobjs/base.obj, targets/ and rigs/standard/; the second one
+targets/faceunits/. Both ship in the `anny` wheel on PyPI (anny/data). Only adult shapes are
 packed. Standard library only. The binary is little endian; src/data.rs reads it.
 """
 import gzip
@@ -13,7 +13,7 @@ import struct
 import sys
 from pathlib import Path
 
-ROOT = Path(sys.argv[1])
+ROOT, FACE = Path(sys.argv[1]), Path(sys.argv[2])
 OUT = Path(__file__).resolve().parent.parent / "crates/geomeshy-human/data/human_base.bin"
 SCALE = 0.1  # MakeHuman works in decimeters
 STEP = 2e-5  # meters per unit of a quantized delta
@@ -32,8 +32,12 @@ for line in open(ROOT / "3dobjs/base.obj"):
 
 
 def target(name):
+    return read(ROOT / "targets" / f"{name}.target.gz")
+
+
+def read(path):
     out = {}
-    with gzip.open(ROOT / "targets" / f"{name}.target.gz", "rt") as f:
+    with gzip.open(path, "rt") if path.suffix == ".gz" else open(path) as f:
         for line in f:
             p = line.split()
             if len(p) == 4 and not p[0].startswith("#"):
@@ -104,6 +108,45 @@ shapes = {
     "nose_depth": both("nose/nose-scale-depth"),
     "mouth_width": both("mouth/mouth-scale-horiz"),
     "head_fat": both("head/head-fat"),
+    # Origins and age, from the average young woman.
+    "african": (combine((M + "african-female-young", 1), (M + "caucasian-female-young", -1)), {}),
+    "asian": (combine((M + "asian-female-young", 1), (M + "caucasian-female-young", -1)), {}),
+    "age": (combine((M + "caucasian-female-old", 1), (macro("female", AVG).replace("young", "old"), 1),
+                    (M + "caucasian-female-young", -1), (macro("female", AVG), -1)), {}),
+    "head_age": both("head/head-age"),
+    # Outlines of the face, one way.
+    **{f"face_{a}": (combine((f"head/head-{b}", 1)), {}) for a, b in {
+        "round": "round", "oval": "oval", "square": "square", "rectangular": "rectangular",
+        "diamond": "diamond", "triangular": "invertedtriangular"}.items()},
+    "cheekbones": sides("cheek", "cheek-bones"),
+    "cheeks": sides("cheek", "cheek-volume"),
+    "jaw": both("chin/chin-bones"),
+    "chin_forward": both("chin/chin-prominent"),
+    "forehead": both("forehead/forehead-scale-vert"),
+    "brow_height": both("eyebrows/eyebrows-trans", "up", "down"),
+    "brow_angle": both("eyebrows/eyebrows-angle", "up", "down"),
+    "eyes_outer": sides("eyes", "eye-corner2", "up", "down"),
+    "eyes_inner": sides("eyes", "eye-corner1", "up", "down"),
+    "eyes_apart": sides("eyes", "eye-trans", "out", "in"),
+    "eyes_deep": sides("eyes", "eye-push2", "in", "out"),
+    "eyelid_fold": sides("eyes", "eye-epicanthus", "out", "in"),
+    "eye_bags": sides("eyes", "eye-bag"),
+    "nose_tip": both("nose/nose-point", "up", "down"),
+    "nose_hump": both("nose/nose-hump"),
+    "nostrils": both("nose/nose-nostrils-width"),
+    "upper_lip": both("mouth/mouth-upperlip-volume"),
+    "lower_lip": both("mouth/mouth-lowerlip-volume"),
+    "mouth_corners": both("mouth/mouth-angles", "up", "down"),
+    "mouth_height": both("mouth/mouth-trans", "up", "down"),
+    "ears": sides("ears", "ear-scale"),
+    "ears_out": sides("ears", "ear-wing"),
+    "ears_long": sides("ears", "ear-scale-vert"),
+    "ears_pointed": (combine(("ears/l-ear-shape-pointed", 1), ("ears/r-ear-shape-pointed", 1)), {}),
+    "chest_muscle": both("torso/torso-muscle-pectoral"),
+    "back_muscle": both("torso/torso-muscle-dorsi"),
+    "chest_depth": both("torso/torso-scale-depth"),
+    "belly": both("stomach/stomach-pregnant"),
+    "knock_knees": sides("legs", "leg-valgus"),
 }
 # Measured shapes live in different folders from one release to the next: find them by name.
 for key, stem in {"waist": "measure-waist-circ", "hips": "measure-hips-circ", "thighs": "measure-thigh-circ",
@@ -115,6 +158,12 @@ for key, stem in {"waist": "measure-waist-circ", "hips": "measure-hips-circ", "t
     else:
         shapes.pop(key, None)
         print("not in this release:", stem)
+
+# Expressions keep the names that face capture uses, so clips and apps can drive them.
+# "eyeBlinkLeft" is stored as a one way shape called "face:eyeBlinkLeft".
+expressions = {}
+for f in sorted((FACE / "targets/faceunits").glob("*.target*")):
+    expressions[f.name.split(".")[0]] = read(f)
 
 parts = [("skin", ["body"]), ("eyes", ["helper-l-eye", "helper-r-eye"])]
 used, faces, ranges = {}, [], []
@@ -175,8 +224,19 @@ def text(s):
     return struct.pack("<B", len(s)) + s.encode()
 
 
+packed = []
+for key, t in [(k + sign, t) for k, pair in shapes.items() for sign, t in zip("+-", pair)] + [("face:" + k, t) for k, t in expressions.items()]:
+    rows = [(k, t[i]) for k, i in enumerate(order) if i in t]
+    rows += [(nv + k, mean([t.get(i, [0, 0, 0]) for i in c])) for k, c in enumerate(cubes)]
+    rows = [(k, [round(x / STEP) for x in d]) for k, d in rows]
+    rows = [(k, d) for k, d in rows if any(d)]
+    assert all(abs(x) < 32768 for _, d in rows for x in d), key
+    # The tongue is a separate mesh that is not packed, so its shape comes out empty.
+    if rows:
+        packed.append((key, rows))
+
 out = bytearray(b"GMHUMAN1")
-out += struct.pack("<IIIII", nv, len(faces), len(ranges), len(bones), sum(bool(t) for s in shapes.values() for t in s))
+out += struct.pack("<IIIII", nv, len(faces), len(ranges), len(bones), len(packed))
 for p in points:
     out += struct.pack("<3f", *p)
 for f in faces:
@@ -191,17 +251,9 @@ for w in influence:
     total = sum(x for x, _ in w)
     w += [(0.0, 0)] * (4 - len(w))
     out += struct.pack("<4B4H", *[j for _, j in w], *[round(x / total * 65535) for x, _ in w])
-for key, pair in shapes.items():
-    for sign, t in zip("+-", pair):
-        if not t:
-            continue
-        rows = [(k, t[i]) for k, i in enumerate(order) if i in t]
-        rows += [(nv + k, mean([t.get(i, [0, 0, 0]) for i in c])) for k, c in enumerate(cubes)]
-        rows = [(k, [round(x / STEP) for x in d]) for k, d in rows]
-        rows = [(k, d) for k, d in rows if any(d)]
-        assert all(abs(x) < 32768 for _, d in rows for x in d), key
-        out += text(key + sign) + struct.pack("<I", len(rows))
-        for k, d in rows:
-            out += struct.pack("<H3h", k, *d)
+for key, rows in packed:
+    out += text(key) + struct.pack("<I", len(rows))
+    for k, d in rows:
+        out += struct.pack("<H3h", k, *d)
 OUT.write_bytes(out)
-print(f"{OUT}: {len(out)} bytes, {nv} vertices, {len(faces)} triangles, {len(bones)} bones, {len(shapes)} shapes")
+print(f"{OUT}: {len(out)} bytes, {nv} vertices, {len(faces)} triangles, {len(bones)} bones, {len(shapes)} shapes, {sum(k.startswith("face:") for k, _ in packed)} expressions")

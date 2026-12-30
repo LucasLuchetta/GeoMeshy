@@ -3,7 +3,7 @@ use crate::api::{num, pt};
 use crate::{asset, to_json};
 use geomeshy_human::Human;
 use geomeshy_mesh::rig::hand::Hand;
-use geomeshy_mesh::rig::{AnimationClip, Chain, Foot, Influence, Moment, Skin};
+use geomeshy_mesh::rig::{AnimationClip, Chain, Foot, Influence, Moment, Shape, Skin};
 use rhai::{Array, Dynamic, Engine, EvalAltResult, FnPtr, Map, NativeCallContext};
 use std::collections::BTreeMap;
 
@@ -38,6 +38,7 @@ fn chain(v: &Dynamic) -> Res<Chain> {
 
 fn puppet(h: &Human, list: Dynamic, options: Map) -> Res<Skin> {
     let (mut hold, mut free, mut loose) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+    let mut shapes = Vec::new();
     let (mut lift, mut materials) = (geomeshy_core::Vec3::ZERO, None);
     for (k, v) in &options {
         match k.as_str() {
@@ -53,7 +54,11 @@ fn puppet(h: &Human, list: Dynamic, options: Map) -> Res<Skin> {
                 let c = c.read_lock::<Array>().ok_or("puppet: loose parts need a list of chains")?.iter().map(chain).collect::<Res<Vec<_>>>()?;
                 loose.insert(o.to_string(), c);
             },
-            other => return Err(unknown("puppet", other, "materials, lift, hold, free or loose")),
+            "shapes" => for (name, o) in map(v, "puppet: shapes")? {
+                let o = asset::objects(&o).ok_or("puppet: a shape is a list of objects, built again in that state")??;
+                shapes.push((name.to_string(), o));
+            },
+            other => return Err(unknown("puppet", other, "materials, lift, hold, free, loose or shapes")),
         }
     }
     let objects = asset::objects(&list).ok_or("puppet: give a list of objects")??;
@@ -61,7 +66,27 @@ fn puppet(h: &Human, list: Dynamic, options: Map) -> Res<Skin> {
     if let Some(k) = hold.keys().chain(free.keys()).chain(loose.keys()).find(|k| !names.contains(k)) {
         return Err(format!("puppet: no object named \"{k}\"; objects: {}", names.join(", ")).into());
     }
-    let mesh = asset::finish(objects, materials.as_ref())?.shaded();
+    let mut changed = Vec::new();
+    for (shape, list) in shapes {
+        for o in list {
+            let k = names.iter().position(|n| *n == o.name).ok_or_else(|| format!("puppet: shape \"{shape}\" has an object \"{}\" that is not in the list", o.name))?;
+            let rest = &objects[k];
+            if rest.v.len() != o.v.len() || rest.f.iter().map(|f| &f.v).ne(o.f.iter().map(|f| &f.v)) {
+                return Err(format!("puppet: shape \"{shape}\" must build \"{}\" from the same points and faces; move them, do not add or drop any", o.name).into());
+            }
+            let moves: Vec<_> = rest.v.iter().zip(&o.v).map(|(a, b)| *b - *a).collect();
+            changed.push((shape.clone(), k, moves));
+        }
+    }
+    let (mesh, source) = asset::finish(objects, materials.as_ref())?.shaded_with_source();
+    let mut shapes: Vec<Shape> = Vec::new();
+    for (name, k, moves) in changed {
+        let list = source.iter().enumerate().filter(|(_, s)| s.0 == k).map(|(i, s)| (i as u32, moves[s.1 as usize])).filter(|m| m.1.length() > 1e-7);
+        match shapes.iter_mut().find(|s| s.name == name) {
+            Some(s) => s.moves.extend(list),
+            None => shapes.push(Shape { name, moves: list.collect() }),
+        }
+    }
     let mut rig = h.posed_rig(lift)?;
     for (name, p) in &free {
         rig.add(name, Some("root"), *p, *p + geomeshy_core::Vec3::Y * 0.1)?;
@@ -108,7 +133,7 @@ fn puppet(h: &Human, list: Dynamic, options: Map) -> Res<Skin> {
     let weights = weights.into_iter()
         .map(|w| Influence::normalized(if w.is_empty() { vec![(0, 1.0)] } else { w }, count))
         .collect::<Result<Vec<_>, _>>()?;
-    Ok(Skin::new(&mesh, &rig, &weights)?.with_chains(loose.into_values().flatten().collect()))
+    Ok(Skin::new(&mesh, &rig, &weights)?.with_chains(loose.into_values().flatten().collect()).with_shapes(shapes)?)
 }
 
 fn foot(v: &Dynamic) -> Res<Foot> {
@@ -157,8 +182,11 @@ fn moment(v: Dynamic) -> Res<Moment> {
             "foot_r" => m.feet[1] = Some(foot(v)?),
             "hand_l" => m.hands[0] = Some(hand(v)?),
             "hand_r" => m.hands[1] = Some(hand(v)?),
+            "face" => for (name, k) in map(v, "perform: face")? {
+                m.face.insert(name.to_string(), num(&k)?);
+            },
             "wind" => m.wind = pt(v)?,
-            other => return Err(unknown("perform", other, "turn, aim, move, hand_l, hand_r, foot_l, foot_r or wind")),
+            other => return Err(unknown("perform", other, "turn, aim, move, face, hand_l, hand_r, foot_l, foot_r or wind")),
         }
     }
     Ok(m)
@@ -166,6 +194,7 @@ fn moment(v: Dynamic) -> Res<Moment> {
 
 pub(crate) fn register_animation(e: &mut Engine) {
     // Objects bound to a dressed body: what is not named follows the skin under it.
+    // shapes: #{ blink: [the same head object built with closed eyes] } for perform's face: #{ blink: 1 }
     e.register_fn("puppet", |h: &mut Human, list: Dynamic, options: Map| puppet(h, list, options));
     // Clip from a function of time; loose parts are simulated.
     e.register_fn("perform", |ctx: NativeCallContext, s: &mut Skin, name: &str, seconds: Dynamic, fps: Dynamic, act: FnPtr| -> Res<AnimationClip> {

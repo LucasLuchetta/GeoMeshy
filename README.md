@@ -262,4 +262,4 @@ If it saved you time, you can also [buy me a coffee](https://buymeacoffee.com/lu
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). The embedded human base is [MakeHuman data under CC0](crates/geomeshy-human/data/README.md).
