@@ -56,9 +56,18 @@ pub fn build(path: &Path, out: &Path) -> Result<(Model, Value), String> {
 
 /// [`build`], telling `observe` about each stage.
 pub fn build_observed(path: &Path, out: &Path, observe: &mut dyn FnMut(Stage)) -> Result<(Model, Value), String> {
+    build_loading(path, out, observe, || geomeshy_lang::load_model_limited(path, Some(BUILD_LIMIT)))
+}
+
+fn build_loading(
+    path: &Path,
+    out: &Path,
+    observe: &mut dyn FnMut(Stage),
+    load: impl FnOnce() -> Result<Model, String>,
+) -> Result<(Model, Value), String> {
     observe(Stage::Geometry);
     let t = Instant::now();
-    let mut model = geomeshy_lang::load_model_limited(path, Some(BUILD_LIMIT))?;
+    let mut model = load()?;
     let secs = t.elapsed().as_secs_f64();
     let name = stem(path);
     if model.mesh.name.is_empty() {

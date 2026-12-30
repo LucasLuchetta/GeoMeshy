@@ -17,4 +17,4 @@ geomeshy-skeleton.workspace = true
 geomeshy-validation.workspace = true
 geomeshy-asset.workspace = true
 serde_json.workspace = true
-rhai.workspace = true
+rhai = { workspace = true, features = ["internals"] }

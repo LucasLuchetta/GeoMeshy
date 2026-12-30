@@ -35,7 +35,7 @@ mod validation;
 pub use files::{config_dir, nonce_hex, read_json, scoped, sha256_hex, write_atomic, write_json, LIBRARY};
 pub use knobs::{knobs, sample, set_knobs, spread, Knob};
 pub use textures::set_textures;
-pub use models::{beside, discover, imports, outside_file};
+pub use models::{beside, complete_imports, discover, imports, outside_file};
 pub use operation::{Operation, Session};
 pub use requests::NewRequest;
 pub use store::{Actor, Store, VersionInput};
