@@ -211,7 +211,7 @@ A passing check does not prove visual quality; the [modeling method](METHOD.md) 
 
 ```text
 geomeshy build <model.geo|model.rhai>... [--out DIR]
-geomeshy render <model.geo|model.rhai> -o <file.png> [--view NAME|YAW,PITCH]
+geomeshy render <model.geo|model.rhai> -o <file.png> [--view NAME|YAW,PITCH] [--focus PART]
 geomeshy showcase <actor.geo|rhai> <scene.geo|rhai> -o <file.png>
 geomeshy beauty <model.geo|model.rhai|model.glb> -o <file.png>
 geomeshy eval <expression> -o <file.glb|obj|stl>

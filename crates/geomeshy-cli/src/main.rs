@@ -19,7 +19,7 @@ USAGE
       --smooth blends normals under 55 degrees and shares vertices: smaller, no facets.
   geomeshy eval <expression> -o <file.glb|obj|stl> [--png FILE]
       Evaluate a one-off expression, e.g. 'box(1, 0.6, 0.08).named(\"plate\")'.
-  geomeshy render <model.geo|model.rhai> -o <file.png> [--view NAME|YAW,PITCH] [--size W[xH]]
+  geomeshy render <model.geo|model.rhai> -o <file.png> [--view NAME|YAW,PITCH] [--size W[xH]] [--focus PART]
                   [--style studio|toon|toon-advanced|anime] [--sun X,Y,Z] [--bg R,G,B]
                   [--line 0..4] [--ink 0..1] (toon-advanced and anime controls)
                   [--preset dark-fantasy] [--pixel-scale 1..8]
@@ -93,11 +93,13 @@ impl Args {
                 .strip_prefix("--")
                 .or_else(|| (a == "-o").then_some("out"))
             {
+                // Both --name value and --name=value.
+                let (name, joined) = name.split_once('=').map_or((name, None), |(n, v)| (n, Some(v.to_string())));
                 if switches.contains(&name) {
                     flags.push((name.to_string(), None));
                 } else {
-                    let v = it.next().ok_or_else(|| format!("--{name} needs a value"))?;
-                    flags.push((name.to_string(), Some(v.clone())));
+                    let v = joined.or_else(|| it.next().cloned()).ok_or_else(|| format!("--{name} needs a value"))?;
+                    flags.push((name.to_string(), Some(v)));
                 }
             } else {
                 pos.push(a.clone());
@@ -243,7 +245,7 @@ fn load(path: &str) -> Result<geomeshy_lang::Model, String> {
 }
 
 fn cmd_render(a: &Args) -> Result<ExitCode, String> {
-    a.check(&["out", "view", "size", "style", "sun", "bg", "ss", "preset", "pixel-scale", "line", "ink"])?;
+    a.check(&["out", "view", "size", "style", "sun", "bg", "ss", "preset", "pixel-scale", "line", "ink", "focus"])?;
     let m = load(a.pos.first().ok_or("render: give a model file")?)?;
     let mut o = match a.one("preset") {
         None => RenderOptions::default(),
@@ -303,6 +305,9 @@ fn cmd_render(a: &Args) -> Result<ExitCode, String> {
     let mesh = m.asset.as_ref().map_or_else(|| m.mesh.clone(), |a| {
         if matches!(o.style, Style::ToonAdvanced | Style::Anime) { a.shaded() } else { a.assembled() }
     });
+    if let Some(part) = a.one("focus") {
+        o.frame = Some(geomeshy_render::focus_frame(&mesh, part)?);
+    }
     let img = match scale {
         Some(scale) => pixel::render_pixel(&mesh, &o, scale)?,
         None => render(&mesh, &o),

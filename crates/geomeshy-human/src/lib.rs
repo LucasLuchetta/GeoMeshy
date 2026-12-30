@@ -101,6 +101,7 @@ pub struct Body {
     rotations: Vec<Mat3>,
     grips: [Option<Grip>; 2],
     index: OnceLock<Bvh>,
+    posed_index: OnceLock<Bvh>,
 }
 
 /// An eyeball on the posed body, to draw the iris on.
@@ -354,6 +355,15 @@ fn relax(pos: &mut [Vec3], faces: &[[u32; 3]], passes: usize, free: impl Fn(usiz
     }
 }
 
+/// Share of each corner of a triangle at a point of it.
+fn weights_in([a, b, c]: [Vec3; 3], q: Vec3) -> [f64; 3] {
+    let n = (b - a).cross(c - a);
+    let area = n.dot(n).max(1e-30);
+    let u = (c - b).cross(q - b).dot(n) / area;
+    let v = (a - c).cross(q - c).dot(n) / area;
+    [u, v, 1.0 - u - v]
+}
+
 impl Human {
     pub fn new(o: &Options) -> Result<Human> {
         let b = base();
@@ -543,6 +553,7 @@ impl Human {
             rotations: vec![identity(); b.bones.len()],
             grips: [None; 2],
             index: OnceLock::new(),
+            posed_index: OnceLock::new(),
         };
         if !o.pose.is_empty() || o.hands.iter().any(Option::is_some) {
             h.pose(&o.pose, &o.hands)?;
@@ -874,6 +885,18 @@ impl Body {
         Ok(self.spot(hit.face, hit.point))
     }
 
+    /// Where a ray meets the body as it stands, with the rest point of that skin.
+    pub fn posed_cast(&self, from: Vec3, direction: Vec3) -> Result<(Spot, Vec3)> {
+        if self.posed_index.get().is_none() {
+            let _ = self.posed_index.set(Bvh::new(&Mesh::new(self.posed.clone(), Self::skin_faces().to_vec(), [1.0; 3]))?);
+        }
+        let hit = self.posed_index.get().unwrap().raycast(from, direction, 10.0, true)?.ok_or("human: the ray misses the posed body")?;
+        let t = Self::skin_faces()[hit.face].map(|i| i as usize);
+        let w = weights_in(t.map(|i| self.posed[i]), hit.point);
+        let blend = |x: &[Vec3]| x[t[0]] * w[0] + x[t[1]] * w[1] + x[t[2]] * w[2];
+        Ok((Spot { point: hit.point, normal: blend(&self.normals).normalize() }, blend(&self.rest)))
+    }
+
     /// Rest point where a ray from inside the body leaves it: the skin around a bone.
     pub fn around(&self, center: Vec3, direction: Vec3) -> Result<Vec3> {
         let hit = self.index()?.raycast(center, direction, 10.0, false)?;
@@ -953,12 +976,7 @@ impl Body {
 
     fn spot(&self, face: usize, q: Vec3) -> Spot {
         let t = Self::skin_faces()[face].map(|i| i as usize);
-        let [a, b, c] = t.map(|i| self.rest[i]);
-        let n = (b - a).cross(c - a);
-        let area = n.dot(n).max(1e-30);
-        let u = (c - b).cross(q - b).dot(n) / area;
-        let v = (a - c).cross(q - c).dot(n) / area;
-        let w = [u, v, 1.0 - u - v];
+        let w = weights_in(t.map(|i| self.rest[i]), q);
         let blend = |x: &[Vec3]| x[t[0]] * w[0] + x[t[1]] * w[1] + x[t[2]] * w[2];
         Spot { point: blend(&self.posed), normal: blend(&self.normals).normalize() }
     }

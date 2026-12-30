@@ -14,6 +14,10 @@ export const MATERIALS = #{
     brass:  #{ color: 0xc79a4b, metallic: 0.7, roughness: 0.35 },
 };
 
+// Here the reference is the first figure of our own picture, so the comparison comes out above 0.9 (the ink line is the rest).
+const REFERENCE = #{ image: "../../docs/img/lesson.jpg", height: 1.66, levels: #{ knee: 0.48, crotch: 0.82, waist: 1.07, shoulders: 1.34 },
+    views: [#{ view: "front", box: [30, 10, 350, 620], center: 190, floor: 605, top: 35 }] };
+
 // ---------- Body ----------
 const POSE = #{
     aim: #{ upperarm_l: [0.62, -0.78, 0], lowerarm_l: [0.55, -0.80, 0.22], upperarm_r: [-0.62, -0.78, 0], lowerarm_r: [-0.55, -0.80, 0.22],

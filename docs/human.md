@@ -84,7 +84,12 @@ positions for cuts; `joint(bone)` gives posed ones, to place props.
 - `section(center, normal, samples)`: closed path of a belt, strap or cuff, with normals.
 - `rest_trunk(angle, y)`, `rest_leg(side, angle, y)`, `rest_arm(side, angle, along)`: rest points by angle around
   a part (0 front, 90 outside) and height, or 0 shoulder to 2 wrist. Draft panels and place trims with them.
-- `skin_cast(from, direction)` and `skin_point(p)`: a posed point and normal, for seams and buckles.
+  The angle turns around the bone, or for the trunk around the middle between belly and back. The calf lies behind its
+  bone, so 90 there is not the outermost point.
+- **Two spaces.** `rest_*`, `garment`, `section`, `skin_point(p)` and `skin_cast(from, direction)` take places in the **rest pose**.
+  The last three return the point and normal on the **posed** body.
+- `posed_cast(from, direction)` takes a ray at the body **as it stands**, such as from a pixel of the drawing. It returns
+  `point`, `normal` and `rest`, the place to give to the calls above.
 - Keep only the visible skin: `garment` with `gap: 0, thickness: 0`. Nothing can poke through then.
 - `human_skin(color)` returns a `Skin` in the rest pose for `build_skin()` and `geomeshy skin`.
 

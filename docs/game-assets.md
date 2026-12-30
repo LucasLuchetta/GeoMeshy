@@ -90,7 +90,8 @@ Any `Mesh` from the rest of the API (SDF, terrain, anatomy, cloth) joins an obje
 
 - Meters, Y up, +Z front. Rotations are degrees, `rot(x, y, z)`, applied Z, X, Y.
 - `box`, `lathe`, `tube`, `sweep`, `rings`, `strap`, `plate`, `crystal` face outward by construction. A `grid` is a
-  sheet: say which side is out.
+  sheet: say which side is out. For a long bent tube use `rings` or `sweep`; `away` flips faces of a grid that goes around a bend.
+- No transparency: glass, gauze and glow are pale colors, light edges and gaps between strips.
 - `1 / 4` is `0` in Rhai. Write `1.0 / 4.0` or `frac(1, 4)`.
 - Colors are sRGB, per part (`color`) or per vertex (`colors`); GLB stores them linear.
 - `fn data()` returns a map saved as `<name>.data.json`: sockets, sail corners, spawn points.

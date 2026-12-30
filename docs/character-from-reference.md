@@ -47,6 +47,13 @@ Go on to the next part when:
 | Hands and feet | Seen up close: five separate fingers, palm to the right side, nothing enters what is held, soles on the floor |
 | Everything | Three turns of the cycle changed nothing that you can see at the size of the final picture |
 
+**The overlap number is for the start.** It finds errors of scale, pose and proportion, and stops telling you anything
+near 0.85. From there work on close-ups: `render --focus PART`, and `details` in `REFERENCE` for face, hands, feet and junctions.
+
+**Keep a turn short.** `check`, `likeness` and `render` each build the model again, and sewing is the slow part. Run them as separate
+commands, or at the same time, with `--size` and `--ss 1` while you explore. For one part, use a second script that imports the character
+and builds only the body and that part.
+
 Stop adjusting a part after three turns without progress and [redo it](#redo-or-adjust) with another technique.
 
 ## 1. Measure the reference
@@ -55,7 +62,15 @@ Look at the whole picture before measuring. Write down in a comment: age and bui
 remember, the layers of clothing from the skin out, the materials, what is asymmetric. That list decides what matters.
 
 Then calibrate one view: meters per pixel from the floor and the top of the head, and the column of the body axis. Put
-it in `const REFERENCE` ([format](likeness.md)). `drawing("front", global::REFERENCE).at(px, py)` turns any pixel into meters.
+it in `const REFERENCE` ([format](likeness.md)):
+
+```rhai
+const REFERENCE = #{ image: "../../docs/img/lesson.jpg", height: 1.66, levels: #{ knee: 0.48, crotch: 0.82, waist: 1.07, shoulders: 1.34 },
+    views: [#{ view: "front", box: [30, 10, 350, 620], center: 190, floor: 605, top: 35 }] };
+```
+
+If the figure does not come out clean from the background, trace it once with `outline`, some 60 points, instead of fighting `tolerance`.
+ `drawing("front", global::REFERENCE).at(px, py)` turns any pixel into meters.
 
 - **Take the crown of the skull, not the hair.** Hair adds 3 to 6 cm. Check with the head: a realistic adult is 7 to 8
   heads tall, an anime one 6 to 7.
@@ -77,6 +92,7 @@ Ask how the real thing is made. The answer is nearly always the right tool.
 | Cloth that hangs or folds | Sew: flat pieces, seams, gravity | `sewing`, `piece`, `panel`, `drape` | Folds and hems come out right by themselves |
 | A second skin: gloves, tights, bodysuit | Cut from the body | `garment` | It has no folds, and fingers need no seams |
 | Skull, shoe, armor, a hard shell | Rows of sections measured on the drawing | `rings`, `grid`, `sheet` | Each number is one place on the outline, so each error has one cause |
+| A long bent tube: a wide sleeve, a hose, a rolled scarf | Rings along a curve | `rings`, `sweep` | A `grid` has one inside and one outside; around a bend `away` turns some faces |
 | A strand, horn, tail, strap end, lash | A curve with a changing width | `sweep` | The drawing already gives you the curve |
 | Round about an axis: button, cup, gem, staff | Turn a profile | `lathe` | The outline is the profile |
 | Belt, cuff, bandage | A band lying on a surface | `strap` | It follows what is under it |
@@ -100,6 +116,9 @@ depth, and how far the middle moves out and forward.
         trunk: [[0.88, 0.320, 0.215, 0, -0.012], [1.07, 0.215, 0.160, 0, 0.008], [1.21, 0.255, 0.195, 0, 0.004], [1.32, 0.265, 0.150, 0, -0.004]],
         leg:   [[0.10, 0.056, 0.070], [0.33, 0.104, 0.112, 0.006, -0.016], [0.48, 0.092, 0.100, 0, 0.004], [0.70, 0.150, 0.158, 0.004, 0.016]],
 ```
+
+A figure that leans or stands on one leg is a matter of pose, not of rows: `out` moves flesh, not neck and head. Turn `pelvis`,
+then `spine_03` and `neck_01` back, until the center line passes where the drawing has it.
 
 **Check** the silhouette alone, front and side, before any clothes. Finish it: every garment is cut on this body.
 
@@ -163,6 +182,8 @@ fn shell(turn, y, k) {
 
 Give neighbors different layers `k`, widths and tones. Make each lock wide and flat, widest at a third of its length, thin at the tip.
 
+A band of shine follows the rings of a lock: with few rings along it, the band turns into steps. Give a lock with shine 20 or more.
+
 **Check** the outline in all views, then the fringe from close up. Some forty broad locks were enough for the mage.
 
 **Our mistakes**
@@ -203,7 +224,8 @@ Piping, prints and buckles sit on the **finished cloth**, through `edge`, `at` a
 - *"The outline crosses itself".* Trousers did it at the crotch, a mantle at the shoulder, a tunic over bust, waist and hip. One panel cannot lie
   flat on such a shape: split it with a seam, or cut a loose piece, as a flat ring for a mantle.
 - *A corset that slid down the back.* Nothing held it. Every garment needs a reason to stay: a pin, a strap, a belt.
-- *Anatomy printed through leather.* Stiff cloth bridges hollows: raise `taut` and `bend`.
+- *Anatomy printed through leather.* Stiff cloth bridges hollows: raise `taut` and `bend`. A bodice that is a shell, without one fold, is
+  better as a `garment` with `smooth` near 10 and seams laid on it.
 - *The layer below came through the chest.* It was complete under there. Remove what is covered.
 - *A hem that curled under.* Too narrow and too much friction. Widen the hem, lower `friction`, raise `bend`.
 
@@ -253,6 +275,11 @@ fn tight(points) { linspace(0, 354, 60).map(|a| { let d = vec3(sin(radians(a)), 
 
 Name materials by what they are (`hide`, `cloth`, `brass`). Leave the shine to `roughness` and `metallic`; do not paint light into the
 color, except on hair and face, where the drawing does. Two darks side by side need different values, or they merge.
+
+There is no transparency: a part is there or not. For gauze, glass or a glowing ribbon use a pale color, a lighter edge and gaps between
+strips, and say so in the answer.
+
+Compare colors in the even light of `likeness`. The dramatic picture for the end is made with `stage`, and is no evidence about colors.
 
 **Check** the `colors` of the likeness report, then look at the picture in gray: the figure must still read.
 
@@ -318,7 +345,7 @@ Start from the pelvis, then the chest late, then the head later still. Even a st
 ## Only one view
 
 - Measure what you see. For the side use proportions: head depth is 1.25 times its width, chest about 0.70 and hips 0.72 of their width.
-- For a three-quarter picture give its angle as the view, such as `view: "35,0"`, and compare in it. Widths are foreshortened: use the center line of face and buttons to find the angle.
+- For a three-quarter picture give its angle as the view, such as `view: "35,0"`, and compare in it. The angle is positive when the figure looks toward the left of the picture. Widths are foreshortened: use the center line of face and buttons to find the angle.
 - Depth is told by overlaps, folds and cast shadows. Straps that go around must come back at a sensible height.
 - Decide the back by function: how does it close, what holds the cape? Keep it simpler than the front, with the same materials.
 - Say in the answer which parts you invented. Show side and back, so the user can object early.

@@ -156,6 +156,13 @@ impl Object {
             return Err("lathe: needs at least 2 [radius, y] points with radius >= 0".into());
         }
         colors.expect_len(profile.len(), "lathe")?;
+        // Upward along the outside gives outward faces. A profile written downward is turned.
+        let around = |p: &[(f64, f64)]| p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| a.0 * b.1 - b.0 * a.1).sum::<f64>();
+        let (first, last) = (profile[0], profile[profile.len() - 1]);
+        // Close open ends along the axis, where they are filled or left open.
+        let mut closed = profile.to_vec();
+        closed.extend([(0.0, last.1), (0.0, first.1)]);
+        let down = around(&closed) < 0.0;
         let (mut v, mut c, mut rows) = (Vec::new(), Vec::new(), Vec::new());
         for (k, &(r, y)) in profile.iter().enumerate() {
             let n = if r <= 1e-6 { 1 } else { segs };
@@ -184,6 +191,9 @@ impl Object {
                 }
             }
         }
+        if down {
+            faces.iter_mut().for_each(|f| f.reverse());
+        }
         self.raw(&v, &faces, mat, &Colors::Each(c), place)
     }
 
@@ -211,7 +221,7 @@ impl Object {
         let (mut v, mut c) = (Vec::new(), Vec::new());
         let mut up: Option<Vec3> = None;
         for k in 0..n {
-            let d = unit(points[(k + 1).min(n - 1)] - points[k.saturating_sub(1)], "tube")?;
+            let d = unit(points[(k + 1).min(n - 1)] - points[k.saturating_sub(1)], "tube").map_err(|e| format!("{e}: points {} and {} of {n} are the same", k.saturating_sub(1), (k + 1).min(n - 1)))?;
             let r = up.unwrap_or(if d.y.abs() < 0.9 { Vec3::Y } else { Vec3::X });
             let mut u = d.cross(r);
             if u.length() < 1e-6 {

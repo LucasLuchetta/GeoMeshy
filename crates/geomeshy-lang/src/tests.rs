@@ -1168,3 +1168,30 @@ fn the_lesson_of_the_guide_builds_and_moves() {
     let (_, warnings) = load_model(&path).unwrap().asset.expect("objects").report();
     assert!(warnings.is_empty(), "{warnings:?}");
 }
+
+#[test]
+fn a_character_script_gets_what_it_expects() {
+    let m = run_model(r#"
+const MATERIALS = #{ m: #{ color: 0x4060c0 } };
+fn build() {
+    let h = human(#{ height: 1.7, aim: #{ thigh_l: [0.3, -1, 0.1] } });
+    // A pixel of the drawing looks at the body as it stands, and tells which skin that is.
+    let knee = h.joint("calf_l"); let q = h.posed_cast([knee.x, knee.y, 1], [0, 0, -1]);
+    if length(h.skin_point(q.rest).point - q.point) > 1e-6 || q.normal.z < 0.5 { throw "posed"; }
+    let o = object("o"); let glove = h.garment(|p, region| if region == "hand_l" { 1.0 } else { -1.0 }, #{ thickness: 0 }); o.mesh(glove, "m");
+    // A profile may be written from either end.
+    o.lathe([[0, 0], [0.1, 0], [0.1, 0.2], [0, 0.2]], "m", #{ at: [1, 0, 0] });
+    o.lathe([[0, 0.2], [0.1, 0.2], [0.1, 0], [0, 0]], "m", #{ at: [2, 0, 0] });
+    o
+}"#, None).unwrap().mesh;
+    let c = m.c[0];
+    assert!((c[2] / c[0] - 3.0).abs() < 1.5 && c[2] > 0.5, "the color of the material, not a gray one: {c:?}");
+    for f in m.f.iter().filter(|f| m.v[f[0] as usize].x > 0.8) {
+        let [a, b, c] = [0, 1, 2].map(|k| m.v[f[k] as usize]);
+        let axis = geomeshy_core::Vec3::new(if a.x > 1.5 { 2.0 } else { 1.0 }, 0.1, 0.0);
+        assert!((b - a).cross(c - a).dot((a + b + c) / 3.0 - axis) > 0.0, "inside out at {a:?}");
+    }
+    let e = run_model("fn build() { let q = [[1, 2], 3]; q[0].map(|p| p + q[1]); box(1, 1, 1) }", None).unwrap_err();
+    assert!(e.contains("copy it first"), "{e}");
+}
+

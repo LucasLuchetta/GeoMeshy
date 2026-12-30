@@ -299,6 +299,10 @@ pub(crate) fn explain(message: &str, pos: Position, src: &str) -> String {
             out += &format!("\n  {n} | {text}\n  {} | {caret}^", " ".repeat(n.len()));
         }
     }
+    if message.contains("Data race detected") {
+        out += "\n  a |...| function here reads the same variable that it is called on, as in q[0].map(|p| p + q[1]).\n  copy it first: let a = q[0]; let b = q[1]; a.map(|p| p + b)";
+        return out;
+    }
     let Some(call) = message.split_once("Function not found: ").map(|m| m.1) else {
         return out;
     };

@@ -75,6 +75,8 @@ struct View {
     name: String,
     image: String,
     mask: Option<String>,
+    /// Polygons in pixels around the figure, when the background is busy.
+    outline: Vec<Vec<[f64; 2]>>,
     /// Left, top, right, bottom in pixels of the image.
     region: Option<[f64; 4]>,
     ignore: Vec<[f64; 4]>,
@@ -102,21 +104,31 @@ pub fn drawing_of(reference: &Value, view: &str) -> Result<Drawing> {
 impl Reference {
     pub fn parse(v: &Value) -> Result<Reference> {
         let m = v.as_object().ok_or("REFERENCE must be a map")?;
-        keys(m, "key", &["image", "height", "views", "levels", "details", "hide", "tolerance"])?;
+        keys(m, "key", &["image", "mask", "height", "views", "levels", "details", "hide", "tolerance"])?;
         let num = |m: &Map<String, Value>, k: &str| m.get(k).map(|x| x.as_f64().ok_or_else(|| format!("REFERENCE: {k} must be a number"))).transpose();
         let text = |m: &Map<String, Value>, k: &str| m.get(k).map(|x| x.as_str().map(String::from).ok_or_else(|| format!("REFERENCE: {k} must be text"))).transpose();
         let height = num(m, "height")?.filter(|h| *h > 0.0).ok_or("REFERENCE needs height, the meters between floor and top")?;
-        let image = text(m, "image")?;
+        let (image, mask) = (text(m, "image")?, text(m, "mask")?);
         let mut views = Vec::new();
         for w in m.get("views").and_then(Value::as_array).ok_or("REFERENCE needs views, a list of maps")? {
             let w = w.as_object().ok_or("REFERENCE: a view must be a map")?;
-            keys(w, "view option", &["view", "image", "mask", "box", "ignore", "center", "floor", "top", "height"])?;
+            keys(w, "view option", &["view", "image", "mask", "outline", "box", "ignore", "center", "floor", "top", "height"])?;
             let name = text(w, "view")?.ok_or("REFERENCE: a view needs view, such as \"front\"")?;
             let need = |k: &str| num(w, k)?.ok_or_else(|| format!("REFERENCE: view {name} needs {k}, in pixels; center is the column of the body axis, floor and top are rows"));
             let drawing = Drawing::new(&name, need("center")?, need("floor")?, need("top")?, num(w, "height")?.unwrap_or(height), Vec3::ZERO)?;
             views.push(View {
                 image: text(w, "image")?.or(image.clone()).ok_or("REFERENCE needs image, a PNG or JPEG next to the script")?,
-                mask: text(w, "mask")?,
+                mask: text(w, "mask")?.or(mask.clone()),
+                outline: match w.get("outline").and_then(Value::as_array) {
+                    None if w.contains_key("outline") => return Err("REFERENCE: outline is a list of points [x, y], or a list of such lists".into()),
+                    None => Vec::new(),
+                    // One polygon may stand alone.
+                    Some(l) => {
+                        let one = l.first().and_then(|p| p.get(0)).is_some_and(Value::is_number);
+                        let lists = if one { vec![l] } else { l.iter().filter_map(Value::as_array).collect() };
+                        lists.into_iter().map(|p| p.iter().map(|q| numbers(q, "outline point")).collect()).collect::<Result<_>>()?
+                    }
+                },
                 region: w.get("box").map(|b| numbers(b, "box")).transpose()?,
                 ignore: match w.get("ignore") {
                     None => Vec::new(),
@@ -212,7 +224,20 @@ fn figure(im: &Image, tolerance: f64) -> Vec<bool> {
     }
     let mut mask: Vec<bool> = ground.iter().map(Option::is_none).collect();
     let all = mask.iter().filter(|m| **m).count();
-    for hole in regions(w, h, |i| mask[i] && far(im.px[i], base) < 0.3 * tolerance) {
+    // What is left compares with the background nearest to it.
+    let (mut near, mut k) = (ground, 0);
+    while k < list.len() {
+        let i = list[k];
+        k += 1;
+        let x = i % w;
+        for (ok, j) in [(x > 0, i.wrapping_sub(1)), (x + 1 < w, i + 1), (i >= w, i.wrapping_sub(w)), (i + w < w * h, i + w)] {
+            if ok && near[j].is_none() {
+                near[j] = near[i];
+                list.push(j);
+            }
+        }
+    }
+    for hole in regions(w, h, |i| mask[i] && (far(im.px[i], base) < 0.3 * tolerance || near[i].is_some_and(|n| far(im.px[i], n) < 0.5 * tolerance))) {
         if hole.len() * 400 > all {
             hole.into_iter().for_each(|i| mask[i] = false);
         }
@@ -492,6 +517,13 @@ pub fn compare(mesh: &Mesh, style: Style, reference: &Value, find: &dyn Fn(&str)
                     }
                     m.crop(x0, y0, w, h).luma8().into_iter().map(|l| l >= 128).collect()
                 }
+                None if !v.outline.is_empty() => (0..w * h).map(|i| {
+                    let (x, y) = ((i % w + x0) as f64 + 0.5, (i / w + y0) as f64 + 0.5);
+                    v.outline.iter().any(|p| (0..p.len()).filter(|&k| {
+                        let (a, b) = (p[k], p[(k + 1) % p.len()]);
+                        (a[1] > y) != (b[1] > y) && x < a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1])
+                    }).count() % 2 == 1)
+                }).collect(),
                 None => {
                     let mut cut = picture.crop(x0, y0, w, h);
                     let paper = if solid.is_some() { [1.0; 3] } else { cut.px[0] };
@@ -512,7 +544,7 @@ pub fn compare(mesh: &Mesh, style: Style, reference: &Value, find: &dyn Fn(&str)
             let part: Vec<bool> = part;
             let share = part.iter().filter(|m| **m).count() as f64 / part.len() as f64;
             if !(0.01..0.92).contains(&share) {
-                notes.push(format!("the figure covers {:.0}% of the box: the background was not told apart. Give a tighter box, tolerance (now {}) or a mask image", share * 100.0, r.tolerance));
+                notes.push(format!("the figure covers {:.0}% of the box: the background was not told apart. Give a tighter box, tolerance (now {}), an outline or a mask image", share * 100.0, r.tolerance));
             }
             let rows: Vec<usize> = (0..h).filter(|y| part[y * w..(y + 1) * w].iter().filter(|m| **m).count() > 1).collect();
             if let (Some(a), Some(b)) = (rows.first(), rows.last()) {
@@ -775,6 +807,11 @@ mod tests {
         assert!((arm["reference"][1].as_f64().unwrap() - 0.5).abs() < 0.01 && (arm["model"][1].as_f64().unwrap() - 0.2).abs() < 0.01);
         assert_eq!(v["colors"][0]["part"], "post");
         assert!(dir.join("out/front.png").exists() && dir.join("out/details_1.png").exists());
+        // On a busy background, polygons in pixels say where the figure is.
+        let drawn = json!({ "image": "ref.png", "height": 2.0, "views": [{ "view": "front", "center": 200, "floor": 440, "top": 40,
+            "outline": [[[160, 40], [240, 40], [240, 440], [160, 440]]] }] });
+        let r = compare(&post, Style::Studio, &drawn, &find, &dir.join("out"), None).unwrap();
+        assert!(r["views"][0]["overlap"].as_f64().unwrap() > 0.99, "{r}");
         let bad = |v: Value| compare(&post, Style::Studio, &v, &find, &dir, None).unwrap_err();
         assert!(bad(json!({ "image": "ref.png", "height": 2.0, "views": [{ "view": "front", "center": 200, "floor": 440 }] })).contains("needs top"));
         assert!(bad(json!({ "image": "ref.png", "height": 2.0, "view": [] })).contains("unknown key"));

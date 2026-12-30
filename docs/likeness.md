@@ -25,8 +25,9 @@ const REFERENCE = #{
 | `center` | Column of the body axis: between the feet, or through the ankle from the side |
 | `floor`, `top` | Rows of the sole and of the crown of the head. Leave out horns, raised hair and hats |
 | `box` | `[left, top, right, bottom]` around this figure alone |
+| `outline` | On a busy background: a polygon `[[x, y], ...]` around the figure, or a list of them. Everything else is background |
 | `ignore` | Boxes to paint out: labels, props, a second figure |
-| `image`, `height`, `mask` | For one view, when it has its own file or scale. A mask is white on the figure |
+| `image`, `height`, `mask` | For one view, when it has its own file or scale. A mask is an image of the same size, white on the figure |
 | `levels` | Lines to draw and measure, in meters. Use the ones of `human` |
 | `details` | Close-ups: middle and width in pixels, and `view` when it is not the first. Give face, hands, feet and every junction |
 | `hide` | Model parts that the reference does not show |

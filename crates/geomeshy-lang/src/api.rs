@@ -1919,8 +1919,16 @@ fn register_human(e: &mut Engine) {
     e.register_fn("skin_point", |h: &mut Human, rest: Dynamic| -> Res<Map> {
         Ok(spot(serr(h.nearest(pt(&rest)?))?))
     });
+    // Ray in the REST pose, result #{ point, normal } on the posed body. For a ray at the body as it stands: posed_cast.
     e.register_fn("skin_cast", |h: &mut Human, from: Dynamic, direction: Dynamic| -> Res<Map> {
         Ok(spot(serr(h.cast(pt(&from)?, pt(&direction)?))?))
+    });
+    // Ray at the body as it stands, such as from a pixel of the drawing: #{ point, normal, rest }.
+    e.register_fn("posed_cast", |h: &mut Human, from: Dynamic, direction: Dynamic| -> Res<Map> {
+        let (s, rest) = serr(h.posed_cast(pt(&from)?, pt(&direction)?))?;
+        let mut m = spot(s);
+        m.insert("rest".into(), Dynamic::from(rest));
+        Ok(m)
     });
     // Rest point where a ray from inside the body, usually a bone, leaves the skin.
     e.register_fn("rest_around", |h: &mut Human, center: Dynamic, direction: Dynamic| -> Res<Vec3> {
@@ -1936,9 +1944,9 @@ fn register_human(e: &mut Engine) {
             _ => err(format!("side is \"l\" or \"r\", not \"{side}\"")),
         }
     }
-    // Rest skin by angle and height. Angles: 0 front, 90 her left, 180 back.
+    // Rest skin by angle and height. Angles: 0 front, 90 her left, 180 back, around the middle between belly and back.
     e.register_fn("rest_trunk", |h: &mut Human, angle: Dynamic, y: Dynamic| -> Res<Vec3> { serr(h.rest_trunk(num(&angle)?, num(&y)?)) });
-    // side "l" or "r". Angles: 0 front, 90 outside, 180 back, -90 inside.
+    // side "l" or "r". Angles: 0 front, 90 outside, 180 back, -90 inside, around the bone, which is not the middle of the calf.
     e.register_fn("rest_leg", |h: &mut Human, side: &str, angle: Dynamic, y: Dynamic| -> Res<Vec3> {
         serr(h.rest_leg(left(side)?, num(&angle)?, num(&y)?))
     });
@@ -1957,7 +1965,7 @@ fn register_human(e: &mut Engine) {
     );
     // inside(rest_point, region) > 0 keeps the cloth; gap is meters or a function like inside.
     e.register_fn("garment", |ctx: NativeCallContext, h: &mut Human, inside: FnPtr, o: Map| -> Res<Mesh> {
-        let mut shell = Shell { thickness: 0.003, smooth: 2, color: DEFAULT_COLOR };
+        let mut shell = Shell { thickness: 0.003, smooth: 2, color: [1.0; 3] };
         let mut gap = Dynamic::from_float(0.004);
         for (k, v) in &o {
             match k.as_str() {
