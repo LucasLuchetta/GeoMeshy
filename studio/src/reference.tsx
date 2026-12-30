@@ -236,7 +236,7 @@ export function Calibrate(p: { project: string; asset: Asset; version: Version; 
           </div>
           <p class="hint steady" role="status">{t(`markText.${tool}`)}</p>
           <div class="calibrate" onPointerDown={down} onPointerMove={move} onPointerUp={() => (drag.current = null)}>
-            <Picture image={image} />
+            <Picture image={image} name={file?.name ?? known ?? ""} />
             {box && <span class="area" style={{ left: at(box[0], image.naturalWidth), top: at(box[1], image.naturalHeight), width: at(box[2] - box[0], image.naturalWidth), height: at(box[3] - box[1], image.naturalHeight) }} />}
             {marks.top !== null && <span class="line" style={{ top: at(marks.top, image.naturalHeight) }}>{t("mark.top")}</span>}
             {marks.floor !== null && <span class="line" style={{ top: at(marks.floor, image.naturalHeight) }}>{t("mark.floor")}</span>}
@@ -260,12 +260,12 @@ export function Calibrate(p: { project: string; asset: Asset; version: Version; 
 }
 
 /** Drawn on a canvas: its address was already given back. */
-function Picture({ image }: { image: HTMLImageElement }) {
+function Picture({ image, name }: { image: HTMLImageElement; name: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const c = ref.current!;
     [c.width, c.height] = [image.naturalWidth, image.naturalHeight];
     c.getContext("2d")!.drawImage(image, 0, 0);
   }, [image]);
-  return <canvas ref={ref} />;
+  return <canvas ref={ref} title={name} />;
 }

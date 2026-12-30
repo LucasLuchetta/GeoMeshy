@@ -153,10 +153,11 @@ try {
     }
     const d = page.getByRole("dialog");
     await d.getByRole("button", { name: "Side" }).click();
-    await d.locator("input[type=file]").setInputFiles(path.join(repo, "examples/sweater/reference.jpg"));
+    await d.locator("input[type=file]").setInputFiles({ name: "side.jpg", mimeType: "image/jpeg", buffer: fs.readFileSync(path.join(repo, "examples/sweater/reference.jpg")) });
     const picture = d.locator(".calibrate");
     await picture.waitFor();
-    await page.waitForFunction(() => document.querySelector(".calibrate canvas").width > 1000);
+    // The picture of before stays until the new one is read, and marks made on it are dropped.
+    await d.getByTitle("side.jpg").waitFor();
     const b = await picture.boundingBox();
     // Top, floor and middle, one after the other without choosing again.
     for (const [x, y] of [[0.5, 0.1], [0.5, 0.95], [0.53, 0.5]]) await page.mouse.click(b.x + b.width * x, b.y + b.height * y);
