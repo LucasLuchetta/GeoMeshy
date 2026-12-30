@@ -2,6 +2,7 @@
 use crate::api::{num, pt};
 use crate::{asset, to_json};
 use geomeshy_human::Human;
+use geomeshy_mesh::rig::hand::Hand;
 use geomeshy_mesh::rig::{AnimationClip, Chain, Foot, Influence, Moment, Skin};
 use rhai::{Array, Dynamic, Engine, EvalAltResult, FnPtr, Map, NativeCallContext};
 use std::collections::BTreeMap;
@@ -123,6 +124,22 @@ fn foot(v: &Dynamic) -> Res<Foot> {
     Ok(f)
 }
 
+/// #{ fingers, palm, curl, spread, hold }
+pub(crate) fn hand(v: &Dynamic) -> Res<Hand> {
+    let mut h = Hand::default();
+    for (k, v) in &map(v, "a hand")? {
+        match k.as_str() {
+            "fingers" => h.fingers = pt(v)?,
+            "palm" => h.palm = pt(v)?,
+            "curl" => h.curl = num(v)?,
+            "spread" => h.spread = num(v)?,
+            "hold" => h.hold = Some(num(v)?),
+            other => return Err(unknown("hand", other, "fingers, palm, curl, spread or hold")),
+        }
+    }
+    Ok(h)
+}
+
 fn moment(v: Dynamic) -> Res<Moment> {
     let mut m = Moment::default();
     for (k, v) in &map(&v, "perform: the result of each moment")? {
@@ -138,8 +155,10 @@ fn moment(v: Dynamic) -> Res<Moment> {
             },
             "foot_l" => m.feet[0] = Some(foot(v)?),
             "foot_r" => m.feet[1] = Some(foot(v)?),
+            "hand_l" => m.hands[0] = Some(hand(v)?),
+            "hand_r" => m.hands[1] = Some(hand(v)?),
             "wind" => m.wind = pt(v)?,
-            other => return Err(unknown("perform", other, "turn, aim, move, foot_l, foot_r or wind")),
+            other => return Err(unknown("perform", other, "turn, aim, move, hand_l, hand_r, foot_l, foot_r or wind")),
         }
     }
     Ok(m)

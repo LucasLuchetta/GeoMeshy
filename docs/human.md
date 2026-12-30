@@ -23,8 +23,29 @@ let trousers = h.garment(|p, region| if region == "torso" || region.starts_with(
 | `smooth` | Passes that melt muscle relief into clean anime volumes; about 150. Hands, feet and head keep theirs |
 | Any name of `human_shapes()` | -1 to 1, up to 1.5 to exaggerate; 0 is an average woman. `male: 1` is an average man |
 | `aim` | Bone to world direction. The easy way to pose limbs |
+| `hand_l`, `hand_r` | `#{ fingers, palm, curl, spread, hold }`: see [hands](#hands) |
 | `twist` | Bone to degrees around itself, spread along the bone: turn a palm with `lowerarm_*` |
 | `pose` | Bone to `[x, y, z]` degrees in world axes, after `aim` and `twist` |
+
+## Hands
+
+Never pose fingers one by one. Say where the **fingers** and the **palm** look, as two directions, and the
+engine turns the hand, rolls the forearm and bends the fingers.
+
+- `curl` 0 is flat, 0.25 relaxed, 1 a fist. `spread` 1 is natural, 0 closed.
+- `hold: radius` closes the hand on a bar. `h.grip("hand_r")` then returns `#{ at, up, palm }`: put the staff or
+  sword there, along `up`. Without `hold` it is the middle of the palm, for a flame or a cup.
+
+```rhai
+let h = human(#{ aim: #{ lowerarm_r: [-0.7, -0.2, 0.6] },
+    hand_r: #{ fingers: [-0.8, -0.1, 0.6], palm: [0.6, 0, 0.8], hold: 0.016 },
+    hand_l: #{ fingers: [0.8, 0.2, 0.5], palm: [0, 1, 0], curl: 0.2 } });
+let g = h.grip("hand_r");
+staff.sweep([g.at - g.up * 0.6, g.at + g.up * 0.9], [0.016, 0.016], "wood");
+```
+
+Look at every hand up close before going on. A palm that faces away and fingers that enter what they hold
+are invisible in a full body picture and the first thing people notice.
 
 `_l` is the character's left, at +X. `human_bones()` lists the bones.
 
@@ -46,6 +67,8 @@ positions for cuts; `joint(bone)` gives posed ones, to place props.
 - Regions: `head` (with the neck), `torso`, `arm_l/r`, `hand_l/r`, `leg_l/r`, `foot_l/r`. They change
   abruptly, so use them only to exclude far parts; an edge that crosses two regions needs one formula.
 - `section(center, normal, samples)`: closed path of a belt, strap or cuff, with normals.
+- `rest_trunk(angle, y)`, `rest_leg(side, angle, y)`, `rest_arm(side, angle, along)`: rest points by angle around
+  a part (0 front, 90 outside) and height, or 0 shoulder to 2 wrist. Draft panels and place trims with them.
 - `skin_cast(from, direction)` and `skin_point(p)`: a posed point and normal, for seams and buckles.
 - Keep only the visible skin: `garment` with `gap: 0, thickness: 0`. Nothing can poke through then.
 - `human_skin(color)` returns a `Skin` in the rest pose for `build_skin()` and `geomeshy skin`.
@@ -70,6 +93,7 @@ shape to 1 for cloth. Give tails a `drag` above 5, or they whip.
 
 - `turn`: bone to degrees around X, Y, Z, added to the built pose. `aim`: bone to direction.
 - `move`: bone to meters. Move the `pelvis`; the feet stay where `foot_l` and `foot_r` put them.
+- `hand_l`, `hand_r`: the same map as in `human`, seen from the root. Blend the directions between poses.
 - `foot_l`, `foot_r`: `#{ at, pitch, yaw }` from the built place. A positive `pitch` lifts the heel.
 - `wind`: acceleration for the chains.
 

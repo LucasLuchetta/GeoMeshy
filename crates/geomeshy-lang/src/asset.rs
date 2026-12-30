@@ -141,6 +141,13 @@ impl<'a> Opts<'a> {
             Ok(Colors::Each(a.iter().map(rgb).collect::<Res<_>>()?))
         })
     }
+    fn facing(&self) -> Res<Facing> {
+        let mut facing = Facing::Keep;
+        for (k, f) in [("away", Facing::AwayFrom as fn(Vec3) -> Facing), ("toward", Facing::Toward), ("along", Facing::Along)] {
+            facing = self.with(k, facing, |d| Ok(f(pt(d)?)))?;
+        }
+        Ok(facing)
+    }
     fn place(&self, at: Vec3) -> Res<Place> {
         Ok(Place {
             at: self.with("at", at, pt)?,
@@ -148,6 +155,44 @@ impl<'a> Opts<'a> {
             flat: self.flag("flat", false)?,
             flip: self.flag("flip", false)?,
         })
+    }
+}
+
+/// Pixels of one view of a reference, to meters.
+#[derive(Clone, Copy)]
+struct Drawing {
+    /// 0 front, 1 back, 2 side.
+    view: usize,
+    center: f64,
+    floor: f64,
+    scale: f64,
+    origin: Vec3,
+}
+
+impl Drawing {
+    fn new(view: &str, s: &Opts) -> Res<Drawing> {
+        let Some(view) = ["front", "back", "side"].iter().position(|v| *v == view) else {
+            return err(format!("drawing: view is front, back or side, not \"{view}\""));
+        };
+        for k in ["center", "floor", "top", "height"] {
+            if s.get(k).is_none() {
+                return err(format!("drawing: needs {k}; center is the pixel column of the axis, floor and top are pixel rows, height is the meters between them"));
+            }
+        }
+        let floor = s.num("floor", 0.0)?;
+        let scale = s.num("height", 1.0)? / (floor - s.num("top", 0.0)?);
+        if !(scale.is_finite() && scale > 0.0) {
+            return err("drawing: floor must be a row below top, and height above 0");
+        }
+        Ok(Drawing { view, center: s.num("center", 0.0)?, floor, scale, origin: s.with("origin", Vec3::ZERO, pt)? })
+    }
+    fn at(&self, x: f64, y: f64, depth: f64) -> Vec3 {
+        let (a, y) = ((x - self.center) * self.scale, (self.floor - y) * self.scale);
+        self.origin + match self.view {
+            0 => Vec3::new(a, y, depth),
+            1 => Vec3::new(-a, y, depth),
+            _ => Vec3::new(depth, y, -a),
+        }
     }
 }
 
@@ -244,6 +289,23 @@ pub fn register_asset(e: &mut Engine) {
         ]))
     });
 
+    // Rotation that turns local Y to `up` and local Z toward `front`: places a part on a surface.
+    e.register_fn("facing", |up: Dynamic, front: Dynamic| -> Res<Mat3> { ok(asset::facing(pt(&up)?, pt(&front)?)) });
+    e.register_fn("smooth_path", |points: Dynamic, passes: INT| -> Res<Array> {
+        let p = list(&points, "smooth_path", pt)?;
+        Ok(asset::smooth_path(&p, passes.clamp(0, 1000) as usize).into_iter().map(Dynamic::from).collect())
+    });
+    // Reads a flat view of a reference in pixels. view: front, back or side (seen from +X).
+    e.register_type_with_name::<Drawing>("Drawing");
+    e.register_fn("drawing", |view: &str, options: Map| -> Res<Drawing> {
+        Drawing::new(view, &Opts::only("drawing", &options, &["center", "floor", "top", "height", "origin"])?)
+    });
+    e.register_fn("at", |d: &mut Drawing, x: Dynamic, y: Dynamic| -> Res<Vec3> { Ok(d.at(num(&x)?, num(&y)?, 0.0)) });
+    // depth: the coordinate the view does not show, x for side and z for the others
+    e.register_fn("at", |d: &mut Drawing, x: Dynamic, y: Dynamic, depth: Dynamic| -> Res<Vec3> {
+        Ok(d.at(num(&x)?, num(&y)?, num(&depth)?))
+    });
+    e.register_fn("size", |d: &mut Drawing, pixels: Dynamic| -> Res<f64> { Ok(num(&pixels)? * d.scale) });
     e.register_type_with_name::<Handle>("Object");
     e.register_fn("object", |name: &str| -> Res<Handle> {
         Ok(Rc::new(RefCell::new(ok(Object::new(name))?)))
@@ -286,6 +348,33 @@ pub fn register_asset(e: &mut Engine) {
         ok(o.borrow_mut().tube(&list(&points, "tube", pt)?, &radii(&radius)?, material, &s.colors()?,
             s.count("segs", 8)?, s.flag("cap", true)?, &s.place(Vec3::ZERO)?))
     });
+    // Skin over a path. sizes: half widths [side, front], one or one per point; front: direction
+    // the second one looks to; square below 1 makes it boxier.
+    part!("sweep", |o, path: Dynamic, sizes: Dynamic, material: &str; m| {
+        let s = Opts::new("sweep", m, &["front", "segs", "square", "cap"])?;
+        let sizes = pair(&sizes).map(|p| vec![p]).or_else(|_| list(&sizes, "sweep sizes", pair))?;
+        ok(o.borrow_mut().sweep(&list(&path, "sweep", pt)?, &sizes, material, &s.colors()?, s.with("front", Vec3::Z, pt)?,
+            s.count("segs", 14)?, s.num("square", 1.0)?, s.flag("cap", true)?, &s.place(Vec3::ZERO)?))
+    });
+    // Closed tube through rings of points; colors: one, one per ring or one per point.
+    part!("rings", |o, rows: Dynamic, material: &str; m| {
+        let s = Opts::new("rings", m, &["cap"])?;
+        ok(o.borrow_mut().rings(&list(&rows, "rings", |r| list(r, "ring", pt))?, material, &s.colors()?, s.flag("cap", true)?,
+            &s.place(Vec3::ZERO)?))
+    });
+    // Belt or band lying on a surface; path and normals as section() gives them.
+    part!("strap", |o, path: Dynamic, normals: Dynamic, width: Dynamic, thickness: Dynamic, material: &str; m| {
+        let s = Opts::new("strap", m, &["gap", "closed"])?;
+        let normals = pt(&normals).map(|n| vec![n]).or_else(|_| list(&normals, "strap normals", pt))?;
+        ok(o.borrow_mut().strap(&list(&path, "strap", pt)?, &normals, num(&width)?, num(&thickness)?, material, &s.colors()?,
+            s.num("gap", 0.0)?, s.flag("closed", false)?, &s.place(Vec3::ZERO)?))
+    });
+    // Armor plate or stiff leather: rows of its outer face; away, toward or along say which side that is.
+    part!("sheet", |o, rows: Dynamic, thickness: Dynamic, material: &str; m| {
+        let s = Opts::new("sheet", m, &["away", "toward", "along", "lining"])?;
+        ok(o.borrow_mut().sheet(&list(&rows, "sheet", |r| list(r, "sheet row", pt))?, num(&thickness)?, material, &s.colors()?,
+            s.with("lining", None, |d| rgb(d).map(Some))?, s.facing()?, &s.place(Vec3::ZERO)?))
+    });
     part!("plate", |o, outline: Dynamic, depth: Dynamic, material: &str; m| {
         let s = Opts::new("plate", m, &["bevel"])?;
         let p: Vec<[f64; 2]> = list(&outline, "plate", pair)?.into_iter().map(|(a, b)| [a, b]).collect();
@@ -310,11 +399,7 @@ pub fn register_asset(e: &mut Engine) {
     });
     part!("grid", |o, rows: Dynamic, material: &str; m| {
         let s = Opts::new("grid", m, &["away", "toward", "along"])?;
-        let mut facing = Facing::Keep;
-        for (k, f) in [("away", Facing::AwayFrom as fn(Vec3) -> Facing), ("toward", Facing::Toward), ("along", Facing::Along)] {
-            facing = s.with(k, facing, |d| Ok(f(pt(d)?)))?;
-        }
-        ok(o.borrow_mut().grid(&list(&rows, "grid", |r| list(r, "grid row", pt))?, material, &s.colors()?, facing,
+        ok(o.borrow_mut().grid(&list(&rows, "grid", |r| list(r, "grid row", pt))?, material, &s.colors()?, s.facing()?,
             &s.place(Vec3::ZERO)?))
     });
     e.register_fn("mesh", |o: &mut Handle, mesh: Mesh, material: &str| -> Res<()> {

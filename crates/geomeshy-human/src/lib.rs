@@ -7,6 +7,8 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
 use geomeshy_core::{Mat3, Rgb, Vec3};
+use geomeshy_mesh::rig::hand::{spin_around, FINGERS};
+pub use geomeshy_mesh::rig::hand::Hand;
 use geomeshy_mesh::rig::{Influence, Rig, Skin};
 use geomeshy_mesh::sewing::Draft;
 use geomeshy_mesh::spatial::Bvh;
@@ -27,6 +29,15 @@ pub enum Turn {
     /// Spin around the bone itself, degrees. The skin turns gradually along the bone and
     /// what hangs from it turns fully, as a forearm does, so the wrist keeps its volume.
     Twist(f64),
+}
+
+/// The bar a hand closes on, on the posed body, or the middle of an open palm.
+#[derive(Clone, Copy, Debug)]
+pub struct Grip {
+    pub at: Vec3,
+    /// Along the bar, toward the thumb.
+    pub up: Vec3,
+    pub palm: Vec3,
 }
 
 /// Landmarks for `Options::levels`, from the floor up.
@@ -56,11 +67,13 @@ pub struct Options {
     pub leg: Vec<[f64; 5]>,
     /// Applied in order; several turns of one bone add up.
     pub pose: Vec<(String, Turn)>,
+    /// Left and right hand; the forearm twists by itself to follow.
+    pub hands: [Option<Hand>; 2],
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { shapes: BTreeMap::new(), height: None, legs: 1.0, head: 1.0, smooth: 0, levels: BTreeMap::new(), trunk: Vec::new(), leg: Vec::new(), pose: Vec::new() }
+        Options { shapes: BTreeMap::new(), height: None, legs: 1.0, head: 1.0, smooth: 0, levels: BTreeMap::new(), trunk: Vec::new(), leg: Vec::new(), pose: Vec::new(), hands: [None; 2] }
     }
 }
 
@@ -83,6 +96,7 @@ pub struct Body {
     rest_bones: Vec<(Vec3, Vec3)>,
     bones: Vec<(Vec3, Vec3)>,
     rotations: Vec<Mat3>,
+    grips: [Option<Grip>; 2],
     index: OnceLock<Bvh>,
 }
 
@@ -490,20 +504,39 @@ impl Human {
             bones: ends.clone(),
             rest_bones: ends,
             rotations: vec![identity(); b.bones.len()],
+            grips: [None; 2],
             index: OnceLock::new(),
         };
-        if !o.pose.is_empty() {
-            h.pose(&o.pose)?;
+        if !o.pose.is_empty() || o.hands.iter().any(Option::is_some) {
+            h.pose(&o.pose, &o.hands)?;
         }
         Ok(Human(Arc::new(h)))
     }
 }
 
 impl Body {
-    fn pose(&mut self, turns: &[(String, Turn)]) -> Result<()> {
+    fn pose(&mut self, turns: &[(String, Turn)], hands: &[Option<Hand>; 2]) -> Result<()> {
         let b = base();
         let turns = turns.iter().map(|(n, t)| Ok((bone(n)?, *t))).collect::<Result<Vec<_>>>()?;
         let mut spin = vec![0.0; b.bones.len()];
+        // Rotation of a whole hand, and direction of each finger bone.
+        let (mut whole, mut point, mut solved) = (HashMap::new(), HashMap::new(), [None; 2]);
+        for (s, side) in ["l", "r"].into_iter().enumerate() {
+            let Some(hand) = &hands[s] else { continue };
+            let mut ids = [[0; 3]; 5];
+            for (f, row) in FINGERS.iter().zip(&mut ids) {
+                for (k, id) in row.iter_mut().enumerate() {
+                    *id = bone(&format!("{f}_0{}_{side}", k + 1))?;
+                }
+            }
+            let e = &self.rest_bones;
+            let joints = ids.map(|r| [e[r[0]].0, e[r[1]].0, e[r[2]].0, e[r[2]].1]);
+            let wrist = bone(&format!("hand_{side}"))?;
+            let p = hand.solve(side == "l", e[wrist].0, &joints)?;
+            whole.insert(wrist, p.turn);
+            point.extend(ids.iter().flatten().copied().zip(p.bones.iter().flatten().copied()));
+            solved[s] = Some((wrist, p));
+        }
         for (i, bone) in b.bones.iter().enumerate() {
             let (origin, tip) = self.rest_bones[i];
             let (mut r, at) = match bone.parent {
@@ -527,8 +560,22 @@ impl Body {
                     Turn::Aim(_) => return Err(format!("human: {} needs a direction to aim at", bone.name)),
                 };
             }
+            if let Some(turn) = whole.get(&i) {
+                r = *turn;
+            } else if let Some(d) = point.get(&i) {
+                r = shortest(r.mul_vec(tip - origin).normalize(), *d).mul_mat(&r);
+            } else if let Some(turn) = whole.iter().find(|(h, _)| b.bones[**h].parent == Some(i)).map(|x| x.1) {
+                let axis = r.mul_vec(tip - origin).normalize();
+                let back = Mat3(std::array::from_fn(|i| std::array::from_fn(|j| r.0[j][i])));
+                let a = spin_around(axis, &turn.mul_mat(&back));
+                spin[i] += a;
+                r = about(axis, a).mul_mat(&r);
+            }
             self.rotations[i] = r;
             self.bones[i] = (at, at + r.mul_vec(tip - origin));
+        }
+        for (grip, s) in self.grips.iter_mut().zip(solved) {
+            *grip = s.map(|(wrist, p)| Grip { at: self.bones[wrist].0 + p.at - self.rest_bones[wrist].0, up: p.up, palm: p.palm });
         }
         for (i, q) in self.posed.iter_mut().enumerate() {
             *q = b.weights[i].iter().filter(|x| x.1 > 0.0).fold(Vec3::ZERO, |s, &(j, w)| {
@@ -577,6 +624,52 @@ impl Body {
     pub fn joint(&self, name: &str, rest: bool) -> Result<Vec3> {
         let i = bone(name)?;
         Ok(if rest { self.rest_bones[i].0 } else { self.bones[i].0 })
+    }
+
+    /// What `Options::hands` holds; `hand` is hand_l or hand_r.
+    pub fn grip(&self, hand: &str) -> Result<Grip> {
+        let i = match hand {
+            "hand_l" => 0,
+            "hand_r" => 1,
+            _ => return Err(format!("grip: use hand_l or hand_r, not \"{hand}\"")),
+        };
+        self.grips[i].ok_or(format!("grip: give {hand} to human() first"))
+    }
+
+    /// Rest skin around the trunk at height `y`. Angles: 0 front, 90 her left, 180 back.
+    pub fn rest_trunk(&self, angle: f64, y: f64) -> Result<Vec3> {
+        let z = |s: f64| Ok::<_, String>(self.land(Vec3::new(0.0, y, s), Vec3::Z * -s)?.z);
+        let (s, c) = angle.to_radians().sin_cos();
+        // The axis runs halfway between belly and back.
+        self.around(Vec3::new(0.0, y, (z(1.0)? + z(-1.0)?) * 0.5), Vec3::new(s, 0.0, c))
+    }
+
+    /// Rest skin around a leg at height `y`. Angles: 0 front, 90 outside, 180 back, -90 inside.
+    pub fn rest_leg(&self, left: bool, angle: f64, y: f64) -> Result<Vec3> {
+        let side = if left { "l" } else { "r" };
+        let j = |n: &str| self.joint(&format!("{n}_{side}"), true);
+        let (hip, knee, ankle) = (j("thigh")?, j("calf")?, j("foot")?);
+        let (a, b) = if y > knee.y { (knee, hip) } else { (ankle, knee) };
+        let c = a + (b - a) * ((y - a.y) / (b.y - a.y));
+        let (s, k) = angle.to_radians().sin_cos();
+        self.around(Vec3::new(c.x, y, c.z), Vec3::new(if left { s } else { -s }, 0.0, k))
+    }
+
+    /// Rest skin around an arm. `t`: 0 shoulder, 1 elbow, 2 wrist. Angles: 0 front, 90 outside
+    /// and up, 180 back, -90 inside and down.
+    pub fn rest_arm(&self, left: bool, angle: f64, t: f64) -> Result<Vec3> {
+        let j = |n: &str| self.joint(&format!("{n}_{}", if left { "l" } else { "r" }), true);
+        let (shoulder, elbow, wrist) = (j("upperarm")?, j("lowerarm")?, j("hand")?);
+        let (upper, lower) = (elbow - shoulder, wrist - elbow);
+        let c = if t < 1.0 { shoulder + upper * t } else { elbow + lower * (t - 1.0) };
+        // The ring turns gradually at the elbow.
+        let k = ((t - 0.85) / 0.30).clamp(0.0, 1.0);
+        let k = k * k * (3.0 - 2.0 * k);
+        let d = (upper.normalize() * (1.0 - k) + lower.normalize() * k).normalize();
+        let front = (Vec3::Z - d * d.z).normalize();
+        let up = d.cross(front) * if left { -1.0 } else { 1.0 };
+        let (s, q) = angle.to_radians().sin_cos();
+        self.around(c, front * q + up * s)
     }
 
     /// Turn a direction with a bone, from the rest pose to the current one.

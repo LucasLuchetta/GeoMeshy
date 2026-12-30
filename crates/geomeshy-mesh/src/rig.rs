@@ -1,6 +1,7 @@
 //! Anatomy-independent rigid bone hierarchy and four-influence skinning.
 //! Rest axes are world-aligned; pose rotations are local relative to the parent.
 mod animation;
+pub mod hand;
 mod motion;
 pub use motion::{Chain,Foot,Moment};
 pub use animation::{AnimationClip,Interpolation,IkResult};

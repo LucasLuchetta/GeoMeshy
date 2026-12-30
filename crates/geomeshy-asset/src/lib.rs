@@ -16,10 +16,12 @@ mod glb;
 pub mod noise;
 mod parts;
 mod polygon;
+mod surface;
 
 pub use bake::{bake, bake_all, to_linear, to_srgb, Baked};
 pub use glb::{to_glb, Material};
 pub use parts::*;
+pub use surface::{facing, smooth_path};
 
 pub type Result<T> = std::result::Result<T, String>;
 

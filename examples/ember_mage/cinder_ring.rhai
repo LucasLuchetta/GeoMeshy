@@ -66,7 +66,7 @@ fn ring() {
     }
     for q in [[122, 128, 0.10], [131, 136, 0.24], [219, 224, 0.16], [227, 230, 0.34]] { block.call(q[0], q[1], r + q[2] - 0.05, r + q[2] + 0.12, 0.08, "carved"); }
     // Eight spikes point outward.
-    for k in 0..8 { let a = 45.0 * k + 22.0; if a > 118 && a < 140 || a > 214 && a < 232 { continue; } let d = vec3(sin(radians(a)), cos(radians(a)), 0); o.crystal(c + d * (r + 0.25), 0.06, 0.34, "gilt", #{ sides: 4, rot: mage::aim(d, [0, 0, 1]) }); }
+    for k in 0..8 { let a = 45.0 * k + 22.0; if a > 118 && a < 140 || a > 214 && a < 232 { continue; } let d = vec3(sin(radians(a)), cos(radians(a)), 0); o.crystal(c + d * (r + 0.25), 0.06, 0.34, "gilt", #{ sides: 4, rot: facing(d, [0, 0, 1]) }); }
     o
 }
 // Rocks that hang in the air, hot underneath.
@@ -133,9 +133,14 @@ fn sunk(m, t) { m.turn.ring = [0, 0, -5.0 * t]; for k in 0..ISLES().len() { m.mo
 fn burst(t) { if t <= 0.0 { 0.0 } else { 1.0 - exp(-9.0 * t) * cos(11.0 * t) } }
 fn wave(t, seconds, phase) { sin(2.0 * PI() * (t / seconds + phase)) }
 fn blend(a, b, t) { lerp(vec3(a[0], a[1], a[2]), vec3(b[0], b[1], b[2]), t) }
-// Left arm: hanging, on the hip, and as sewn, with the palm under the flame.
-fn ARM(which) { switch which { "down" => [[0.36, -0.92, -0.06], [0.20, -0.95, 0.20], [0.10, -0.97, 0.18]], "hip" => [[0.80, -0.56, -0.26], [-0.62, -0.72, 0.30], [-0.72, -0.40, 0.50]], "cast" => [[0.50, -0.85, 0.12], [0.52, 0.64, 0.52], [0.80, 0.26, 0.50]], _ => [[0.70, -0.38, 0.16], [0.56, 0.78, 0.28], [0.84, 0.44, 0.30]] } }
-fn arm(m, a, b, t) { let p = ARM(a); let q = ARM(b); m.aim.upperarm_l = blend(p[0], q[0], t); m.aim.lowerarm_l = blend(p[1], q[1], t); m.aim.hand_l = blend(p[2], q[2], t); m }
+// Left arm: hanging, on the hip, under the flame and offering it: upper arm, forearm, where the
+// fingers and the palm look, and how far the fingers curl.
+fn ARM(which) { switch which {
+    "down" => [[0.36, -0.92, -0.06], [0.20, -0.95, 0.20], [0.10, -0.97, 0.18], [-1, 0, -0.35], 0.30],
+    "hip" => [[0.84, -0.50, -0.18], [-0.52, -0.76, 0.42], [-0.62, -0.30, 0.70], [-0.72, 0.0, -0.66], 0.20],
+    "cast" => [[0.50, -0.85, 0.12], [0.52, 0.64, 0.52], [0.80, 0.26, 0.50], [-0.15, 1, 0.10], 0.22],
+    _ => [[0.70, -0.38, 0.16], [0.56, 0.78, 0.28], [0.84, 0.46, 0.26], [-0.45, 0.9, 0.15], 0.16] } }
+fn arm(m, a, b, t) { let p = ARM(a); let q = ARM(b); m.aim.upperarm_l = blend(p[0], q[0], t); m.aim.lowerarm_l = blend(p[1], q[1], t); m.hand_l = #{ fingers: blend(p[2], q[2], t), palm: blend(p[3], q[3], t), curl: lerp(p[4], q[4], t) }; m }
 fn more(a, d) { vec3(a[0], a[1], a[2]) + d }
 fn moment() { #{ turn: #{}, aim: #{}, move: #{}, foot_l: #{}, foot_r: #{}, wind: vec3(0.25, 0.1, -0.5) } }
 
@@ -154,7 +159,7 @@ fn walking(t) {
     let over = sin(w + 0.35); let fore = cos(w); // 1 over the left foot; 1 with the left foot in front
     m.move.pelvis = vec3(0.026 * over, -0.030 - 0.011 * cos(2.0 * w), walk_z(t)); m.move.fire = [0, -6, 0];
     m.turn += #{ pelvis: [2, -8.0 * fore, 5.5 * over], spine_01: [0, 3 * fore, -3.0 * over], spine_02: [-2, 5.0 * fore, -3.0 * over], spine_03: [-1, 5.0 * fore, -1.8 * over], neck_01: [2, -3.0 * fore, 1.0 * over], head: [1, -2.0 * fore, 1.6 * over], upperarm_r: [2.5 * fore, 0, 0] };
-    m = arm(m, "down", "down", 0.0); m.aim.upperarm_l += vec3(0, 0, -0.26 * fore); m.aim.lowerarm_l += vec3(0, 0, -0.34 * fore + 0.06); m.aim.hand_l += vec3(0, 0, -0.20 * fore);
+    m = arm(m, "down", "down", 0.0); m.aim.upperarm_l += vec3(0, 0, -0.26 * fore); m.aim.lowerarm_l += vec3(0, 0, -0.34 * fore + 0.06); m.hand_l.fingers += vec3(0, 0, -0.20 * fore);
     for q in [["crown_l", l, 1], ["crown_r", r, -1]] { let age = q[1].phase * global::PACE; m.move[q[0]] = vec3(q[2] * 0.035, -0.16 + 0.155 * burst(age * 1.6) * smoothstep(0.75, 0.30, age), q[1].land + 0.03); }
     m.wind = vec3(0.4, 0.4, -3.2); m
 }

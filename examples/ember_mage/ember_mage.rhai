@@ -1,9 +1,10 @@
 // Ember Mage: horned fire mage in dark leather, built on the `human` base.
-// Clothes are sewn: flat pieces are drafted on the body or drawn, joined along their edges and
-// draped. Trims are placed on the pattern. To dress another character keep the method: change
-// the body, then the outlines, the seams and the prints. See docs/sewing.md.
+//
+// This file is an example, not a library: its boots, belts, hair and horns fit her alone. What
+// carries over to another character is the order and the reasons in the comments: measure the
+// drawing, shape the body, sew the soft parts, sweep or revolve the hard ones, and hang trims on
+// the pattern so they follow the cloth. See docs/character-from-reference.md and docs/sewing.md.
 const TITLE = "Ember Mage";
-const TWIST = 45;
 const STYLE = "anime";
 const VIEWS = ["front", "side", "back", "25,-6"];
 const EXPECT = #{ height: [1.6, 1.85] };
@@ -40,35 +41,32 @@ const YELLOW = [1.0, 0.80, 0.32];
 fn SHEET() { #{
     aim: #{ thigh_l: [-0.015, -1, 0.02], thigh_r: [0.015, -1, 0.02], calf_l: [0.0, -1, -0.04], calf_r: [0.0, -1, -0.04],
         upperarm_r: [-0.52, -0.85, -0.02], lowerarm_r: [-0.52, -0.84, 0.14], hand_r: [-0.50, -0.85, 0.12],
-        upperarm_l: [0.60, -0.80, 0.02], lowerarm_l: [0.72, 0.50, 0.46], hand_l: [0.90, 0.20, 0.34] },
-    twist: #{ upperarm_l: 25, lowerarm_l: 110 } } }
-// Her right hand closed on the staff, her left palm up under the flame.
+        upperarm_l: [0.60, -0.80, 0.02], lowerarm_l: [0.72, 0.50, 0.46] },
+    twist: #{ upperarm_l: 25 }, hand_l: #{ fingers: [0.90, 0.20, 0.34], palm: [-0.2, 1, 0.2], curl: 0.22 } } }
+// Her right hand closed on the staff, her left palm up under the flame. Hands are told where
+// fingers and palm look; the engine rolls the forearm and closes the fingers on the bar.
+const SHAFT = 0.0165;
 fn CASTING() {
-    let pose = SHEET(); let a = pose.aim; let grip = GRIP();
-    a.upperarm_r = [-0.50, -0.84, -0.12]; a.lowerarm_r = [-0.72, -0.22, 0.60]; a.hand_r = grip.along;
-    for q in [["index", 0.10], ["middle", 0.02], ["ring", -0.06], ["pinky", -0.14]] {
-        let d = grip.along; let p = grip.palm; let up = vec3(0, q[1], 0);
-        a[q[0] + "_01_r"] = d * 0.62 + p * 0.80 + up; a[q[0] + "_02_r"] = d * -0.72 + p * 0.72 + up; a[q[0] + "_03_r"] = d * -0.90 - p * 0.45 + up;
-    }
-    a.thumb_01_r = grip.along * 0.45 + grip.palm * 0.72 + vec3(0, 0.30, 0); a.thumb_02_r = grip.along * 0.75 + grip.palm * 0.62 + vec3(0, 0.05, 0); a.thumb_03_r = grip.along * 0.95 - grip.palm * 0.10;
-    pose.twist.lowerarm_r = global::TWIST; pose.aim = a; pose
+    let pose = SHEET();
+    pose.aim.upperarm_r = [-0.50, -0.84, -0.12]; pose.aim.lowerarm_r = [-0.72, -0.22, 0.60];
+    pose.hand_r = #{ fingers: [-0.78, -0.10, 0.62], palm: [0.62, 0, 0.78], hold: global::SHAFT };
+    pose.hand_l = #{ fingers: [0.80, 0.24, 0.52], palm: [-0.15, 1, 0.1], curl: 0.22 };
+    pose
 }
-// Along the fingers of the open hand and out of its palm.
-fn GRIP() { let along = normalize(vec3(-0.78, -0.10, 0.62)); #{ along: along, palm: normalize(cross(vec3(0, 1, 0), along)) } }
 fn body(pose) {
-    human(#{
+    human(pose + #{
         height: 1.62, ideal: 1.0, weight: -0.8, bust: 0.55, waist: -1.0, shoulders: -0.9, neck: -0.6, upper_arms: -0.5, hands: -0.2, smooth: 150,
         // Heights and silhouette measured on the concept, in meters: [height, width, depth].
         levels: #{ knee: 0.500, crotch: 0.868, waist: 1.125, bust: 1.235, shoulders: 1.335, neck: 1.385 },
         // Then how far the center moves out and forward: hips back, thighs forward, calves back.
         trunk: [[0.90, 0.306, 0.212, 0, -0.012], [0.96, 0.294, 0.206, 0, -0.012], [1.01, 0.260, 0.174, 0, -0.003], [1.06, 0.210, 0.146, 0, 0.007], [1.125, 0.162, 0.128, 0, 0.008], [1.18, 0.182, 0.142, 0, 0.004], [1.24, 0.206, 0.182], [1.31, 0.222, 0.140], [1.42, 0.068, 0.080]],
         leg: [[0.10, 0.050, 0.064], [0.20, 0.062, 0.074, 0.002, -0.008], [0.34, 0.102, 0.110, 0.008, -0.018], [0.42, 0.092, 0.102, 0.004, -0.010], [0.49, 0.084, 0.094, -0.004, 0.004], [0.58, 0.110, 0.118, 0.002, 0.016], [0.68, 0.138, 0.142, 0.007, 0.020], [0.80, 0.160, 0.174, 0.004, 0.008]],
-        aim: pose.aim, twist: pose.twist,
     })
 }
 
 // ---------- Rest-space helpers ----------
 
+fn side(s) { if s > 0 { "l" } else { "r" } }
 fn flip_x(p) { vec3(abs(p.x), p.y, p.z) }
 // Fraction along a left bone segment for a rest point of either side.
 fn along(p, a, b) { let d = b - a; dot(flip_x(p) - a, d) / dot(d, d) }
@@ -77,23 +75,18 @@ fn limb(h) {
        knuckle: h.rest_joint("middle_01_l"), hip: h.rest_joint("thigh_l"), knee: h.rest_joint("calf_l"), ankle: h.rest_joint("foot_l"),
        neck: h.rest_joint("neck_01"), chest: h.rest_joint("spine_03"), waist: h.rest_joint("spine_02"), pelvis: h.rest_joint("spine_01"), head: h.rest_joint("head") }
 }
-// Center of a leg at height y, rest pose. s is 1 for the left leg.
-fn leg_at(j, s, y) {
-    let p = if y > j.knee.y { lerp(j.knee, j.hip, (y - j.knee.y) / (j.hip.y - j.knee.y)) } else { lerp(j.ankle, j.knee, (y - j.ankle.y) / (j.knee.y - j.ankle.y)) };
-    vec3(s * p.x, y, p.z)
-}
 // Rest points on the front of the body -> posed points lifted `out` meters.
 fn project(h, list, out) { list.map(|p| { let q = (); try { q = h.skin_cast([p[0], p[1], 1], [0, 0, -1]); } catch { q = h.skin_point([p[0], p[1], 0.06]); } q.point + q.normal * out }) }
 // Belt or cuff around the body where a rest plane cuts it.
 fn band(o, h, center, normal, width, gap, thick, mat, opt) {
-    let s = h.section(center, normal, opt.n ?? 48); let path = []; let last = s.points.len();
-    for k in 0..=last { path.push(s.points[k % last] + s.normals[k % last] * gap); }
-    let outs = s.normals + [s.normals[0]];
-    strap(o, path, outs, width, thick, mat, opt);
-    #{ points: path, normals: outs }
+    let s = h.section(center, normal, opt.n ?? 48);
+    o.strap(s.points, s.normals, width, thick, mat, #{ gap: gap, closed: true, color: opt.color ?? 0xffffff });
+    let points = []; for k in 0..s.points.len() { points.push(s.points[k] + s.normals[k] * gap); }
+    #{ points: points, normals: s.normals }
 }
+// Three boxes: frame, hole, prong. From three meters away only their contrast reads.
 fn buckle(o, at, normal, up, w, hgt) {
-    let r = aim(up, normal);
+    let r = facing(up, normal);
     let b = object("buckle");
     b.box([0, 0, 0], [w, hgt, 0.007], "gold", #{ bevel: 0.002 });
     b.box([0, 0, 0.003], [w * 0.62, hgt * 0.58, 0.007], "strap", #{ bevel: 0.0015 });
@@ -104,7 +97,7 @@ fn diamond(o, at, normal, up, w, hgt, mat) {
     let g = object("diamond");
     g.plate([[0, hgt], [w, 0], [0, -hgt], [-w, 0]], 0.006, "gold", #{ bevel: 0.0015 });
     g.plate([[0, hgt * 0.62], [w * 0.6, 0], [0, -hgt * 0.62], [-w * 0.6, 0]], 0.010, mat, #{ bevel: 0.001 });
-    o.add(g, #{ at: at, rot: aim(up, normal) });
+    o.add(g, #{ at: at, rot: facing(up, normal) });
 }
 
 // ---------- Body ----------
@@ -134,15 +127,6 @@ fn neck(o, h, at) {
 
 // ---------- Sewn clothes ----------
 
-// Rest skin around the trunk. a: degrees from the front toward her left. The axis runs
-// halfway between belly and back.
-fn trunk(h, a, y) {
-    let f = h.rest_cast([0, y, 1], [0, 0, -1]).z; let b = h.rest_cast([0, y, -1], [0, 0, 1]).z;
-    h.rest_around([0, y, (f + b) * 0.5], [sin(radians(a)), 0, cos(radians(a))])
-}
-// Rest skin around a leg. a: 0 front, 90 outside, -90 inside.
-fn around_leg(h, j, s, a, y) { let c = leg_at(j, s, y); h.rest_around(c, [s * sin(radians(a)), 0, cos(radians(a))]) }
-
 // Corset: per side a front, a side and a back panel, plus shoulder straps. Edges are heights in
 // meters at each angle, read from the concept.
 fn hem(a) { interp(abs(a), [0, 10, 25, 50, 85, 110, 135, 162, 180], [1.076, 1.052, 1.016, 1.046, 1.084, 1.078, 1.048, 1.018, 1.066]) }
@@ -154,7 +138,7 @@ fn corset(h, j) {
     for s in [-1, 1] {
         let k = if s > 0 { "_l" } else { "_r" };
         for q in PANELS() {
-            t.panel(q[0] + k, |u, v| { let a = lerp(q[1], q[2], u); trunk(h, s * a, lerp(neckline(a), hem(a), v)) }, #{ grid: [q[3], 25], ease: [0.99, 1.0], room: 0.004, lift: 0.015, taut: 6 });
+            t.panel(q[0] + k, |u, v| { let a = lerp(q[1], q[2], u); h.rest_trunk(s * a, lerp(neckline(a), hem(a), v)) }, #{ grid: [q[3], 25], ease: [0.99, 1.0], room: 0.004, lift: 0.015, taut: 6 });
         }
         let list = PANELS(); for i in 0..4 { t.sew(list[i][0] + k + ".right", list[i + 1][0] + k + ".left"); }
     }
@@ -183,11 +167,11 @@ fn trousers(h, j) {
     for s in [-1, 1] {
         let k = if s > 0 { "_l" } else { "_r" };
         for q in [["front", 1], ["back", -1]] {
-            let leg = |u, y| { let b = if q[1] > 0 { lerp(-90, 90, u) } else { lerp(270, 90, u) }; let p = around_leg(h, j, s, b, y); vec3(s * fmax(s * p.x, 0.003), p.y, p.z) };
+            let leg = |u, y| { let b = if q[1] > 0 { lerp(-90, 90, u) } else { lerp(270, 90, u) }; let p = h.rest_leg(side(s), b, y); vec3(s * fmax(s * p.x, 0.003), p.y, p.z) };
             let f = |u, v| {
                 if v > split { return leg.call(u, lerp(fork, low, (v - split) / (1.0 - split))); }
                 let y = lerp(waist, fork, v / split); let a = if q[1] > 0 { u * 90.0 } else { 180.0 - u * 90.0 };
-                let p = trunk(h, s * a, fmax(y, g.crotch + 0.016)); let w = smoothstep(g.crotch + 0.045, fork, y);
+                let p = h.rest_trunk(s * a, fmax(y, g.crotch + 0.016)); let w = smoothstep(g.crotch + 0.045, fork, y);
                 lerp(vec3(p.x, y, p.z), leg.call(u, fork), w) };
             t.panel(q[0] + k, f, #{ grid: [13, 41], ease: [1.0, 1.01], room: 0.004, lift: 0.015, taut: 5 });
             t.pin(q[0] + k + ".top", #{});
@@ -205,26 +189,19 @@ fn collar(h, j) {
         let k = if s > 0 { "_l" } else { "_r" };
         t.panel("collar" + k, |u, v| {
             let a = u * 180.0; let hi = interp(a, [0, 14, 45, 80, 130, 180], [1.394, 1.410, 1.430, 1.436, 1.426, 1.426]); let lo = interp(a, [0, 20, 42, 62, 90, 130, 180], [1.316, 1.322, 1.352, 1.386, 1.394, 1.388, 1.372]);
-            trunk(h, s * a, lerp(hi, lo, v)) },
+            h.rest_trunk(s * a, lerp(hi, lo, v)) },
             #{ grid: [13, 7], ease: [1.0, 1.0], taut: 4, lift: 0.004, room: |u, v| 0.005 + smoothstep(0.55, 0.0, v) * (0.007 + 0.030 * smoothstep(0.08, 0.36, u) * smoothstep(0.75, 0.40, u)) });
     }
     t.sew("collar_l.left", "collar_r.left"); t.sew("collar_l.right", "collar_r.right");
     #{ table: t, worn: t.drape(#{ res: 0.008, sew: 40, settle: 6, bend: 1.0, gap: 0.004, friction: 0.8, gravity: 0 }) }
 }
-// Rest skin around the left arm. t: 0 shoulder, 1 elbow, 2 wrist; a: 0 front, 90 outside.
-fn around_arm(h, j, s, t, a) {
-    let c = if t < 1.0 { lerp(j.shoulder, j.elbow, t) } else { lerp(j.elbow, j.wrist, t - 1.0) };
-    let d = normalize(lerp(normalize(j.elbow - j.shoulder), normalize(j.wrist - j.elbow), smoothstep(0.85, 1.15, t)));
-    let f = normalize(vec3(0, 0, 1) - d * d.z); let up = cross(f, d) * -1.0;
-    let r = f * cos(radians(a)) + up * sin(radians(a));
-    h.rest_around([c.x * s, c.y, c.z], [r.x * s, r.y, r.z])
-}
+// Two halves per sleeve, wider than the arm on purpose: the extra cloth makes the folds.
 fn sleeves(h, j) {
     let t = sewing(h);
     for s in [-1, 1] {
         let k = if s > 0 { "_l" } else { "_r" };
         for q in [["out", 0], ["in", 180]] {
-            t.panel(q[0] + k, |u, v| around_arm(h, j, s, lerp(0.42, 1.55, v), q[1] + 180.0 * u), #{ grid: [9, 25], ease: [1.10, 1.10], room: 0.005, lift: 0.012, taut: 1 });
+            t.panel(q[0] + k, |u, v| h.rest_arm(side(s), -q[1] - 180.0 * u, lerp(0.42, 1.55, v)), #{ grid: [9, 25], ease: [1.10, 1.10], room: 0.005, lift: 0.012, taut: 1 });
             t.pin(q[0] + k + ".top", #{}); t.pin(q[0] + k + ".bottom", #{});
         }
         t.sew("out" + k + ".right", "in" + k + ".left"); t.sew("in" + k + ".right", "out" + k + ".left");
@@ -236,19 +213,20 @@ fn cuffs(h, j) {
     let t = sewing(h);
     for s in [-1, 1] {
         let k = if s > 0 { "_l" } else { "_r" };
-        t.panel("cuff" + k, |u, v| { let notch = 0.17 * smoothstep(0.13, 0.0, 0.5 - abs(u - 0.5)); around_arm(h, j, s, lerp(1.30 + notch, 1.60, v), 70 + 360.0 * u) },
+        t.panel("cuff" + k, |u, v| { let notch = 0.17 * smoothstep(0.13, 0.0, 0.5 - abs(u - 0.5)); h.rest_arm(side(s), -70 - 360.0 * u, lerp(1.30 + notch, 1.60, v)) },
             #{ grid: [33, 7], ease: [1.0, 1.0], lift: 0.004, room: |u, v| lerp(0.034, 0.012, v), taut: 1 });
         t.sew("cuff" + k + ".left", "cuff" + k + ".right");
         t.pin("cuff" + k + ".bottom", #{});
     }
     #{ table: t, worn: t.drape(#{ res: 0.008, sew: 40, settle: 10, bend: 1.0, gap: 0.006, gravity: 0 }) }
 }
+// A shaft is cloth around the leg, so it is sewn. The foot below it is stiff: see foot().
 fn boot_shafts(h, j) {
     let t = sewing(h);
     for s in [-1, 1] {
         let k = if s > 0 { "_l" } else { "_r" };
         for q in [["front", 0], ["back", 180]] {
-            t.panel(q[0] + k, |u, v| { let a = q[1] - 90 + 180.0 * u; let hi = BOOT() - 0.012 + if q[1] == 0 { 0.022 * smoothstep(0.24, 0.0, abs(u - 0.5)) } else { 0.0 }; around_leg(h, j, s, a, lerp(hi, 0.095, v)) },
+            t.panel(q[0] + k, |u, v| { let a = q[1] - 90 + 180.0 * u; let hi = BOOT() - 0.012 + if q[1] == 0 { 0.022 * smoothstep(0.24, 0.0, abs(u - 0.5)) } else { 0.0 }; h.rest_leg(side(s), a, lerp(hi, 0.095, v)) },
                 #{ grid: [11, 25], ease: [1.0, 1.04], lift: 0.01, room: |u, v| 0.007 + 0.005 * smoothstep(0.35, 0.0, v), taut: 2 });
             t.pin(q[0] + k + ".top", #{}); t.pin(q[0] + k + ".bottom", #{});
         }
@@ -297,6 +275,7 @@ fn flame_outline() {
      ["e", [[341, 555], [357, 541], [368, 524], [374, 503]]], ["f", [[374, 503], [367, 504], [364, 496], [366, 482], [371, 475], [377, 481], [382, 498]]],
      ["out", [[382, 498], [382, 467], [376, 442], [364, 413], [348, 386], [333, 358], [308, 310], [292, 262], [285, 215]]]]
 }
+// Drawn flat and hung from two pins: a cape is an outline and gravity, not a sculpted wave.
 fn tails(h, j, under) {
     let t = sewing(h); for w in under { t.wear_over(w); }
     // A little wider than traced: folds take some of the width.
@@ -318,7 +297,7 @@ fn sash(h, j) {
     let t = sewing(h); let y = j.pelvis.y - 0.035;
     let edges = [["top", [[0.20, 0], [0, 0]]], ["back", [[0, 0], [-0.012, -0.16], [-0.004, -0.30]]], ["a", [[-0.004, -0.30], [0.026, -0.27], [0.050, -0.275]]], ["b", [[0.050, -0.275], [0.062, -0.33], [0.090, -0.40]]],
         ["c", [[0.090, -0.40], [0.108, -0.33], [0.128, -0.305]]], ["d", [[0.128, -0.305], [0.140, -0.35], [0.168, -0.385]]], ["front", [[0.168, -0.385], [0.205, -0.20], [0.20, 0]]]];
-    let path = linspace(0, 1, 9).map(|u| { let a = lerp(-66, -150, u); let c = trunk(h, a, y); let p = h.skin_point(c); p.point + p.normal * (0.012 + 0.008 * sin(u * 24.0)) });
+    let path = linspace(0, 1, 9).map(|u| { let a = lerp(-66, -150, u); let c = h.rest_trunk(a, y); let p = h.skin_point(c); p.point + p.normal * (0.012 + 0.008 * sin(u * 24.0)) });
     t.piece("sash", edges, #{ pull: [-0.8, 0, 0], place: |x, y| { let u = clamp(1.0 - x / 0.20, 0.0, 1.0) * 8.0; let k = fmin(floor(u), 7.0).to_int(); lerp(path[k], path[k + 1], u - k) + vec3(-0.03 * abs(y) * 3.0, y, 0) } });
     t.pin("sash.top", #{ path: path });
     #{ table: t, worn: t.drape(#{ res: 0.010, sew: 0, settle: 150, bend: 0.05, gap: 0.010, friction: 0.2 }) }
@@ -326,8 +305,7 @@ fn sash(h, j) {
 
 // ---------- Finished pieces: cloth, piping and hardware ----------
 
-// Averages neighbors along a path; the ends stay.
-fn calm(points, passes) { for n in 0..passes { let q = points; for i in 1..points.len() - 1 { points[i] = q[i] * 0.5 + (q[i - 1] + q[i + 1]) * 0.25; } } points }
+// Piping: a thin tube on a seam. It hides the cut edge and draws the pattern lines of the concept.
 fn pipe(o, w, edge, r, mat, opt) { let e = w.edge(edge, 0.002); o.tube(e.points, r, mat, #{ segs: 5, color: opt.color ?? [1, 1, 1] }); }
 fn ember_color(band, base) { if band <= 0 { base } else { [[0.72, 0.17, 0.10], [0.96, 0.42, 0.12], [1.0, 0.72, 0.28]][fmin(band - 1, 2).to_int()] } }
 
@@ -354,12 +332,12 @@ fn wear_corset(o, w, j) {
         let b = w.at("strap" + k, 0.5, 0.30, 0.005); buckle(o, b.point, b.normal, [0, 1, -0.5], 0.026, 0.026);
     }
     pipe(o, w, "front_l.left", 0.0030, "gold", #{});
-    let z = w.at("front_l", 0, 0.05, 0.006); o.box(z.point, [0.012, 0.018, 0.006], "gold", #{ bevel: 0.002, rot: aim([0, 1, 0], z.normal) }); o.box(z.point + vec3(0, -0.018, 0.001), [0.006, 0.018, 0.004], "gold", #{ bevel: 0.0015, rot: aim([0, 1, 0], z.normal) });
+    let z = w.at("front_l", 0, 0.05, 0.006); o.box(z.point, [0.012, 0.018, 0.006], "gold", #{ bevel: 0.002, rot: facing([0, 1, 0], z.normal) }); o.box(z.point + vec3(0, -0.018, 0.001), [0.006, 0.018, 0.004], "gold", #{ bevel: 0.0015, rot: facing([0, 1, 0], z.normal) });
     // Strap under the bust, open at the front.
     let y = 1.186; let path = []; let outs = [];
     for k in 0..=30 { let a = 30 + 10 * k; let q = on_corset(w, j, if a > 180 { a - 360 } else { a }, y, 0.007); path.push(q.point); outs.push(normalize(vec3(q.normal.x, 0, q.normal.z))); }
-    strap(o, path, outs, 0.026, 0.004, "strap", #{});
-    for a in [-42, 42] { let q = on_corset(w, j, a, y, 0.012); let r = aim([0, 1, 0], vec3(q.normal.x, 0, q.normal.z));
+    o.strap(path, outs, 0.026, 0.004, "strap", #{});
+    for a in [-42, 42] { let q = on_corset(w, j, a, y, 0.012); let r = facing([0, 1, 0], vec3(q.normal.x, 0, q.normal.z));
         o.box(q.point, [0.008, 0.032, 0.006], "gold", #{ bevel: 0.0015, rot: r }); let d = on_corset(w, j, a * 0.70, y, 0.010); diamond(o, d.point, vec3(d.normal.x, 0, d.normal.z), [0, 1, 0], 0.010, 0.016, "gold"); }
     // Ember wings on the back.
     for s in [-1, 1] { for q in [[[0.002, 1.200], [0.016, 1.232], [0.028, 1.256], [0.044, 1.280]], [[0.028, 1.256], [0.014, 1.262]], [[0.006, 1.222], [0.020, 1.262], [0.034, 1.276]]] {
@@ -367,12 +345,12 @@ fn wear_corset(o, w, j) {
 }
 fn wear_collar(o, w, h, j) {
     o.cloth(w, [], "leather", #{ thickness: 0.004, color: [1.05, 1.0, 1.05], lining: [0.8, 0.7, 0.8] });
-    for k in ["_l", "_r"] { o.tube(calm(w.edge("collar" + k + ".top", 0.0045).points, 8), 0.0032, "gold", #{ segs: 5 }); let e = calm(w.edge("collar" + k + ".left", 0.0065).points, 10); o.tube(e.extract(0, (e.len() * 0.42).to_int()), 0.0028, "gold", #{ segs: 5 }); }
+    for k in ["_l", "_r"] { o.tube(smooth_path(w.edge("collar" + k + ".top", 0.0045).points, 8), 0.0032, "gold", #{ segs: 5 }); let e = smooth_path(w.edge("collar" + k + ".left", 0.0065).points, 10); o.tube(e.extract(0, (e.len() * 0.42).to_int()), 0.0028, "gold", #{ segs: 5 }); }
     let g = w.at("collar_l", 0.0, 0.34, 0.016); let star = object("star"); let pts = [];
     for k in 0..16 { let r = if k % 2 == 1 { 0.012 } else if k % 4 == 0 { 0.034 } else { 0.022 }; let a = PI() * k / 8.0; pts.push([sin(a) * r, cos(a) * r]); }
     star.plate(pts, 0.006, "gold", #{ bevel: 0.0015 });
     star.crystal([0, 0, 0.002], 0.012, 0.010, "ruby", #{ sides: 4, rot: [90, 0, 0] });
-    o.add(star, #{ at: g.point, rot: aim([0, 1, 0], [0, 0.10, 1]) });
+    o.add(star, #{ at: g.point, rot: facing([0, 1, 0], [0, 0.10, 1]) });
 }
 // Point on the trousers. a: 0 front, 90 outside, 180 back; y: height of the unposed leg.
 fn on_leg(w, h, j, s, a, y, lift) {
@@ -380,6 +358,7 @@ fn on_leg(w, h, j, s, a, y, lift) {
     let k = if s > 0 { "_l" } else { "_r" };
     if a <= 90 { w.at("front" + k, (a + 90) / 180.0, v, lift) } else { w.at("back" + k, (270 - a) / 180.0, v, lift) }
 }
+// Everything on the trousers is placed on the pattern (on_leg), so it bends with the cloth.
 fn wear_trousers(o, w, h, j) {
     o.cloth(w, [], "cloth", #{ thickness: 0.003 });
     let g = trouser_lines(h, j); let f = g.fork; let k = f / 0.868;
@@ -397,7 +376,7 @@ fn wear_trousers(o, w, h, j) {
     pipe(o, w, "back_l.top", 0.003, "cloth", #{}); pipe(o, w, "back_r.top", 0.003, "cloth", #{});
     // Strap with a diamond on her right thigh.
     let path = []; let outs = []; for i in 0..=36 { let p = on_leg(w, h, j, -1, -90 + 10 * i, 0.800 * k, 0.003); path.push(p.point); outs.push(p.normal); }
-    strap(o, path, outs, 0.026, 0.004, "strap", #{});
+    o.strap(path, outs, 0.026, 0.004, "strap", #{});
     let d = on_leg(w, h, j, -1, 18, 0.800 * k, 0.009); diamond(o, d.point, d.normal, [0, 1, 0], 0.016, 0.022, "strap");
 }
 fn wear_sleeves(o, w, j) {
@@ -421,7 +400,7 @@ fn star_pin(o, at, normal, size) {
     let pin = object("pin");
     pin.plate([[0, 0.030], [0.006, 0.007], [0.021, 0], [0.006, -0.007], [0, -0.030], [-0.006, -0.007], [-0.021, 0], [-0.006, 0.007]], 0.006, "gold", #{ bevel: 0.0012 });
     pin.crystal([0, 0, 0.002], 0.006, 0.006, "gold", #{ sides: 4, rot: [90, 0, 0] });
-    o.add(pin, #{ at: at, rot: aim([0.12, 1, 0], normalize(normal + vec3(0, 0, 0.5))), scale: size });
+    o.add(pin, #{ at: at, rot: facing([0.12, 1, 0], normalize(normal + vec3(0, 0, 0.5))), scale: size });
 }
 // Fire printed on a tail. t is the way down; the borders are cut into the cloth.
 fn tail_band(x, y) {
@@ -437,10 +416,11 @@ fn wear_sash(o, w) {
     let paint = |p, x, y, b| if b == 0 { mix(shade(global::WINE, 0.92), [0.62, 0.17, 0.17], smoothstep(-0.16, -0.32, y)) } else { [[0.80, 0.27, 0.14], [0.96, 0.50, 0.18]][fmin(b - 1, 1).to_int()] };
     o.cloth(w, [], "wine", #{ thickness: 0.003, color: paint, band: |p, x, y| clamp((-y - 0.33) * 24.0 + 0.8 * sin(x * 75.0) + 0.4 * sin(x * 31.0), 0.0, 2.6), lining: shade(global::WINE, 0.6) });
 }
+// Straps go around at rest heights read from the concept; buckles sit where a strap faces out.
 fn wear_boots(o, w, h, j) {
     o.cloth(w, [], "boot", #{ thickness: 0.004 });
     let at = |s, a, y, lift| { let k = if s > 0 { "_l" } else { "_r" }; let v = (BOOT() - y) / (BOOT() - 0.095); if abs(a) <= 90 { w.at("front" + k, (a + 90) / 180.0, v, lift) } else { w.at("back" + k, (a - 90) / 180.0, v, lift) } };
-    let belt = |s, y, width, thick, mat, color| { let path = []; let outs = []; for i in 0..=36 { let p = at.call(s, -90 + 10 * i, y, 0.003); path.push(p.point); outs.push(p.normal); } strap(o, path, outs, width, thick, mat, #{ color: color }); };
+    let belt = |s, y, width, thick, mat, color| { let path = []; let outs = []; for i in 0..=36 { let p = at.call(s, -90 + 10 * i, y, 0.003); path.push(p.point); outs.push(p.normal); } o.strap(path, outs, width, thick, mat, #{ color: color ?? 0xffffff }); };
     for s in [-1, 1] {
         let side = if s < 0 { "r" } else { "l" };
         for e in ["front_", "back_"] { pipe(o, w, e + side + ".top", 0.004, "boot", #{ color: [1.3, 1.2, 1.15] }); }
@@ -455,6 +435,8 @@ fn wear_boots(o, w, h, j) {
 }
 // How far the block heel lifts her. Everything is built barefoot, then moved up by this.
 fn HEEL() { 0.052 }
+// A shoe is lofted: rows of sections from heel to toe, each read from the side and top views.
+// Sole, welt and heel are separate because their outlines differ from the upper's.
 fn foot(o, h, s, side) {
     let foot = object("foot"); let up = HEEL();
     // Height of the sole: flat under the toes, then up to the heel.
@@ -472,14 +454,21 @@ fn foot(o, h, s, side) {
     let side_of = |d| rows.map(|r| vec3(d * (r[1] + 0.001), sole.call(r[0]) + 0.013, r[0]));
     foot.tube(side_of.call(1) + reversed(side_of.call(-1)).extract(1), 0.0026, "ember", #{ segs: 5 });
     let arc = linspace(-80, 80, 11); let arch = arc.map(|a| vec3(sin(radians(a)) * 0.038, up + 0.030 + cos(radians(a)) * 0.060, 0.030 - 0.014 * cos(radians(a))));
-    strap(foot, arch, arc.map(|a| vec3(sin(radians(a)), cos(radians(a)), 0.5)), 0.022, 0.005, "strap", #{});
+    foot.strap(arch, arc.map(|a| vec3(sin(radians(a)), cos(radians(a)), 0.5)), 0.022, 0.005, "strap", #{});
     buckle(foot, [s * 0.030, up + 0.074, 0.030], [s * 0.6, 0.6, 0.6], [0, 0.4, -1], 0.024, 0.026);
     let a = h.joint("foot_" + side); o.add(foot, #{ at: [a.x, -up, a.z + 0.006], rot: rot(0, s * 9, 0) });
 }
 // Skin-tight gloves are the one garment cut straight from the body: fingers need no seams here.
 fn gloves(o, h, j) {
-    let reach = length(j.knuckle - j.wrist) + 0.026;
-    let glove = |p, region| { if region.starts_with("arm") { along(p, j.elbow, j.wrist) - 0.50 } else if region.starts_with("hand") { (reach - length(flip_x(p) - j.wrist)) * 4.0 } else { -1.0 } };
+    // Fingerless: each finger is cut along its own bone, past the second joint.
+    let ends = [["thumb", 0.96], ["index", 0.60], ["middle", 0.58], ["ring", 0.58], ["pinky", 0.62]].map(|q| #{ a: h.rest_joint(q[0] + "_01_l"), b: h.rest_joint(q[0] + "_03_l"), cut: q[1] });
+    let glove = |p, region| {
+        if region.starts_with("arm") { return along(p, j.elbow, j.wrist) - 0.50; }
+        if !region.starts_with("hand") { return -1.0; }
+        let best = 1.0; let keep = 1.0;
+        for e in ends { let t = along(p, e.a, e.b); let d = length(flip_x(p) - lerp(e.a, e.b, t)); if t > 0.1 && d < best { best = d; keep = (e.cut - t) * 0.06; } }
+        keep
+    };
     o.mesh(h.garment(glove, #{ gap: 0.0035, thickness: 0.002, smooth: 1, color: 0xffffff }), "cloth");
     let up = normalize(j.elbow - j.shoulder); let fore = normalize(j.wrist - j.elbow);
     for s in [-1, 1] {
@@ -494,11 +483,12 @@ fn gloves(o, h, j) {
         }
     }
 }
+// Two sections of the body, one level and one tilted, at growing gaps so they never cross.
 fn belts(o, h, j) {
         let a = band(o, h, [0, 0.987, 0], [-0.33, 1, 0], 0.031, 0.012, 0.006, "strap", #{ n: 64 });
     let b = band(o, h, [0, 1.000, 0], [0.237, 1, 0], 0.032, 0.020, 0.006, "strap", #{ n: 64, color: [1.12, 1.05, 1.0] });
     // Side-release buckle left of the middle.
-    let k = 5; let n = b.normals[k]; let r = aim([0.237, 1, 0], n); let clip = object("clip");
+    let k = 5; let n = b.normals[k]; let r = facing([0.237, 1, 0], n); let clip = object("clip");
     clip.box([0, 0, 0], [0.074, 0.046, 0.009], "gold", #{ bevel: 0.003 });
     for s in [-1, 1] { clip.box([s * 0.031, 0, 0.003], [0.010, 0.054, 0.010], "gold", #{ bevel: 0.002 }); clip.box([s * 0.021, 0, 0.005], [0.004, 0.036, 0.006], "strap", #{}); }
     clip.box([0, 0, 0.004], [0.022, 0.034, 0.008], "gold", #{ bevel: 0.003, color: [1.2, 1.15, 1.0] });
@@ -506,7 +496,7 @@ fn belts(o, h, j) {
     for i in [58, 61, 11] { let q = b.points[i] + b.normals[i] * 0.006; o.crystal(q, 0.003, 0.003, "gold", #{ sides: 6 }); }
     for i in [10, 54] {
         // Loop over the belts, then hanging diamonds with a pointed drop.
-        let up = a.points[i]; let n = normalize(vec3(b.normals[i].x, 0, b.normals[i].z + 0.4)); let r = aim([0, 1, 0], n); let p = b.points[i] + n * 0.010;
+        let up = a.points[i]; let n = normalize(vec3(b.normals[i].x, 0, b.normals[i].z + 0.4)); let r = facing([0, 1, 0], n); let p = b.points[i] + n * 0.010;
         o.box(up + n * 0.010, [0.014, 0.050, 0.004], "cloth", #{ bevel: 0.0015, rot: r });
         let g = object("drop"); g.box([0, -0.018, 0], [0.007, 0.022, 0.006], "gold", #{ bevel: 0.002 });
         for q in [[-0.046, 0.013, 0.018], [-0.083, 0.013, 0.018]] { g.tube([[0, q[0] + q[2], 0], [q[1], q[0], 0], [0, q[0] - q[2], 0], [-q[1], q[0], 0], [0, q[0] + q[2], 0]], 0.0024, "gold", #{ segs: 5 }); }
@@ -517,6 +507,7 @@ fn belts(o, h, j) {
     chain(o, linspace(0, 1, 12).map(|t| lerp(p0, end, t) + vec3(0, -0.02 * sin(t * PI()), 0)));
     diamond(o, end + vec3(0, -0.022, 0), normalize(b.normals[17] + vec3(0, 0, 0.3)), [0, 1, 0], 0.010, 0.020, "gold");
 }
+// Links are tubes turned 90 degrees one after the other. Small, but the eye looks for it.
 fn chain(o, pts) {
     for k in 0..pts.len() - 1 {
         let d = normalize(pts[k + 1] - pts[k]); let side = normalize(cross(d, vec3(0.2, 0.1, 1))); let up = if k % 2 == 0 { side } else { cross(d, side) };
@@ -550,6 +541,8 @@ fn front_z(H, x, y) {
     let w = interp(y, H.y, H.w); let f = interp(y, H.y, H.f); let m = middle(f, interp(y, H.y, H.b));
     m + (f - m) * (fmax(0.0, 1.0 - (fmin(abs(x) / w, 1.0)) ** 2.5)) ** 0.42 + relief(x, y)
 }
+// The surface of head_shape() closed around, then what is drawn on it: brows, blush, mouth.
+// Paint stays flat and thin: on an anime face the drawing carries the look, not the relief.
 fn face(o, H) {
     let rows = []; let tones = []; let n = 72;
     for k in 0..H.y.len() {
@@ -605,13 +598,13 @@ fn eye(o, H, s) {
     // Lashes: a heavy upper line that ends in a wing, a thin lower line, the fold of the lid.
     let line = |curve, from, to, dy, radii, k, color| {
         let list = linspace(from, to, 19); let path = list.map(|u| at.call(u, curve.call(clamp(u, -1.0, 1.0)) + dy.call(u), k));
-        wrap(o, path, list.map(|u| [radii.call(u), 0.0008]), [0, 0, 1], "ink", #{ n: 6, color: color }); };
+        o.sweep(path, list.map(|u| [radii.call(u), 0.0008]), "ink", #{ segs: 6, color: color }); };
     line.call(upper, -1.03, 1.24, |u| 0.0013 + 0.018 * fmax(0.0, u - 0.96), |u| 0.0009 + 0.0027 * smoothstep(-1.0, 0.75, u) * smoothstep(1.25, 0.95, u), 0.0022, [0.24, 0.07, 0.08]);
     line.call(lower, 0.10, 1.02, |u| -0.0003, |u| 0.0003 + 0.0006 * smoothstep(0.1, 0.85, u), 0.0012, [0.46, 0.18, 0.16]);
     line.call(upper, -0.30, 1.02, |u| 0.0042, |u| 0.0004, 0.0004, [0.80, 0.50, 0.45]);
     // Straight brow, angled down to the nose.
     let brow = linspace(0, 1, 13).map(|t| { let x = s * lerp(0.0190, 0.0570, t); let y = -0.0046 + 0.0175 * t - 0.0045 * t * t * t; vec3(x, y, front_z(H, x, y) + 0.0012) });
-    wrap(o, brow, linspace(0, 1, 13).map(|t| [0.0020 * (1.0 - 0.80 * t) * smoothstep(-0.12, 0.10, t) + 0.0002, 0.0008]), [0, 0, 1], "ink", #{ n: 6, color: [0.42, 0.12, 0.11] });
+    o.sweep(brow, linspace(0, 1, 13).map(|t| [0.0020 * (1.0 - 0.80 * t) * smoothstep(-0.12, 0.10, t) + 0.0002, 0.0008]), "ink", #{ segs: 6, color: [0.42, 0.12, 0.11] });
 }
 
 // ---------- Hair and horns ----------
@@ -655,16 +648,10 @@ fn lock(o, view, s, pts, half, layer, tone, ember) {
         }
         rows.push(row);
     }
-    hoops(o, rows, "hair", colors);
+    o.rings(rows, "hair", #{ colors: colors });
 }
-// Closed tube through rings of points, with capped ends.
-fn hoops(o, rows, mat, colors) {
-    let n = rows[0].len(); let v = []; let f = [];
-    for r in rows { v += r; }
-    for i in 0..rows.len() - 1 { for k in 0..n { let b = (k + 1) % n; f.push([i * n + k, (i + 1) * n + k, (i + 1) * n + b, i * n + b]); } }
-    let a = []; let z = []; for k in 0..n { a.push(k); z.push((rows.len() - 1) * n + n - 1 - k); } f.push(a); f.push(z);
-    o.raw(v, f, mat, #{ colors: colors });
-}
+// Hair is a scalp plus some forty locks, each traced on the concept in pixels. Large ones first,
+// back to front. A lock lies on the shell of the skull and only its tip leaves it.
 fn hair(o) {
     // Scalp under the locks; it stops at the hairline.
     let rows = []; let shell = SHELL();
@@ -712,17 +699,18 @@ fn hair(o) {
               [[[466, 200], [462, 300], [452, 415], [424, 520], [361, 608]], [18, 58, 70, 48, 0], 1.10, 1.07, 0.0]] { lock(o, "front", 1, q[0], q[1], q[2], q[3], q[4]); }
     // Cowlick.
     let cow = catmull_rom([vec3(0.016, 0.121, 0.050), vec3(0.016, 0.143, 0.055), vec3(0.000, 0.159, 0.050), vec3(-0.027, 0.165, 0.034)], 7);
-    wrap(o, cow, linspace(0, 1, cow.len()).map(|t| [0.0072 * (1.0 - t ** 1.6) * (0.75 + 0.5 * t) + 0.0003, 0.0030 * (1.0 - t) + 0.0003]), [0, 0.2, 1], "hair", #{ n: 10, color: global::RED });
+    o.sweep(cow, linspace(0, 1, cow.len()).map(|t| [0.0072 * (1.0 - t ** 1.6) * (0.75 + 0.5 * t) + 0.0003, 0.0030 * (1.0 - t) + 0.0003]), "hair", #{ front: [0, 0.2, 1], segs: 10, color: global::RED });
     // Two crossed pins on her left.
     for q in [[566, 404, 28], [572, 424, -30]] { let p = trace("front", q[0], q[1], 1.17); o.box(p, [0.026, 0.0032, 0.003], "gold", #{ rot: [0, 38, q[2]], bevel: 0.0008 }); }
 }
+// A curve that thins out: sweep. The color runs along the path, one per ring.
 fn horns(o) {
     for s in [-1, 1] {
         let path = catmull_rom([[s * 0.070, 0.078, -0.004], [s * 0.092, 0.098, -0.005], [s * 0.099, 0.122, -0.005], [s * 0.093, 0.145, -0.002], [s * 0.081, 0.168, 0.001]], 6);
         let last = path.len() - 1; let radii = linspace(0, 1, last + 1).map(|t| 0.0195 * (1.0 - t ** 1.6) + 0.0005);
         // Charred at the base, glowing toward the tip.
         let heat = linspace(0, 1, last + 1).map(|t| mix(mix([0.20, 0.13, 0.17], [0.66, 0.17, 0.13], smoothstep(0.36, 0.58, t)), [0.97, 0.50, 0.24], smoothstep(0.58, 0.92, t)));
-        wrap(o, path, radii.map(|r| [r, r]), [0, 0, 1], "hide", #{ n: 18, colors: heat });
+        o.sweep(path, radii.map(|r| [r, r]), "hide", #{ segs: 18, colors: heat });
         // A thin ember vein.
         let vein = []; for k in 4..=19 { vein.push(path[k] + vec3(s * -0.35 * cos(k * 0.5) * radii[k], 0, radii[k] * 0.95)); }
         o.tube(vein, linspace(0, 1, vein.len()).map(|t| 0.0003 + 0.0010 * sin(PI() * t)), "ember", #{ segs: 5 });
@@ -750,7 +738,7 @@ fn staff() {
     ring.call(0.478, 0.0175, 0.014); ring.call(0.640, 0.0175, 0.014);
     o.lathe([[0.0145, 0.480], [0.0145, 0.640]], "strap", #{ segs: 20, color: [0.55, 0.5, 0.5] });
     let turns = 7.0; let path = linspace(0, 1, 140).map(|t| { let a = t * turns * 2.0 * PI(); vec3(cos(a) * 0.0155, lerp(0.497, 0.622, t), sin(a) * 0.0155) });
-    wrap(o, path, path.map(|p| [0.0020, 0.0078]), [0, 1, 0], "strap", #{ n: 8 });
+    o.sweep(path, path.map(|p| [0.0020, 0.0078]), "strap", #{ front: [0, 1, 0], segs: 8 });
     // Ember chamber: a burning crystal inside a cage of four bars.
     ring.call(0.668, 0.0215, 0.013); ring.call(0.812, 0.0215, 0.013);
     o.lathe([[0.0, 0.676], [0.0100, 0.682], [0.0145, 0.720], [0.0110, 0.745], [0.0150, 0.772], [0.0090, 0.800], [0.0, 0.806]], "flame", #{ segs: 6, color: [1.0, 0.62, 0.22] });
@@ -773,7 +761,7 @@ fn staff() {
     let g = 2.39996; for k in 0..26 {
         let y = 1.0 - (k + 0.5) / 13.0; let r = (1.0 - y * y) ** 0.5; let n = vec3(cos(g * k) * r, y, sin(g * k) * r); let e = [];
         for q in 0..6 { let a = PI() * q / 3.0 + 0.5 * sin(k * 7.3 + q * 2.1); let d = 0.0098 + 0.0022 * sin(k * 3.1 + q * 4.7); e.push([cos(a) * d, sin(a) * d]); }
-        o.plate(e, 0.006, "horn", #{ bevel: 0.0018, at: c + n * 0.0350, rot: aim([0, 1, 0], n) });
+        o.plate(e, 0.006, "horn", #{ bevel: 0.0018, at: c + n * 0.0350, rot: facing([0, 1, 0], n) });
     }
     // Ring that floats around the orb, in three arcs.
     for k in 0..3 { let arc = linspace(8, 104, 22).map(|d| { let a = radians(d + 120 * k); c + vec3(cos(a) * 0.056, sin(a) * 0.012, sin(a) * 0.056) });
@@ -786,7 +774,7 @@ fn staff() {
 fn tongue(o, path, width, low, high) {
     let p = catmull_rom(path, 8); let n = p.len() - 1.0; let rows = []; let colors = [];
     let r = []; for i in 0..p.len() { let t = i / n; r.push(width * (sin(PI() * t ** 0.62) ** 0.85) * (1.0 - 0.35 * t) + 0.0004); colors.push(mix(low, high, smoothstep(0.15, 0.95, t))); }
-    wrap(o, p, r.map(|w| [w, w * 0.85]), [0.3, 0, 1], "flame", #{ n: 12, colors: colors });
+    o.sweep(p, r.map(|w| [w, w * 0.85]), "flame", #{ front: [0.3, 0, 1], segs: 12, colors: colors });
 }
 // Fire in the round: a pale heart, tongues that wind around it and drops that break away.
 fn tongues(o, at, h, count) {
@@ -824,16 +812,10 @@ fn dressed(casting) {
     b.finish(#{ ao: 0.25, ao_distance: 0.03, sharp_angle: 80 }); c.finish(#{ ao: 0.35, ao_distance: 0.06, sharp_angle: 75 }); t.finish(#{ sharp_angle: 75 });
     head.finish(#{ ao: 0.25, ao_distance: 0.03, sharp_angle: 80 }); locks.finish(#{ ao: 0.25, ao_distance: 0.03, sharp_angle: 80 });
     let up = vec3(0, HEEL(), 0); for o in [b, c, t, hip] { o.place(up); } head.place(at + up); locks.place(at + up);
-    let s = object("staff"); if casting { let g = grip_point(h); s.add(staff(), #{ at: g.at - g.up * 0.560 + up, rot: aim(g.up, [0, 0, 1]) }); } else { s.add(staff(), #{ at: [0.70, 0, 0.02] }); }
-    let palm = h.joint("middle_01_l") + vec3(0.0, 0.055, 0.02) + up;
+    let s = object("staff"); if casting { let g = h.grip("hand_r"); s.add(staff(), #{ at: g.at - g.up * 0.560 + up, rot: facing(g.up, [0, 0, 1]) }); } else { s.add(staff(), #{ at: [0.70, 0, 0.02] }); }
+    let palm = h.grip("hand_l").at + vec3(0, 0.040, 0) + up;
     #{ body: h, list: [b, c, t, hip, head, locks, s, fire(palm, 0.170)], palm: palm, head: at + up, tails: cape.lines.map(|l| l.map(|p| p + up)), sash: [-0.01, -0.10, -0.19, -0.28, -0.35].map(|y| cloth.at("sash", 0.09, y, 0).point + up) }
 }
-// Middle of the closed right hand and the direction of what it holds.
-fn grip_point(h) {
-    let g = GRIP(); let w = h.joint("hand_r"); let k = h.joint("middle_01_r");
-    #{ at: lerp(w, k, 0.96) + g.palm * 0.030, up: normalize(vec3(0.03, 1, 0.05)) }
-}
-
 // The dressed mage on bones: hair, tails, sash and flame swing. `more` adds things of a scene,
 // `hold`, `free` and `loose` say how those move (docs/stage.md).
 fn puppet_of(m, more, hold, free, loose, materials) {
@@ -849,80 +831,3 @@ fn puppet_of(m, more, hold, free, loose, materials) {
 // ---------- Shared geometry helpers ----------
 
 fn reversed(list) { let r = list; r.reverse(); r }
-// Right-handed rotation whose local Y looks along `up` and local Z as close as possible to `front`.
-fn aim(up, front) {
-    let y = normalize(vec3(up)); let x = normalize(cross(y, vec3(front))); let z = cross(x, y);
-    let pitch = asin(clamp(-z.y, -1.0, 1.0));
-    rot(degrees(pitch), degrees(atan2(z.x, z.z)), degrees(atan2(x.y, y.y)))
-}
-// Skin over a path. `radii[k] = [side, front]`, `front` is a fixed reference direction.
-// Options: n sides, square (1 round, below 1 boxier), fold |t, angle| radius factor, cap, colors.
-fn wrap(o, path, radii, front, mat, opt) {
-    let n = opt.n ?? 14; let square = opt.square ?? 1.0; let last = path.len() - 1;
-    let v = []; let c = []; let f = [];
-    for k in 0..=last {
-        let p = vec3(path[k]);
-        let d = normalize(vec3(path[fmin(k + 1, last).to_int()]) - vec3(path[fmax(k - 1, 0).to_int()]));
-        let side = normalize(cross(d, vec3(front))); let up = cross(side, d);
-        for i in 0..n {
-            let a = 2.0 * PI() * i / n;
-            let m = if "fold" in opt { opt.fold.call(frac(k, last), a) } else { 1.0 };
-            v.push(p + side * (power(cos(a), square) * radii[k][0] * m) + up * (power(sin(a), square) * radii[k][1] * m));
-            c.push(if "colors" in opt { opt.colors[k] } else { opt.color ?? [1, 1, 1] });
-        }
-    }
-    for k in 0..last { for i in 0..n {
-        let j = (i + 1) % n;
-        f.push([k * n + i, (k + 1) * n + i, (k + 1) * n + j, k * n + j]);
-    } }
-    if opt.cap ?? true {
-        let a = []; let b = [];
-        for i in 0..n { a.push(i); b.push(last * n + n - 1 - i); }
-        f.push(a); f.push(b);
-    }
-    o.raw(v, f, mat, #{ colors: c });
-}
-// Signed power. Rhai compares floats with a tolerance, so tiny negatives need abs().
-fn power(x, e) { let r = abs(x) ** e; if x < 0.0 { -r } else { r } }
-
-// Cloth or leather sheet with thickness. rows[u][v] is the outer surface; `paint` is |u, v| color.
-fn sheet(o, rows, thick, mat, opt) {
-    let nu = rows.len(); let nv = rows[0].len(); let v = []; let c = []; let back = []; let bc = [];
-    let flip = opt.flip ?? false;
-    for i in 0..nu { for j in 0..nv {
-        let du = rows[fmin(i + 1, nu - 1).to_int()][j] - rows[fmax(i - 1, 0).to_int()][j];
-        let dv = rows[i][fmin(j + 1, nv - 1).to_int()] - rows[i][fmax(j - 1, 0).to_int()];
-        let nrm = cross(du, dv); let l = length(nrm);
-        nrm = if l > 1e-9 { nrm * (1.0 / l) } else { vec3(0, 1, 0) };
-        if flip { nrm = nrm * -1.0; }
-        let col = if "paint" in opt { opt.paint.call(frac(i, nu - 1), frac(j, nv - 1)) } else { opt.color ?? [1, 1, 1] };
-        v.push(rows[i][j]); c.push(col);
-        back.push(rows[i][j] - nrm * thick); bc.push(opt.lining ?? col);
-    } }
-    let m = v.len(); let f = [];
-    let quad = |a, b, c, d| if flip { [d, c, b, a] } else { [a, b, c, d] };
-    for i in 0..nu - 1 { for j in 0..nv - 1 {
-        let a = i * nv + j;
-        f.push(quad.call(a, a + nv, a + nv + 1, a + 1));
-        f.push(quad.call(m + a, m + a + 1, m + a + nv + 1, m + a + nv));
-    } }
-    let rim = [];
-    for i in 0..nu { rim.push(i * nv); }
-    for j in 1..nv { rim.push((nu - 1) * nv + j); }
-    for i in 1..nu { rim.push((nu - 1 - i) * nv + nv - 1); }
-    for j in 1..nv - 1 { rim.push(nv - 1 - j); }
-    for k in 0..rim.len() { let a = rim[k]; let b = rim[(k + 1) % rim.len()]; f.push(quad.call(b, a, m + a, m + b)); }
-    o.raw(v + back, f, mat, #{ colors: c + bc });
-}
-// Flat strap along a path, lying on the direction `out` gives at each point.
-fn strap(o, path, outs, width, thick, mat, opt) {
-    let last = path.len() - 1; let v = []; let f = [];
-    for k in 0..=last {
-        let d = normalize(path[fmin(k + 1, last).to_int()] - path[fmax(k - 1, 0).to_int()]);
-        let side = normalize(cross(d, outs[k])); let up = cross(side, d);
-        for q in [[-0.5, 0], [-0.42, 1], [0.42, 1], [0.5, 0]] { v.push(path[k] + side * (q[0] * width) + up * (q[1] * thick)); }
-    }
-    for k in 0..last { for i in 0..4 { let j = (i + 1) % 4; f.push([k * 4 + i, k * 4 + j, k * 4 + 4 + j, k * 4 + 4 + i]); } }
-    f.push([3, 2, 1, 0]); let e = last * 4; f.push([e, e + 1, e + 2, e + 3]);
-    o.raw(v, f, mat, #{ color: opt.color ?? [1, 1, 1] });
-}

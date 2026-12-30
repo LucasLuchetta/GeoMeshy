@@ -61,6 +61,12 @@ Choose by looking at the sheet, then write the winning numbers back as the defau
 | --- | --- |
 | Extrude an outline | `o.plate(outline, depth, mat, #{ bevel })` |
 | Extrude along a path, Curve + bevel | `o.tube(points, radii, mat, #{ segs })` |
+| Curve with a flat or changing section (blade, horn, lock, brow) | `o.sweep(path, [[side, front], ...], mat, #{ front, segs, square })` |
+| Skin over your own sections (shoe, sleeve, fairing) | `o.rings(rows, mat, #{ colors })` |
+| Belt or band on a surface | `o.strap(points, normals, width, thickness, mat, #{ gap, closed })` |
+| Solidify (armor plate, stiff leather) | `o.sheet(rows, thickness, mat, #{ away, lining })` |
+| Align to a face normal | `rot: facing(up, normal)` |
+| Background image, traced points | `drawing("front", #{ center, floor, top, height }).at(px, py)`; pixels in, meters out |
 | Spin / Screw | `o.lathe(profile, mat, #{ segs })` |
 | Loop cuts on a shaped surface | `o.grid(rows, mat, #{ away, toward or along })`: more rows, more cuts |
 | Bevel | `bevel:` on `box` and `plate` |
@@ -83,7 +89,7 @@ Any `Mesh` from the rest of the API (SDF, terrain, anatomy, cloth) joins an obje
 ## Notes
 
 - Meters, Y up, +Z front. Rotations are degrees, `rot(x, y, z)`, applied Z, X, Y.
-- `box`, `lathe`, `tube`, `plate`, `crystal` face outward by construction. A `grid` is a
+- `box`, `lathe`, `tube`, `sweep`, `rings`, `strap`, `plate`, `crystal` face outward by construction. A `grid` is a
   sheet: say which side is out.
 - `1 / 4` is `0` in Rhai. Write `1.0 / 4.0` or `frac(1, 4)`.
 - Colors are sRGB, per part (`color`) or per vertex (`colors`); GLB stores them linear.

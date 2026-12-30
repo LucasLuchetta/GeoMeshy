@@ -1,5 +1,6 @@
 //! Clips from a description of each moment: turned bones, planted feet, and loose parts
 //! (hair, capes, flames) that lag behind on springs.
+use super::hand::{spin_around, Hand, FINGERS};
 use super::{AnimationClip, Interpolation, Pose, Rig, Skin};
 use crate::Vec3;
 use geomeshy_core::{Axis, Mat3, Transform};
@@ -41,6 +42,8 @@ pub struct Moment {
     /// Moves in meters, of bones or of whole chains.
     pub shift: BTreeMap<String, Vec3>,
     pub feet: [Option<Foot>; 2],
+    /// Left and right, from the root's view; replaces what `aim` says about them.
+    pub hands: [Option<Hand>; 2],
     /// Meters per second squared.
     pub wind: Vec3,
 }
@@ -148,6 +151,39 @@ impl Pose {
     }
 }
 
+impl Pose {
+    /// Turns a hand and its fingers; the forearm takes half of the roll, as a real one does.
+    fn show(&mut self, side: &str, hand: &Hand) -> Result<(), String> {
+        let bones = self.rig.bones.clone();
+        let find = |n: &str| self.rig.index(&format!("{n}_{side}"));
+        let (wrist, fore) = (find("hand")?, find("lowerarm")?);
+        let mut ids = [[0; 3]; 5];
+        for (f, row) in FINGERS.iter().zip(&mut ids) {
+            for (k, id) in row.iter_mut().enumerate() {
+                *id = find(&format!("{f}_0{}", k + 1))?;
+            }
+        }
+        let joints = ids.map(|r| [bones[r[0]].origin, bones[r[1]].origin, bones[r[2]].origin, bones[r[2]].tip]);
+        let p = hand.solve(side == "l", bones[wrist].origin, &joints)?;
+        let w = self.world();
+        let turn = w[0].linear.mul_mat(&p.turn);
+        let r = w[fore].linear;
+        let axis = r.mul_vec(bones[fore].tip - bones[fore].origin);
+        let roll = super::rotation(axis, 0.5 * spin_around(axis, &turn.mul_mat(&back(&r))))?;
+        self.set_world(&w, fore, roll.mul_mat(&r));
+        let w = self.world();
+        self.set_world(&w, wrist, turn);
+        for (row, dirs) in ids.iter().zip(&p.bones) {
+            for (&i, d) in row.iter().zip(dirs) {
+                let w = self.world();
+                let r = self.carry(&w, i).linear;
+                self.set_world(&w, i, swing(r.mul_vec(bones[i].tip - bones[i].origin), w[0].linear.mul_vec(*d)).mul_mat(&r));
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Body parts that loose chains rest on: bone prefix and radius in meters.
 const SOLID: [(&str, f64); 5] = [("pelvis", 0.11), ("spine", 0.11), ("thigh", 0.09), ("calf", 0.065), ("upperarm", 0.05)];
 
@@ -218,6 +254,11 @@ impl Skin {
                 let w = p.world();
                 let r = w[i].linear;
                 p.set_world(&w, i, swing(r.mul_vec(bones[i].tip - bones[i].origin), w[0].linear.mul_vec(d)).mul_mat(&r));
+            }
+            for (hand, side) in m.hands.iter().zip(["l", "r"]) {
+                if let Some(h) = hand {
+                    p.show(side, h)?;
+                }
             }
             for (foot, side) in m.feet.iter().zip(["l", "r"]) {
                 if let Some(f) = foot {

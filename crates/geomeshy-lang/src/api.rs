@@ -1855,6 +1855,8 @@ fn register_human(e: &mut Engine) {
                 "levels" => for (name, y) in entries(v, "levels")? {
                     o.levels.insert(name.to_string(), num(&y)?);
                 },
+                "hand_l" => o.hands[0] = Some(crate::puppet::hand(v)?),
+                "hand_r" => o.hands[1] = Some(crate::puppet::hand(v)?),
                 "aim" | "twist" | "pose" => {}
                 shape => {
                     o.shapes.insert(shape.into(), num(v)?);
@@ -1886,7 +1888,8 @@ fn register_human(e: &mut Engine) {
         n.into_iter().map(|s| s.to_string().into()).collect()
     }
     e.register_type_with_name::<Human>("Human");
-    // Also any name of human_shapes(), -1 to 1. aim: bone -> direction; twist: bone -> degrees; pose: bone -> [x, y, z] degrees
+    // Also any name of human_shapes(), -1 to 1. aim: bone -> direction; twist: bone -> degrees; pose: bone -> [x, y, z] degrees;
+    // hand_l, hand_r: #{ fingers, palm } directions with curl 0-1, spread, or hold: radius of a bar
     e.register_fn("human", |o: Map| -> Res<Human> { serr(Human::new(&human_options(o)?)) });
     e.register_fn("human_shapes", || names(shape_names()));
     e.register_fn("human_bones", || names(bone_names()));
@@ -1896,6 +1899,11 @@ fn register_human(e: &mut Engine) {
     e.register_fn("rest_joint", |h: &mut Human, bone: &str| -> Res<Vec3> { serr(h.joint(bone, true)) });
     e.register_fn("turn_with", |h: &mut Human, bone: &str, direction: Dynamic| -> Res<Vec3> {
         serr(h.turn(bone, pt(&direction)?))
+    });
+    // What a hand holds, or its palm: #{ at, up, palm }, posed.
+    e.register_fn("grip", |h: &mut Human, hand: &str| -> Res<Map> {
+        let g = serr(h.grip(hand))?;
+        Ok([("at".into(), Dynamic::from(g.at)), ("up".into(), Dynamic::from(g.up)), ("palm".into(), Dynamic::from(g.palm))].into())
     });
     // Skin at a rest position: #{ point, normal } on the posed body.
     e.register_fn("skin_point", |h: &mut Human, rest: Dynamic| -> Res<Map> {
@@ -1910,6 +1918,23 @@ fn register_human(e: &mut Engine) {
     });
     e.register_fn("rest_cast", |h: &mut Human, from: Dynamic, direction: Dynamic| -> Res<Vec3> {
         serr(h.land(pt(&from)?, pt(&direction)?))
+    });
+    fn left(side: &str) -> Res<bool> {
+        match side {
+            "l" => Ok(true),
+            "r" => Ok(false),
+            _ => err(format!("side is \"l\" or \"r\", not \"{side}\"")),
+        }
+    }
+    // Rest skin by angle and height. Angles: 0 front, 90 her left, 180 back.
+    e.register_fn("rest_trunk", |h: &mut Human, angle: Dynamic, y: Dynamic| -> Res<Vec3> { serr(h.rest_trunk(num(&angle)?, num(&y)?)) });
+    // side "l" or "r". Angles: 0 front, 90 outside, 180 back, -90 inside.
+    e.register_fn("rest_leg", |h: &mut Human, side: &str, angle: Dynamic, y: Dynamic| -> Res<Vec3> {
+        serr(h.rest_leg(left(side)?, num(&angle)?, num(&y)?))
+    });
+    // along: 0 shoulder, 1 elbow, 2 wrist.
+    e.register_fn("rest_arm", |h: &mut Human, side: &str, angle: Dynamic, along: Dynamic| -> Res<Vec3> {
+        serr(h.rest_arm(left(side)?, num(&angle)?, num(&along)?))
     });
     // Path of a belt or cuff: #{ points, normals }, closed, from the front.
     e.register_fn(

@@ -1077,7 +1077,7 @@ fn build_skin() {
         loose: #{ tail: [#{ name: "tail", from: "pelvis", path: [[0, 1.2, -0.3], [0, 1.0, -0.3], [0, 0.8, -0.3]], stiff: 40, drag: 6, hang: 1 }] } })
 }
 fn build_animations(skin) {
-    [skin.perform("nod", 0.5, 20, |t| #{ turn: #{ head: [30 * t, 0, 0] }, move: #{ pelvis: [0, -0.05 * t, 0], rock: [0, 2 * t, 0] }, foot_l: #{}, foot_r: #{}, wind: [4, 0, 0] })]
+    [skin.perform("nod", 0.5, 20, |t| #{ hand_l: #{ fingers: [0, 0, 1], palm: [0, 1, 0], curl: 0 }, turn: #{ head: [30 * t, 0, 0] }, move: #{ pelvis: [0, -0.05 * t, 0], rock: [0, 2 * t, 0] }, foot_l: #{}, foot_r: #{}, wind: [4, 0, 0] })]
 }"#;
     std::fs::write(&file, src).unwrap();
     let (skin, clips, meta) = load_performance(&file).unwrap();
@@ -1094,6 +1094,10 @@ fn build_animations(skin) {
     }
     let low = span("tail").into_iter().min_by(|&i, &j| mesh.v[i].y.total_cmp(&mesh.v[j].y)).unwrap();
     assert!(b[low].x > 0.005, "the wind pushes the tail: {:?}", b[low]);
+    // The clip turned the left hand: its middle finger points forward.
+    let pose = clips[0].sample(0.5, false).unwrap().world();
+    let at = |bone: &str| pose[skin.rig().index(bone).unwrap()].translation;
+    assert!((at("middle_03_l") - at("middle_01_l")).normalize().z > 0.999);
     let sole = span("body").into_iter().min_by(|&i, &j| mesh.v[i].y.total_cmp(&mesh.v[j].y)).unwrap();
     assert!((b[sole] - a[sole]).length() < 0.004, "the feet stay planted");
     let fails = |from: &str, to: &str| {
@@ -1103,4 +1107,33 @@ fn build_animations(skin) {
     assert!(fails("hold: #{ staff", "hold: #{ stick").contains("no object named"));
     assert!(fails("wind: [4", "gust: [4").contains("gust"));
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn hands_drawings_and_parts_along_a_path() {
+    let o = run_model(r#"
+const MATERIALS = #{ m: #{ color: 0x808080 } };
+fn build() {
+    let h = human(#{ height: 1.7, hand_r: #{ fingers: [0, 0, 1], palm: [1, 0, 0], hold: 0.015 }, hand_l: #{ fingers: [1, 0, 0], palm: [0, 1, 0] } });
+    let g = h.grip("hand_r");
+    assert(dot(g.up, vec3(0, 1, 0)) > 0.99 && dot(h.grip("hand_l").palm, vec3(0, 1, 0)) > 0.99, "hands");
+    // The same place on both legs and arms.
+    let a = h.rest_leg("l", 90, 0.5); let b = h.rest_leg("r", 90, 0.5);
+    assert(abs(a.x + b.x) < 0.002 && a.x > 0.05 && abs(a.y - 0.5) < 0.001, "legs");
+    assert(h.rest_arm("l", 90, 0.5).y > h.rest_arm("l", -90, 0.5).y && h.rest_trunk(0, 1.1).z > h.rest_trunk(180, 1.1).z, "around");
+    let front = drawing("front", #{ center: 300, floor: 900, top: 50, height: 1.7 });
+    let side = drawing("side", #{ center: 300, floor: 900, top: 50, height: 1.7 });
+    assert(length(front.at(400, 400) - vec3(0.2, 1.0, 0)) < 1e-9 && length(side.at(200, 400, 0.1) - vec3(0.1, 1.0, 0.2)) < 1e-9, "drawing");
+    let o = object("parts");
+    let s = h.section([0, 1.0, 0], [0, 1, 0], 32);
+    o.strap(s.points, s.normals, 0.03, 0.004, "m", #{ gap: 0.004, closed: true });
+    o.sweep([g.at - g.up * 0.1, g.at, g.at + g.up * 0.1], [0.015, 0.015], "m", #{ colors: [0xff0000, 0x00ff00, 0x0000ff] });
+    o.sheet([[[0, 0, 1], [0, 1, 1]], [[1, 0, 1], [1, 1, 1]]], 0.05, "m", #{ away: [0, 0, 0], rot: facing([0, 1, 0], [1, 0, 0]) });
+    o
+}
+fn assert(ok, what) { if !ok { throw what; } }"#, None).unwrap();
+    let asset = o.asset.expect("an asset");
+    let (report, warnings) = asset.report();
+    assert!(warnings.is_empty(), "{warnings:?}");
+    assert_eq!(report["parts"]["open_edges"], 0);
 }
