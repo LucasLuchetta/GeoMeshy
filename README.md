@@ -2,8 +2,8 @@
 
 <a href="examples/ember_mage/cinder_ring.rhai"><img src="docs/img/brand/hero.webp" alt="GeoMeshy. Your AI agent can make this: 3D models written as code, ready for your game." width="100%"></a>
 
-<a href="https://github.com/LucasLuchetta/GeoMeshy/releases/latest"><img src="docs/img/brand/btn-studio.svg" alt="Download the Studio" height="44"></a>
-<a href="#start-in-five-minutes"><img src="docs/img/brand/btn-start.svg" alt="Quick start" height="44"></a>
+<a href="https://github.com/LucasLuchetta/GeoMeshy/releases/latest"><img src="docs/img/brand/btn-studio.svg" alt="Download the Studio" height="44"></a> &nbsp;&nbsp;
+<a href="#start-in-five-minutes"><img src="docs/img/brand/btn-start.svg" alt="Quick start" height="44"></a> &nbsp;&nbsp;
 <a href="https://buymeacoffee.com/lucasluchetta"><img src="docs/img/brand/btn-coffee.svg" alt="Buy me a coffee" height="44"></a>
 
 </div>
