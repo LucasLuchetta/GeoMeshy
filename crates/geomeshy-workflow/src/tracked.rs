@@ -8,11 +8,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use geomeshy_lang::Model;
-use geomeshy_project::{imports, knobs, read_json, set_knobs, Actor, Operation, Store, VersionInput};
+use geomeshy_project::{complete_imports, imports, knobs, read_json, set_knobs, Actor, Operation, Store, VersionInput};
 use geomeshy_validation::{check, quality};
 use serde_json::{json, Map, Value};
 
-use crate::{build_observed, components, model_glb, model_glb_at, stem, Run, Stage};
+use crate::{build_loading, build_observed, components, model_glb, model_glb_at, stem, Run, Stage};
 
 /// Start tracking work on a model. `None` when there is no project, the file is outside of
 /// it, or the store cannot be written: the work itself must go on.
@@ -41,9 +41,16 @@ fn follow(op: Option<&Operation>) -> impl FnMut(Stage) + '_ {
 
 /// [`crate::build`], recorded as a new version of the model's asset.
 pub fn build(op: Option<Operation>, path: &Path, out: &Path) -> Result<(Model, Value), String> {
-    let before = std::fs::read(path).ok();
-    let built = build_observed(path, out, &mut follow(op.as_ref()));
-    let Some(op) = op else { return built };
+    let Some(op) = op else { return crate::build(path, out) };
+    let mut source = String::new();
+    let mut captured = BTreeMap::new();
+    let built = build_loading(path, out, &mut follow(Some(&op)), || {
+        source = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let (model, imports) =
+            geomeshy_lang::load_model_with_imports(path, &source, Some(crate::BUILD_LIMIT))?;
+        captured = imports;
+        Ok(model)
+    });
     let (model, mut report) = match built {
         Ok(b) => b,
         Err(e) => {
@@ -52,17 +59,44 @@ pub fn build(op: Option<Operation>, path: &Path, out: &Path) -> Result<(Model, V
         }
     };
     let after = std::fs::read(path).ok();
-    match before {
-        Some(source) if after.as_deref() == Some(&source) => {
+    if after.as_deref() != Some(source.as_bytes()) {
+        not_recorded(op, &mut report, "the model file changed while it was being built; build it again");
+        return Ok((model, report));
+    }
+    match replay_imports(&op, source.as_bytes(), captured) {
+        Ok(used) => {
             let title = model.meta.title.clone().unwrap_or_else(|| stem(path));
-            if let Some(v) = record(op, source, None, &title, out, &stem(path), Map::new()) {
+            if let Some(v) = record(op, source.into_bytes(), Some(used), &title, out, &stem(path), Map::new()) {
                 report["project"] = v;
             }
         }
-        // The artifacts belong to a source nobody has any more.
-        _ => op.fail("the model file changed while it was being built; build it again"),
+        Err(e) => not_recorded(op, &mut report, &format!("built, but not recorded: {e}")),
     }
     Ok((model, report))
+}
+
+/// Say on the terminal and in the reply, not only in the operation, that a successful build
+/// did not become a version.
+fn not_recorded(op: Operation, report: &mut Value, why: &str) {
+    eprintln!("geomeshy project: {why}");
+    report["project"] = json!({"not_recorded": why});
+    op.fail(why);
+}
+
+/// What a version needs to be built again: the modules the build read, and those that only
+/// other values would reach.
+fn replay_imports(op: &Operation, source: &[u8], captured: BTreeMap<PathBuf, Vec<u8>>) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let row = op.record();
+    let model = row["model"].as_str().ok_or("the build has no model path")?;
+    let base = Path::new(model).parent().unwrap_or_else(|| Path::new(""));
+    let captured = captured.into_iter().map(|(path, bytes)| {
+        let rel = base.join(&path);
+        let rel = rel.to_str().ok_or("import path is not UTF-8")?.replace(std::path::MAIN_SEPARATOR, "/");
+        geomeshy_project::scoped(op.store().root(), &rel)
+            .map_err(|e| format!("cannot replay import '{}': {e}", path.display()))?;
+        Ok((rel, bytes))
+    }).collect::<Result<Vec<_>, String>>()?;
+    Ok(complete_imports(op.store(), model, source, captured))
 }
 
 /// Parts of `locked` that differ between two reports. A lock is the name the Studio shows,
@@ -353,4 +387,119 @@ fn accepted(store: &Store, run: &Run, rev: &str, evidence: &str) -> Result<(), S
     extra.insert("evidence".into(), json!(evidence));
     record(op, source, None, name, &dir, name, extra);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Folder(PathBuf);
+    impl Folder {
+        fn new() -> Self {
+            Self(std::env::temp_dir().join(format!("geomeshy-tracked-{}", geomeshy_project::nonce_hex(8))))
+        }
+    }
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Build `model.rhai` of a new project that has these files.
+    fn tracked(at: &Folder, files: &[(&str, &str)]) -> (Store, Value) {
+        let root = at.0.join("project");
+        for (rel, text) in files {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        let store = Store::init(&root, None).unwrap();
+        let model = root.join("models/model.rhai");
+        let op = begin(Some(&store), &Actor::new("replay-test", "cli"), "build", Some(&model)).unwrap();
+        let (_, report) = build(Some(op), &model, &at.0.join("out")).unwrap();
+        (store, report)
+    }
+
+    #[test]
+    fn versions_keep_imports_that_only_other_values_reach() {
+        let at = Folder::new();
+        // One import waits in the model, the other in a module that the build did read.
+        let (store, report) = tracked(&at, &[
+            ("models/model.rhai", r#"const MODE = 0; import "base" as base;
+fn build() {
+    if MODE > 0 {
+        import "shape" as shape;
+        return shape::part();
+    }
+    base::part(MODE)
+}"#),
+            ("models/base.rhai", r#"fn part(mode) {
+    if mode < 0 {
+        import "deep" as deep;
+        return deep::part();
+    }
+    box(1, 1, 1).named("part")
+}"#),
+            ("models/shape.rhai", r#"fn part() { box(2, 1, 1).named("part") }"#),
+            ("models/deep.rhai", r#"fn part() { box(3, 1, 1).named("part") }"#),
+        ]);
+        let version = store.version(report["project"]["version"].as_str().unwrap()).unwrap();
+        let paths: Vec<_> = version["imports"].as_array().unwrap().iter().map(|i| i["path"].as_str().unwrap()).collect();
+        assert_eq!(paths, ["models/base.rhai", "models/deep.rhai", "models/shape.rhai"]);
+        for (mode, width) in [(0.0, 1.0), (1.0, 2.0), (-1.0, 3.0)] {
+            let s = unpack(&store, &version, &[("MODE".into(), mode)], None, &at.0.join("replay")).unwrap();
+            let size = check::report(&geometry(&s).unwrap().mesh, None).unwrap()["size_m"].clone();
+            assert!((size["width"].as_f64().unwrap() - width).abs() < 1e-4, "MODE {mode}: {size}");
+        }
+    }
+
+    #[test]
+    fn a_build_that_cannot_be_recorded_says_so() {
+        let at = Folder::new();
+        let (_, report) = tracked(&at, &[
+            ("models/model.rhai", "import \"../lib/shape\" as shape;\nfn build() { shape::part() }"),
+            ("lib/shape.rhai", r#"fn part() { box(1, 1, 1).named("part") }"#),
+        ]);
+        let why = report["project"]["not_recorded"].as_str().unwrap();
+        assert!(why.contains("../lib/shape"), "{why}");
+    }
+
+    #[test]
+    fn tracked_build_replays_inline_and_nested_imports() {
+        struct Scratch(PathBuf);
+        impl Drop for Scratch {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let scratch = Scratch(std::env::temp_dir().join(format!("geomeshy-replay-{}", geomeshy_project::nonce_hex(8))));
+        let root = scratch.0.join("project");
+        let dir = root.join("models");
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::init(&root, None).unwrap();
+        let model = dir.join("model.rhai");
+        let dimensions = dir.join("dimensions.rhai");
+        std::fs::write(&model, r#"const TITLE = "Replay"; import "shape" as shape;
+fn build() { shape::part() }"#).unwrap();
+        std::fs::write(dir.join("shape.rhai"), r#"import "dimensions" as dim;
+fn part() { box(dim::width(), 1, 1).named("part") }"#).unwrap();
+        let original = "fn width() { 1 }\n";
+        std::fs::write(&dimensions, original).unwrap();
+
+        let actor = Actor::new("replay-test", "cli");
+        let op = begin(Some(&store), &actor, "build", Some(&model)).unwrap();
+        let (initial, report) = build(Some(op), &model, &scratch.0.join("out")).unwrap();
+        let version = store.version(report["project"]["version"].as_str().unwrap()).unwrap();
+        let imports = version["imports"].as_array().unwrap();
+        let paths: Vec<_> = imports.iter().map(|entry| entry["path"].as_str().unwrap()).collect();
+        assert_eq!(paths, ["models/dimensions.rhai", "models/shape.rhai"]);
+        let stored = store.object(imports[0]["object"].as_str().unwrap()).unwrap();
+        assert_eq!(stored, original.as_bytes());
+
+        std::fs::write(dimensions, "fn width() { 2 }\n").unwrap();
+        let edited = geomeshy_lang::load_model(&model).unwrap();
+        assert_ne!(components(&edited), components(&initial));
+        let replay = stored_model(&store, &version, &scratch.0.join("replay")).unwrap();
+        assert_eq!(components(&replay), components(&initial));
+    }
 }
