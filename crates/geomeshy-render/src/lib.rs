@@ -13,6 +13,7 @@ use geomeshy_mesh::{rot, Axis, Mesh};
 mod anime;
 pub use anime::Smooth;
 pub mod film;
+mod fire;
 pub mod stage;
 pub mod beauty;
 pub mod image;

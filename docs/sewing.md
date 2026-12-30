@@ -54,7 +54,7 @@ Panel options: `grid`, `room` (space from the skin, number or `|u, v|`), `ease` 
 or `[across, down]`), `lift` (start distance), `taut` (bridge hollows as leather does). Both kinds
 take `pull` (constant acceleration, to hold a train or a cape open) and `stiff`.
 
-`drape` options: `res` (size of the cloth triangles), `sew`, `settle` and `substeps`, `gravity`, `bend`
+`drape` options: `res` (size of the cloth triangles), `sew`, `settle` and `substeps`, `gravity` (9.81 meters per second squared; 0 keeps the cut), `bend`
 (0 silk, 1 boiled leather), `friction`, `gap` (from the body), `fold` (cloth hits itself).
 Structured parts such as a corset or a collar want `bend: 1`, `gravity: 0` and few `settle` steps.
 
@@ -63,15 +63,18 @@ Structured parts such as a corset or a collar want `bend: 1`, `gravity: 0` and f
 - `object.cloth(draped, pieces, material, #{ thickness, refine, color, band, lining })` adds the
   closed cloth; `[]` means every piece. `material` can be a list, one per band, so a print can shine. `color` is a color or `|piece, u, v, band|`. `band` is
   `|piece, u, v|`: triangles split where it crosses a whole number, so prints have clean edges.
-- `at(piece, a, b, lift)` gives `#{ point, normal }`; `trace(piece, points, lift)` a line drawn on the
+- `at(piece, a, b, lift)` gives `#{ point, normal }`. `a` and `b` are places on the flat pattern: `u, v` of a panel, the `x, y` you drew for a
+  piece. They are not heights in the world, since draped cloth sinks and turns; `trace(piece, points, lift)` a line drawn on the
   pattern; `edge("piece.edge", lift)` the points and normals of an edge or seam.
 - `arranged()` is the mesh before sewing. Look at it first when a result is wrong.
 - `drape_quality()` reports `max_stretch`, `mean_stretch`, `open_seam` and `speed`. Seams should
-  close to about a millimeter, and a high `speed` means that it needs more `settle`.
+  close to about a millimeter. `max_stretch` above 1.6 usually means a seam joined backwards or a piece too small, and a high `speed` means that it needs more `settle`.
 
 ## Limits
 
 - Layers collide one way: the upper one yields and the lower one stays.
 - The drape is made for one pose. [`puppet`](human.md#bring-it-to-life) moves it with the body and swings
   loose pieces, but does not fold it again.
+- A stripe or line in `color` or `band` narrower than `res` turns into a zigzag. Draw it wider, use `refine: 1`, or lay a `tube` along `trace`.
+- Extra length curls up when something below holds it. Let it hang over a pinned edge, or lower `friction`.
 - Cloth thinner than `res` folds badly. Lower `res` for ruffles; the time grows fast.

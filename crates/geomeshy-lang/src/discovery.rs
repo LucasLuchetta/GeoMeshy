@@ -16,7 +16,7 @@ fn route(group: &str) -> Route {
     let (title, keywords, docs, examples): (_, _, _, &[&str]) = match group {
         "asset" => ("Game asset objects with named materials", "asset transparent transparency transparencia glass vidro opacity alpha prop objeto game jogo godot unity unreal blender material materiais named glb export box caixa bevel chanfro lathe tube tubo sweep varrer path caminho curva strap tira correia band sheet armor armadura couraca rings aneis drawing desenho pixel pixels facing orientar plate chapa extrude crystal cristal feather pena leaf blob ship navio chest bau island ilha mirror cut instance kitbash vertex color occlusion", "docs/game-assets.md", &["examples/game_assets/supply_airship.rhai", "examples/game_assets/sky_rock.rhai"]),
         "math" => ("Math, vectors, noise and seeded random", "matematica vetor cor ruido random seed", "docs/agent-tools.md#rhai-tool-map", &["examples/island/island.rhai"]),
-        "scene" => ("Full scenes: camera from a picture, ground, lights", "scene cena stage palco night noite reflection reflexo aurora scenery cenario picture image imagem screenshot reference referencia recreate recriar camera lights luz luzes iluminacao ground chao castle castelo beauty render ambiente environment", "docs/scene.md", &["examples/castle/castle.rhai"]),
+        "scene" => ("Full scenes: camera from a picture, ground, lights", "scene cena stage palco night noite reflection reflexo aurora scenery cenario picture image imagem screenshot reference referencia recreate recriar camera lights luz luzes iluminacao fire fires flame flames bonfire torch fogo chama chamas fogueira tocha sparks faiscas ground chao castle castelo beauty render ambiente environment", "docs/scene.md", &["examples/castle/castle.rhai"]),
         "prims" => ("Primitives and raw mesh", "primitive primitiva sphere esfera box cubo cylinder cilindro blockout", "docs/agent-tools.md#rhai-tool-map", &["examples/robot_arm/robot_detail.rhai"]),
         "mesh" => ("Mesh assembly and topology", "topology retopology retopologia triangulos triangles low poly lowpoly simplify decimation stitch weld quad quadrangular bridge bevel extrude", "docs/mesh-modifiers.md#advanced-topology-tools", &["examples/mesh_modifiers/topology.rhai", "examples/mesh_modifiers/isotropic_remesh.rhai"]),
         "sdf" => ("Implicit solids and volumetric CSG", "boolean booleana booleanas union difference intersection voxel remesh volume organic anatomy muscle", "docs/mesh-modifiers.md#approximate-mesh-csg-and-volumetric-reconstruction", &["examples/mesh_modifiers/volumetric_operators.rhai"]),
@@ -75,6 +75,9 @@ fn score(tokens: &[&str], text: &str) -> usize {
 /// Words of a request for a whole character, in any of the languages of the index.
 const CHARACTER: &str = "character characters personagem personagens humanoid humanoide human humano humana person pessoa mulher woman homem man menina menino girl boy hero heroi heroina warrior guerreiro guerreira mage maga mago knight cavaleiro elf elfo anime chibi concept conceito ficha reference referencia likeness semelhanca avatar boneco npc";
 
+/// Words of what `const STAGE` draws and `const SCENE` does not.
+const STAGE: &str = "stage palco night noite aurora eclipse reflection reflexo fire fires flame flames bonfire torch fogo chama chamas fogueira tocha sparks faiscas";
+
 /// Return a compact category index, or ranked categories and literal registration
 /// locations for a query. No scripts run and no workspace files are read.
 pub fn discover(query: &str) -> Value {
@@ -98,6 +101,10 @@ pub fn discover(query: &str) -> Value {
             });
             if !query.is_empty() {
                 item["functions"] = json!(names);
+                if group == "scene" && score(&tokens, STAGE) > 0 {
+                    item["docs"] = json!("docs/stage.md");
+                    item["examples"] = json!(["examples/ember_mage/cinder_ring.rhai"]);
+                }
             }
             categories.push((group_score + if exact { 1000 } else { 0 }, item));
         }
@@ -157,6 +164,9 @@ mod tests {
             let result = discover(query);
             assert!(result["categories"].as_array().unwrap().iter().any(|v| v["id"] == expected), "{query}: {result}");
         }
+        let fire = &discover("fire flame fogo chama")["categories"][0];
+        assert_eq!((&fire["id"], &fire["docs"]), (&json!("scene"), &json!("docs/stage.md")));
+        assert_eq!(discover("castle scene")["categories"][0]["docs"], "docs/scene.md");
         for name in ["box", "sdf::sphere", "scenery::tree", "arch::pagoda", "facial_surface", "normal_polish", "repair_audit"] {
             let result = discover(name);
             assert!(result["matches"].as_array().unwrap().iter().any(|v| v["name"] == name && !v["lines"].as_array().unwrap().is_empty()), "{name}: {result}");

@@ -27,6 +27,7 @@ export const MATERIALS = #{
     horn:    #{ color: 0x33222a, roughness: 0.4 },
     ember:   #{ color: 0xff7a26, glow: 1.0 },
     flame:   #{ color: 0xffffff, glow: 1.0 },
+    fire:    #{ color: 0xffffff, glow: 1.0 },
     steel:   #{ color: 0x5b5564, metallic: 0.9, roughness: 0.3 },
     copper:  #{ color: 0xc9783f, metallic: 0.8, roughness: 0.35 },
     ruby:    #{ color: 0xe03a2a, roughness: 0.2 },
@@ -556,11 +557,13 @@ fn face(o, H, mood) {
             row.push(vec3(x, y, z));
             // Painted light: blush, the shade of the jaw and the bridge of the nose.
             let q = abs(x); let blush = 0.40 * exp(-(((q - 0.043) / 0.012) ** 2.0) - (((y + 0.046) / 0.008) ** 2.0));
-            let shade_ = fmax(smoothstep(0.02, -0.03, z) * smoothstep(-0.045, -0.060, y), smoothstep(-0.1035, -0.1075, y)); let under = smoothstep(-0.012, 0.012, y) * smoothstep(0.0, 0.03, z);
+            let shade_ = fmax(smoothstep(0.02, -0.03, z) * smoothstep(-0.045, -0.060, y), 0.3 * smoothstep(-0.1035, -0.1075, y)); let under = smoothstep(-0.012, 0.012, y) * smoothstep(0.0, 0.03, z);
             tones.push(mix(mix([1, 1, 1], [1.0, 0.80, 0.77], blush), [0.93, 0.84, 0.85], fmax(shade_, under)));
         }
         rows.push(row);
     }
+    // The tip of the chin is closed: it shows when she looks up.
+    let tip = rows[0]; let center = (tip[0] + tip[n / 2]) / 2.0; rows.insert(0, tip.map(|p| lerp(center, p, 0.02))); for i in 0..=n { tones.insert(0, tones[n]); }
     o.grid(rows, "face", #{ away: [0, 0.01, 0], colors: tones });
     for s in [-1, 1] { eye(o, H, s, mood.open); }
     let at = |x, y, k| vec3(x, y, front_z(H, x, y) + k);
@@ -779,7 +782,7 @@ fn staff() {
 fn tongue(o, path, width, low, high) {
     let p = catmull_rom(path, 8); let n = p.len() - 1.0; let rows = []; let colors = [];
     let r = []; for i in 0..p.len() { let t = i / n; r.push(width * (sin(PI() * t ** 0.62) ** 0.85) * (1.0 - 0.35 * t) + 0.0004); colors.push(mix(low, high, smoothstep(0.15, 0.95, t))); }
-    o.sweep(p, r.map(|w| [w, w * 0.85]), "flame", #{ front: [0.3, 0, 1], segs: 12, colors: colors });
+    o.sweep(p, r.map(|w| [w, w * 0.85]), "fire", #{ front: [0.3, 0, 1], segs: 12, colors: colors });
 }
 // Fire in the round: a pale heart, tongues that wind around it and drops that break away.
 fn tongues(o, at, h, count) {

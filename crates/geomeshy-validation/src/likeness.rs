@@ -300,6 +300,7 @@ fn look_through(m: &Mesh, d: &Drawing, w: usize, h: usize, pixel: impl Fn(Vec3) 
 
 const MISSING: [f64; 3] = [0.90, 0.22, 0.18];
 const EXTRA: [f64; 3] = [0.16, 0.42, 0.95];
+const OTHER: [f64; 3] = [0.97, 0.76, 0.10];
 const INK: [f64; 3] = [0.15, 0.15, 0.18];
 const LINE: [f64; 3] = [0.10, 0.62, 0.52];
 
@@ -401,10 +402,48 @@ impl Panel {
         }
         o
     }
-    fn silhouettes(&self) -> Image {
+    /// Places inside both silhouettes where the reference has a color that the model does not have
+    /// close by: hair taken for neck, a hem at another height. `unit` is the size of a cell, in pixels;
+    /// ink, thin strokes and shifts up to two cells do not count.
+    fn other_color(&self, unit: f64) -> Vec<bool> {
+        let unit = unit.max(1.0);
+        let (cw, ch) = ((self.w as f64 / unit).ceil() as usize, (self.h as f64 / unit).ceil() as usize);
+        let cell = |i: usize| ((i / self.w) as f64 / unit) as usize * cw + ((i % self.w) as f64 / unit) as usize;
+        let mut sums = vec![([0.0; 3], [0.0; 3], 0.0, 0.0); cw * ch];
+        for i in 0..self.w * self.h {
+            let q = &mut sums[cell(i)];
+            if self.figure[i] {
+                q.2 += 1.0;
+                (0..3).for_each(|c| q.0[c] += self.reference.px[i][c]);
+            }
+            if self.drawn(i) {
+                q.3 += 1.0;
+                (0..3).for_each(|c| q.1[c] += self.model.px[i][c]);
+            }
+        }
+        let near = |k: usize, r: i64| {
+            let (x, y) = ((k % cw) as i64, (k / cw) as i64);
+            (y - r..=y + r).flat_map(move |y| (x - r..=x + r).map(move |x| (x, y))).filter(|&(x, y)| x >= 0 && y >= 0 && x < cw as i64 && y < ch as i64).map(|(x, y)| y as usize * cw + x as usize)
+        };
+        let raw: Vec<bool> = (0..cw * ch).map(|k| {
+            let q = &sums[k];
+            q.2 > 0.0 && q.3 > 0.0 && near(k, 2).filter(|&n| sums[n].3 > 0.0).all(|n| far(q.0.map(|c| c / q.2), sums[n].1.map(|c| c / sums[n].3)) > 0.2)
+        }).collect();
+        // Only spots at least two cells wide both ways.
+        let mut kept = vec![false; cw * ch];
+        for k in (0..cw * ch).filter(|k| k % cw + 1 < cw && k / cw + 1 < ch) {
+            let block = [k, k + 1, k + cw, k + cw + 1];
+            if block.iter().all(|&n| raw[n]) {
+                block.iter().for_each(|&n| kept[n] = true);
+            }
+        }
+        (0..self.w * self.h).map(|i| self.figure[i] && self.drawn(i) && kept[cell(i)]).collect()
+    }
+    fn silhouettes(&self, other: &[bool]) -> Image {
         let mut o = Image::new(self.w, self.h, [1.0; 3]);
         for i in 0..self.w * self.h {
             o.px[i] = match (self.figure[i], self.drawn(i)) {
+                (true, true) if other[i] => OTHER,
                 (true, true) => [0.72, 0.72, 0.74],
                 (true, false) => MISSING,
                 (false, true) => EXTRA,
@@ -413,8 +452,8 @@ impl Panel {
         }
         o
     }
-    fn row_of_four(&self) -> [Image; 4] {
-        [self.reference.clone(), self.model.clone(), self.both(), self.silhouettes()]
+    fn row_of_four(&self, other: &[bool]) -> [Image; 4] {
+        [self.reference.clone(), self.model.clone(), self.both(), self.silhouettes(other)]
     }
     /// Scale around the feet and move to the right (meters) of the whole model that overlap best,
     /// and that overlap: tells a wrong calibration from wrong proportions.
@@ -471,6 +510,66 @@ fn hex(c: [f64; 3]) -> String {
     c.iter().map(|x| format!("{:02x}", (x.clamp(0.0, 1.0) * 255.0).round() as u8)).collect()
 }
 
+/// A square of the panel where many pixels are wrong.
+struct Window {
+    corner: (usize, usize),
+    /// Wrong pixels, and those of them that only the reference has.
+    area: f64,
+    missing: f64,
+    middle: (f64, f64),
+    parts: Vec<String>,
+    /// Average of the wrong pixels in the reference and in the model.
+    colors: ([f64; 3], [f64; 3]),
+}
+
+/// The three squares with most wrong pixels, largest first; none with less than `least` of its area.
+fn windows(p: &Panel, mut wrong: Vec<bool>, size: usize, least: f64) -> Vec<Window> {
+    let mut out = Vec::new();
+    for _ in 0..3 {
+        let mut sums = vec![0.0; (p.w + 1) * (p.h + 1)];
+        for y in 0..p.h {
+            for x in 0..p.w {
+                sums[(y + 1) * (p.w + 1) + x + 1] = f64::from(wrong[y * p.w + x]) + sums[y * (p.w + 1) + x + 1] + sums[(y + 1) * (p.w + 1) + x] - sums[y * (p.w + 1) + x];
+            }
+        }
+        let mut best = (0.0, 0, 0);
+        for y in 0..=p.h.saturating_sub(size) {
+            for x in 0..=p.w.saturating_sub(size) {
+                let s = |x: usize, y: usize| sums[y.min(p.h) * (p.w + 1) + x.min(p.w)];
+                let a = s(x + size, y + size) + s(x, y) - s(x, y + size) - s(x + size, y);
+                if a > best.0 + 1e-9 {
+                    best = (a, x, y);
+                }
+            }
+        }
+        let (area, x0, y0) = best;
+        if area < least * (size * size) as f64 || area < 1.0 {
+            break;
+        }
+        let mut parts = std::collections::BTreeMap::<&str, usize>::new();
+        let mut w = Window { corner: (x0, y0), area, missing: 0.0, middle: (0.0, 0.0), parts: Vec::new(), colors: ([0.0; 3], [0.0; 3]) };
+        for (x, y) in (y0..(y0 + size).min(p.h)).flat_map(|y| (x0..(x0 + size).min(p.w)).map(move |x| (x, y))) {
+            let i = y * p.w + x;
+            if p.drawn(i) {
+                *parts.entry(p.seen.names[p.seen.layer[i] as usize].as_str()).or_default() += if wrong[i] { 8 } else { 1 };
+            }
+            if std::mem::take(&mut wrong[i]) {
+                w.missing += f64::from(p.figure[i] && !p.drawn(i));
+                w.middle = (w.middle.0 + (x as f64 + 0.5) / area, w.middle.1 + (y as f64 + 0.5) / area);
+                (0..3).for_each(|c| {
+                    w.colors.0[c] += p.reference.px[i][c] / area;
+                    w.colors.1[c] += p.model.px[i][c] / area;
+                });
+            }
+        }
+        let mut near: Vec<_> = parts.into_iter().collect();
+        near.sort_by_key(|q| std::cmp::Reverse(q.1));
+        w.parts = near.into_iter().take(2).map(|q| q.0.to_string()).collect();
+        out.push(w);
+    }
+    out
+}
+
 const GAP: usize = 12;
 const HEAD: usize = 30;
 
@@ -495,7 +594,7 @@ pub fn compare(mesh: &Mesh, style: Style, reference: &Value, find: &dyn Fn(&str)
         Ok(p.display().to_string())
     };
     let mut reports = Vec::new();
-    let mut closeups: Vec<(String, Panel)> = Vec::new();
+    let mut closeups: Vec<(String, Panel, Vec<bool>)> = Vec::new();
     for v in r.views.iter().filter(|v| only.is_none_or(|o| o == v.name)) {
         let d = &v.drawing;
         let (picture, solid) = Image::load_cutout(&find(&v.image)?).map_err(|e| format!("{}: {e}", v.image))?;
@@ -575,55 +674,25 @@ pub fn compare(mesh: &Mesh, style: Style, reference: &Value, find: &dyn Fn(&str)
             notes.push(format!("scaling the whole model by {:.2} and moving it {:+.2} m would raise the overlap from {:.2} to {:.2}. Check height, center and floor before you change any part", fit.0, fit.1, common / either, fit.2));
         }
 
-        // Where the silhouettes differ most: greedy windows over the summed area of the difference.
         let size = ((0.10 * tall * zoom) as usize).clamp(8, p.w.min(p.h));
-        let mut wrong: Vec<f64> = (0..p.w * p.h).map(|i| f64::from(p.figure[i] != p.drawn(i))).collect();
-        let mut spots = Vec::new();
-        for _ in 0..3 {
-            let mut sums = vec![0.0; (p.w + 1) * (p.h + 1)];
-            for y in 0..p.h {
-                for x in 0..p.w {
-                    sums[(y + 1) * (p.w + 1) + x + 1] = wrong[y * p.w + x] + sums[y * (p.w + 1) + x + 1] + sums[(y + 1) * (p.w + 1) + x] - sums[y * (p.w + 1) + x];
-                }
-            }
-            let mut best = (0.0, 0, 0);
-            for y in 0..=p.h - size {
-                for x in 0..=p.w - size {
-                    let s = |x: usize, y: usize| sums[y * (p.w + 1) + x];
-                    let a = s(x + size, y + size) + s(x, y) - s(x, y + size) - s(x + size, y);
-                    if a > best.0 + 1e-9 {
-                        best = (a, x, y);
-                    }
-                }
-            }
-            let (sum, x0, y0) = best;
-            if sum < 0.03 * (size * size) as f64 {
-                break;
-            }
-            let (mut missing, mut parts, mut at) = (0.0, std::collections::BTreeMap::<&str, usize>::new(), (0.0, 0.0));
-            for y in y0..y0 + size {
-                for x in x0..x0 + size {
-                    let i = y * p.w + x;
-                    if p.drawn(i) {
-                        *parts.entry(p.seen.names[p.seen.layer[i] as usize].as_str()).or_default() += if p.figure[i] { 1 } else { 8 };
-                    }
-                    if wrong[i] > 0.0 {
-                        missing += f64::from(p.figure[i]);
-                        at = (at.0 + (x as f64 + 0.5) / sum, at.1 + (y as f64 + 0.5) / sum);
-                    }
-                    wrong[i] = 0.0;
-                }
-            }
-            let (mx, my) = p.meters(d, at.0, at.1);
-            let mut near: Vec<_> = parts.into_iter().collect();
-            near.sort_by_key(|q| std::cmp::Reverse(q.1));
-            spots.push(((x0, y0), json!({
+        let shape = (0..p.w * p.h).map(|i| p.figure[i] != p.drawn(i)).collect();
+        let spots: Vec<_> = windows(&p, shape, size, 0.03).into_iter().map(|w| {
+            let (mx, my) = p.meters(d, w.middle.0, w.middle.1);
+            (w.corner, json!({
                 "at": [round(mx, 3), round(my, 3)],
-                "what": if missing > 0.65 * sum { "the reference has more here" } else if missing < 0.35 * sum { "the model has more here" } else { "same amount, other place" },
-                "area_cm2": round(sum / (zoom * zoom) * d.scale * d.scale * 1e4, 1),
-                "near": near.into_iter().take(2).map(|q| q.0).collect::<Vec<_>>(),
-            })));
-        }
+                "what": if w.missing > 0.65 * w.area { "the reference has more here" } else if w.missing < 0.35 * w.area { "the model has more here" } else { "same amount, other place" },
+                "area_cm2": round(w.area / (zoom * zoom) * d.scale * d.scale * 1e4, 1),
+                "near": w.parts,
+            }))
+        }).collect();
+        // The same inside the silhouette, by color.
+        let unit = 0.003 * tall * zoom;
+        let other = p.other_color(unit);
+        let small = (size / 2).max(8);
+        let inside: Vec<_> = windows(&p, other.clone(), small, 0.02).into_iter().map(|w| {
+            let (mx, my) = p.meters(d, w.middle.0, w.middle.1);
+            (w.corner, json!({ "at": [round(mx, 3), round(my, 3)], "reference": hex(w.colors.0), "model": hex(w.colors.1), "area_cm2": round(w.area / (zoom * zoom) * d.scale * d.scale * 1e4, 1), "part": w.parts.first() }))
+        }).collect();
 
         // Average color of the same places.
         let cell = ((0.05 * tall * zoom) as usize).max(4);
@@ -668,7 +737,7 @@ pub fn compare(mesh: &Mesh, style: Style, reference: &Value, find: &dyn Fn(&str)
 
         let margin = 104;
         let mut sheet = Image::new(margin + 4 * p.w + 5 * GAP, HEAD + p.h + GAP, [1.0; 3]);
-        for (k, (im, title)) in p.row_of_four().iter().zip(["reference", "model", "both, model edge in pink", "red: missing  blue: extra"]).enumerate() {
+        for (k, (im, title)) in p.row_of_four(&other).iter().zip(["reference", "model", "both, model edge in pink", "red missing, blue extra, yellow color"]).enumerate() {
             let x0 = margin + GAP + k * (p.w + GAP);
             sheet.paste(im, x0 as i64, HEAD as i64);
             sheet.text(x0 as f64, 8.0, title, INK, 15.0, "la");
@@ -690,6 +759,11 @@ pub fn compare(mesh: &Mesh, style: Style, reference: &Value, find: &dyn Fn(&str)
                     frame(&mut sheet, (a, b), (a + size as f64, b + size as f64), INK);
                     label(&mut sheet, a + 4.0, b + 3.0, &format!("{}", n + 1), INK, 17.0);
                 }
+                for (((x, y), _), name) in inside.iter().zip(["A", "B", "C"]) {
+                    let (a, b) = ((x0 + x) as f64, (HEAD + y) as f64);
+                    frame(&mut sheet, (a, b), (a + small as f64, b + small as f64), INK);
+                    label(&mut sheet, a + small as f64 - 14.0, b + 3.0, name, INK, 14.0);
+                }
             }
         }
         for (name, y) in &lines {
@@ -709,7 +783,8 @@ pub fn compare(mesh: &Mesh, style: Style, reference: &Value, find: &dyn Fn(&str)
         for (name, [x, y, s]) in zooms {
             let s = s / 2.0;
             let close = Panel::new(&scene, d, &picture, &mask, [x - s, y - s, x + s, y + s], 400.0 / (2.0 * s));
-            closeups.push((format!("{} {name}", v.name), close));
+            let other = close.other_color(0.003 * tall * close.zoom);
+            closeups.push((format!("{} {name}", v.name), close, other));
         }
         reports.push(json!({
             "view": v.name,
@@ -718,6 +793,7 @@ pub fn compare(mesh: &Mesh, style: Style, reference: &Value, find: &dyn Fn(&str)
             "missing": round(count(&|a, b| a && !b) / count(&|a, _| a).max(1.0), 3),
             "extra": round(count(&|a, b| b && !a) / count(&|_, b| b).max(1.0), 3),
             "differences": spots.into_iter().map(|s| s.1).collect::<Vec<_>>(),
+            "inside": inside.into_iter().map(|s| s.1).collect::<Vec<_>>(),
             "colors": colors.into_iter().take(3).map(|c| c.2).collect::<Vec<_>>(),
             "widths": widths,
             "notes": notes,
@@ -729,10 +805,10 @@ pub fn compare(mesh: &Mesh, style: Style, reference: &Value, find: &dyn Fn(&str)
     let mut details = Vec::new();
     for (n, part) in closeups.chunks(4).enumerate() {
         let mut sheet = Image::new(4 * 400 + 5 * GAP, part.len() * (400 + HEAD) + GAP, [1.0; 3]);
-        for (k, (name, p)) in part.iter().enumerate() {
+        for (k, (name, p, other)) in part.iter().enumerate() {
             let y0 = k * (400 + HEAD);
             sheet.text(GAP as f64, y0 as f64 + 8.0, &format!("{name}: reference, model, both, silhouettes"), INK, 15.0, "la");
-            for (j, im) in p.row_of_four().iter().enumerate() {
+            for (j, im) in p.row_of_four(other).iter().enumerate() {
                 sheet.paste(im, (GAP + j * (400 + GAP)) as i64, (y0 + HEAD) as i64);
             }
         }
@@ -807,6 +883,11 @@ mod tests {
         assert!((arm["reference"][1].as_f64().unwrap() - 0.5).abs() < 0.01 && (arm["model"][1].as_f64().unwrap() - 0.2).abs() < 0.01);
         assert_eq!(v["colors"][0]["part"], "post");
         assert!(dir.join("out/front.png").exists() && dir.join("out/details_1.png").exists());
+        // Inside the post the color is another one.
+        assert!(v["inside"].as_array().unwrap().iter().all(|i| i["reference"].as_str().unwrap().starts_with("cc3") && i["part"] == "post") && v["inside"][0]["area_cm2"].as_f64().unwrap() > 20.0, "{v}");
+        let red = prims::box_(0.4, 2.0, 0.4, [0.8, 0.2, 0.2]).move_by(0.0, 1.0, 0.0).named("post");
+        let r = compare(&red, Style::Studio, &spec, &find, &dir.join("out"), None).unwrap();
+        assert!(r["views"][0]["inside"].as_array().unwrap().is_empty(), "{r}");
         // On a busy background, polygons in pixels say where the figure is.
         let drawn = json!({ "image": "ref.png", "height": 2.0, "views": [{ "view": "front", "center": 200, "floor": 440, "top": 40,
             "outline": [[[160, 40], [240, 40], [240, 440], [160, 440]]] }] });

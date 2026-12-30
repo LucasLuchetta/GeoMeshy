@@ -43,6 +43,7 @@ Read the tool map to distinguish main features from unmerged PRs. Never assume p
 ## Examples
 
 - [examples/from_reference/lesson.rhai](examples/from_reference/lesson.rhai): small complete character, one part for each technique
+- [examples/sweater/sweater.rhai](examples/sweater/sweater.rhai): everyday clothes from a three-view drawing, made with the guide alone
 - [examples/ember_mage/](examples/ember_mage/): the same method taken to the end, with a trailer
 - [examples/game_assets/](examples/game_assets/): airship, rock and baked shield with named materials ([guide](docs/game-assets.md))
 - [examples/paladin/iter_02_paladin.rhai](examples/paladin/iter_02_paladin.rhai): armored knight with sword, shield and banner

@@ -17,7 +17,8 @@ has a default; an unknown name is an error that lists the valid ones.
 | `key` | Main light: `dir` toward the light, `color`, `power`. The only one with shadows |
 | `ambient` | Color of what the key does not reach |
 | `rims` | List of `dir`, `color`, `power`: edge light. Two different hues separate a figure from the night |
-| `lamps` | List of `at`, `color`, `power`, `reach`: fire, screens, magic |
+| `lamps` | List of `at`, `color`, `power`, `reach`: screens, magic, a glow. `fires` bring their own |
+| `fires` | List of fires. `on`: part of the name of the mesh parts that burn, required. `core` `[1.0, 0.88, 0.46]`, `color` `[1.0, 0.42, 0.05]`, `tip` `[0.82, 0.08, 0.02]`: hot heart, body, cool edge. `power` 1: brightness. `light` 1: its lamp, 0 for none. `height` 1, `width` 1: times the size of the shape. `speed` 1. `lick` 1: width of the tongues, 0.2 to 5. `sparks` 10 for each flame, up to 500. `seed` 1. See [fire](#fire) |
 | `sky` | `top`, `horizon`, `stars`; `smoke`: `color`, `power`, `size`, `seed`; `eclipse`: `at` `[azimuth, elevation]`, `size`, `color`, `disk`, `power`; `aurora`: a list of `color`, `tip`, `at`, `width`, `base`, `height` (degrees), `power`, `seed`. Azimuth 0 is -Z, positive toward +X |
 | `floor` | `color`, `mirror` 0 to 1, `ripple`, `cracks`: `color`, `cell`, `width`, `at`, `reach` |
 | `fog` | `color`, `near`, `far`. Take the color from the horizon |
@@ -26,8 +27,35 @@ has a default; an unknown name is an error that lists the valid ones.
 | `post` | `bloom`, `blur` past `focus` meters, `vignette`, `line` |
 
 Materials with `glow` shine and bloom; their center turns hotter and their edge deeper. Put a lamp
-next to a flame, since glow alone does not light its neighbors. `painted` faces take the color of the
+next to them, since glow alone does not light its neighbors. `painted` faces take the color of the
 place but no shadow.
+
+## Fire
+
+`fires` draws flames with tongues that tear, holes and soft edges. A mesh part only places them: it
+gives the foot, the size and the lean of each flame, and is not drawn.
+
+```rhai
+const STAGE = #{ fires: [#{ on: "torch/fire" }, #{ on: "bed", lick: 1.6, sparks: 30 }] };
+fn build() {
+    let o = object("torch");
+    // An egg as tall and wide as the flame.
+    o.lathe([[0, 0], [0.06, 0.03], [0.09, 0.12], [0.05, 0.29], [0, 0.42]], "fire", #{ at: [0, 1.1, 0] });
+    [o]
+}
+```
+
+- Use a simple closed shape: do not model tongues. The tips move above and below its top.
+- Pieces of one part that touch become one flame. Leave a gap to get two.
+- Pieces under a fifth of the height of the tallest in their part are left out as loose drops. Give a
+  small flame its own part. A flat shape gives no fire.
+- Each flame brings its own flickering light and its sparks. It needs no entry in `lamps`.
+- If two entries name the same part, the first one has it. A name that no part has draws nothing.
+- `time` moves the fire. In a film the shape follows the clip, so a flame rides on a hand or a bone.
+  With its shape below the floor it is out; lift it to light it.
+
+GLB, OBJ and STL exports carry the solid shape, not this fire. Give it a `glow` material so it still
+looks like a flame there.
 
 ## Order of work
 
@@ -57,6 +85,7 @@ reach of the cracks. `at` and `speed` read the clip; `ease: true` starts and sto
 
 - Check stills first: `--at 0.5,2,3.5 --size 360x640 --ss 1`. Then the whole film at that size.
 - A folder as output gets PNG frames, `--from` and `--to` a part. MP4 needs `ffmpeg`.
+- A frame of 1080x1920 takes about 3.5 GB. `--jobs 1` draws one at a time when memory is short.
 - Change distance and angle at each cut: detail, whole figure, pose, close-up, reveal.
 - Build things that appear, such as pillars or flames, below the floor and lift them in the clip.
 
@@ -64,4 +93,5 @@ reach of the cracks. `at` and `speed` read the clip; `ease: true` starts and sto
 
 - Lamps cast no shadows, and the floor mirrors only what is above it, once.
 - The film has no sound and no motion blur.
+- Fire casts no shadow, and fog does not dim it.
 - Library textures are not read. The floor is always flat.

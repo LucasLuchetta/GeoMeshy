@@ -156,7 +156,8 @@ impl Object {
             return Err("lathe: needs at least 2 [radius, y] points with radius >= 0".into());
         }
         colors.expect_len(profile.len(), "lathe")?;
-        // Upward along the outside gives outward faces. A profile written downward is turned.
+        // Upward along the outside gives outward faces. A profile written downward is
+        // turned, unless the caller did so with `flip`.
         let around = |p: &[(f64, f64)]| p.iter().zip(p.iter().cycle().skip(1)).map(|(a, b)| a.0 * b.1 - b.0 * a.1).sum::<f64>();
         let (first, last) = (profile[0], profile[profile.len() - 1]);
         // Close open ends along the axis, where they are filled or left open.
@@ -191,7 +192,7 @@ impl Object {
                 }
             }
         }
-        if down {
+        if down && !place.flip {
             faces.iter_mut().for_each(|f| f.reverse());
         }
         self.raw(&v, &faces, mat, &Colors::Each(c), place)

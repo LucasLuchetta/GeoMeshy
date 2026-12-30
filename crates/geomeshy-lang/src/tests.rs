@@ -1068,16 +1068,20 @@ fn build() {
     // A profile may be written from either end.
     o.lathe([[0, 0], [0.1, 0], [0.1, 0.2], [0, 0.2]], "m", #{ at: [1, 0, 0] });
     o.lathe([[0, 0.2], [0.1, 0.2], [0.1, 0], [0, 0]], "m", #{ at: [2, 0, 0] });
+    // An older script turned such a profile itself.
+    o.lathe([[0, 0.2], [0.1, 0.2], [0.1, 0], [0, 0]], "m", #{ at: [3, 0, 0], flip: true });
     o
 }"#, None).unwrap().mesh;
     let c = m.c[0];
     assert!((c[2] / c[0] - 3.0).abs() < 1.5 && c[2] > 0.5, "the color of the material, not a gray one: {c:?}");
     for f in m.f.iter().filter(|f| m.v[f[0] as usize].x > 0.8) {
         let [a, b, c] = [0, 1, 2].map(|k| m.v[f[k] as usize]);
-        let axis = geomeshy_core::Vec3::new(if a.x > 1.5 { 2.0 } else { 1.0 }, 0.1, 0.0);
+        let axis = geomeshy_core::Vec3::new(a.x.round(), 0.1, 0.0);
         assert!((b - a).cross(c - a).dot((a + b + c) / 3.0 - axis) > 0.0, "inside out at {a:?}");
     }
     let e = run_model("fn build() { let q = [[1, 2], 3]; q[0].map(|p| p + q[1]); box(1, 1, 1) }", None).unwrap_err();
     assert!(e.contains("copy it first"), "{e}");
+    let e = run_model("fn upper(a, b) { a + b }\nfn build() { let upper = |x| x; upper(1.5); box(1, 1, 1) }", None).unwrap_err();
+    assert!(e.contains("the script has: fn upper(a, b)"), "{e}");
 }
 

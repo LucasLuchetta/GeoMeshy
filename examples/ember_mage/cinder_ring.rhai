@@ -21,6 +21,8 @@ const STAGE = #{
     ambient: [0.56, 0.56, 0.68],
     rims: [#{ dir: [-0.9, 0.35, -0.5], color: [0.24, 0.62, 0.78], power: 0.75 }, #{ dir: [0.8, 0.45, -0.6], color: [1.0, 0.50, 0.20], power: 1.0 }],
     lamps: [#{ at: [0.0, 0.02, 0.35], color: [1.0, 0.36, 0.12], power: 0.55, reach: 0.34 }],
+    // The tongues of the model place the fire: in her palm, under her steps, on the pillars, in the staff.
+    fires: [#{ on: "staff/fire", light: 0.4, sparks: 4 }, #{ on: "crown", width: 0.85, lick: 1.7, sparks: 24 }, #{ on: "/fire" }],
     // Cold ash sky, so the red of the hair and the fire stay the only warm things.
     sky: #{ top: [0.012, 0.040, 0.066], horizon: [0.13, 0.30, 0.34], stars: 0.7, eclipse: #{ at: [2.3, 9.0], size: 1.55, color: [1.0, 0.62, 0.32], disk: [0.008, 0.016, 0.026], power: 0.95 },
         smoke: #{ color: [0.16, 0.34, 0.38], power: 0.9, size: 0.7, seed: 2 } },

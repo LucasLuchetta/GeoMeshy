@@ -90,8 +90,15 @@ Any `Mesh` from the rest of the API (SDF, terrain, anatomy, cloth) joins an obje
 
 - Meters, Y up, +Z front. Rotations are degrees, `rot(x, y, z)`, applied Z, X, Y.
 - `box`, `lathe`, `tube`, `sweep`, `rings`, `strap`, `plate`, `crystal` face outward by construction. A `grid` is a
-  sheet: say which side is out. For a long bent tube use `rings` or `sweep`; `away` flips faces of a grid that goes around a bend.
+  sheet: say which side is out, with `away: point`, `toward: point` or `along: direction`.
+  Each face turns by itself, so the point must lie behind every one. On a flared or bent shape one point may not: some faces turn inside
+  out and look like a crack. Move the point toward the flare, or use `rings` or `sweep`.
+- `rings`: closed sections with the same number of points, one after another; `cap: false` leaves the ends open. `sheet`: rows of the outer face,
+  as in `grid`; the thickness goes inward and `lining` colors it.
+- `lathe`: write the profile from either end. `flip: true` keeps the order as written and turns it once.
 - No transparency: glass, gauze and glow are pale colors, light edges and gaps between strips.
+- Rhai keeps some words for itself; as names they are errors: `thread`, `new`, `use`, `with`, `match`, `case`, `default`, `static`, `shared`, `sync`,
+  `spawn`, `go`, `var`, `void`, `null`, `nil`, `module`, `package`, `public`, `super`, `exit`, `goto`, `async`, `await`, `yield`.
 - `1 / 4` is `0` in Rhai. Write `1.0 / 4.0` or `frac(1, 4)`.
 - Colors are sRGB, per part (`color`) or per vertex (`colors`); GLB stores them linear.
 - `fn data()` returns a map saved as `<name>.data.json`: sockets, sail corners, spawn points.

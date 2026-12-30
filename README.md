@@ -180,6 +180,7 @@ one to try is [`supply_airship.rhai`](examples/game_assets/supply_airship.rhai).
 | four biome diorama | [`examples/diorama/`](examples/diorama/) |
 | dark fantasy isometric RPG | [`examples/dark_fantasy/`](examples/dark_fantasy/) |
 | small complete character, one part for each technique | [`examples/from_reference/`](examples/from_reference/) |
+| person in everyday clothes, from a three-view drawing | [`examples/sweater/`](examples/sweater/) |
 | anime character with sewn clothes, acting and a trailer | [`examples/ember_mage/`](examples/ember_mage/) |
 | stylized explorer and armored knight | [`examples/ember_scout/`](examples/ember_scout/), [`examples/paladin/`](examples/paladin/) |
 | building | [`examples/pagoda/pagoda.rhai`](examples/pagoda/pagoda.rhai) |

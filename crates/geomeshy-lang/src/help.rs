@@ -275,11 +275,11 @@ pub fn nearest<'a>(word: &str, all: impl Iterator<Item = &'a str>) -> Option<&'a
 }
 
 /// Names used by other tools for something that exists here.
-const ALIASES: [(&str, &str); 16] = [
+const ALIASES: [(&str, &str); 17] = [
     ("translate", "move"), ("rotate_x", "rotate"), ("rotate_y", "rotate"), ("rotate_z", "rotate"),
     ("color", "paint"), ("colour", "paint"), ("set_color", "paint"), ("cube", "box"),
     ("name", "named"), ("union", "mesh_union"), ("difference", "mesh_difference"), ("subtract", "mesh_difference"),
-    ("intersect", "mesh_intersection"), ("bevel", "roundbox"), ("revolve", "lathe"), ("group", "join"),
+    ("intersect", "mesh_intersection"), ("bevel", "roundbox"), ("revolve", "lathe"), ("group", "join"), ("draped", "sewing"),
 ];
 
 fn overloads(name: &str) -> Vec<String> {
@@ -321,6 +321,11 @@ pub(crate) fn explain(message: &str, pos: Position, src: &str) -> String {
     }
     if name.starts_with("anon$") {
         out += "\n  the |...| function above is called with the values in brackets: write one parameter for each, as |p, region|";
+        return out;
+    }
+    let own: Vec<&str> = src.lines().map(str::trim).filter(|l| l.strip_prefix("fn ").and_then(|r| r.strip_prefix(name)).is_some_and(|r| r.trim_start().starts_with('('))).collect();
+    if !own.is_empty() {
+        out += &format!("\n  the script has: {}\n  the call gives other arguments. If it should reach a local let {name} = |...|, give the two different names", own.join(" "));
         return out;
     }
     let short = name.rsplit("::").next().unwrap_or(name);
@@ -369,6 +374,9 @@ pub fn reference(query: &str) -> String {
         last = text;
     }
     if out.is_empty() {
+        if let Some(a) = ALIASES.iter().find(|a| a.0 == q) {
+            return reference(a.1);
+        }
         let near = nearest(&q, signatures().iter().map(|s| s.name.as_str()));
         out = format!(
             "nothing matches \"{query}\"{}\n",

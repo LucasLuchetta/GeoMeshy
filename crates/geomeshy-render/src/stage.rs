@@ -1,7 +1,7 @@
 //! Finished anime pictures from `const STAGE`: perspective camera, colored lights, a night
 //! sky with aurora, a wet floor that mirrors the scene, fog, sparks and bloom. CPU only.
 
-use crate::{anime::{self, Smooth}, basis, each, layer_mask, mat_t, raster, scale_rgb, Image};
+use crate::{anime::{self, Smooth}, basis, fire::{self, Fire}, each, layer_mask, mat_t, raster, scale_rgb, Image};
 use geomeshy_core::{Mat3, Rgb, Vec3};
 use geomeshy_mesh::Mesh;
 use serde_json::Value;
@@ -40,6 +40,7 @@ pub struct Stage {
     ambient: Rgb,
     rims: Vec<Rim>,
     lamps: Vec<Lamp>,
+    fires: Vec<Fire>,
     top: Rgb,
     horizon: Rgb,
     stars: f64,
@@ -110,7 +111,7 @@ impl Stage {
         let s = Fields::new(
             "STAGE",
             v,
-            &["size", "time", "camera", "key", "ambient", "rims", "lamps", "sky", "floor", "fog", "sparks", "post"],
+            &["size", "time", "camera", "key", "ambient", "rims", "lamps", "fires", "sky", "floor", "fog", "sparks", "post"],
         )?;
         let part = |k: &str| v.get(k).unwrap_or(&none);
         let size = match v.get("size") {
@@ -165,6 +166,23 @@ impl Stage {
                     at: r.point("at", [0.0; 3])?,
                     color: scale_rgb(r.color("color", [1.0; 3])?, r.num("power", 1.0)?),
                     reach: r.num("reach", 1.0)?.max(1e-3),
+                })
+            })?,
+            fires: s.each("fires", |v| {
+                let r = Fields::new("STAGE.fires", v, &["on", "core", "color", "tip", "power", "light", "height", "width", "speed", "lick", "sparks", "seed"])?;
+                Ok(Fire {
+                    on: v.get("on").and_then(Value::as_str).filter(|n| !n.is_empty()).ok_or("STAGE.fires needs on, the name of the part that burns")?.to_string(),
+                    core: r.color("core", [1.0, 0.88, 0.46])?,
+                    color: r.color("color", [1.0, 0.42, 0.05])?,
+                    tip: r.color("tip", [0.82, 0.08, 0.02])?,
+                    power: r.num("power", 1.0)?.max(0.0),
+                    light: r.num("light", 1.0)?.max(0.0),
+                    height: r.num("height", 1.0)?.max(0.05),
+                    width: r.num("width", 1.0)?.max(0.05),
+                    speed: r.num("speed", 1.0)?.max(0.0),
+                    lick: r.num("lick", 1.0)?.clamp(0.2, 5.0),
+                    sparks: r.num("sparks", 10.0)?.clamp(0.0, 500.0) as usize,
+                    seed: r.num("seed", 1.0)?.abs().min(1e9) as u64,
                 })
             })?,
             top: sky.color("top", [0.03, 0.03, 0.08])?,
@@ -424,6 +442,9 @@ struct View<'a> {
     ss: f64,
     corners: &'a [[Vec3; 3]],
     masks: [&'a [bool]; 3],
+    /// Of the stage and of its fires.
+    lamps: &'a [Lamp],
+    flames: &'a [fire::Flame<'a>],
 }
 
 impl View<'_> {
@@ -483,6 +504,16 @@ impl View<'_> {
         Pass { color, light, far }
     }
 
+    /// Fire in front of a picture, or of its image in the floor.
+    fn burn(&self, mirrored: bool, far: &[f64], color: &mut [Rgb], light: &mut [Rgb]) -> Vec<f64> {
+        let mut cover = vec![0.0; color.len()];
+        let flip = |p: Vec3| if mirrored { Vec3::new(p.x, -p.y, p.z) } else { p };
+        let ray = |x: f64, y: f64| flip(self.ray(x, y));
+        let toward = flip(self.back.mul_vec(-Vec3::Z));
+        fire::burn(self.flames, self.s.time, flip(self.s.from), &ray, toward, self.s.blur.1, (self.w, self.h), self.ss as usize, if mirrored { 20 } else { 44 }, far, color, light, &mut cover);
+        cover
+    }
+
     fn haze(&self, c: Rgb, far: f64) -> Rgb {
         let (fog, near, reach) = self.s.fog;
         mix(c, fog, 1.0 - (-((far - near).max(0.0) / reach)).exp())
@@ -499,7 +530,7 @@ impl View<'_> {
             return (hot, scale_rgb(hot, 1.0 / (1.0 + ((p - s.from).length() / 14.0).powi(2))));
         }
         let mut lamp = [0.0; 3];
-        for l in &s.lamps {
+        for l in self.lamps {
             let d = l.at - p;
             let r = d.length();
             let wrap = ((n.dot(d) / r.max(1e-6) + 0.35) / 1.35).max(0.0);
@@ -548,6 +579,24 @@ pub fn render_stage(m: &Mesh, s: &Stage, ss: usize) -> Image {
 /// The same with creases found before, for the many frames of one model.
 pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
     let ss = ss.clamp(1, 4);
+    let flames = fire::flames(m, &s.fires);
+    let mut lamps: Vec<Lamp> = s.lamps.iter().map(|l| Lamp { ..*l }).collect();
+    lamps.extend(flames.iter().filter(|f| f.fire.light > 0.0).map(|f| {
+        let (at, color, reach) = f.lamp(s.time);
+        Lamp { at, color, reach }
+    }));
+    // What only places a fire shrinks to a point under the floor. Points it shares stay.
+    let mut bare = None;
+    if !s.fires.is_empty() {
+        let mut b = m.clone();
+        let gone = b.v.len() as u32;
+        b.v.push(Vec3::new(0.0, -1e3, 0.0));
+        for (t, _) in b.f.iter_mut().zip(fire::hidden(m, &s.fires)).filter(|q| q.1) {
+            *t = [gone; 3];
+        }
+        bare = Some(b);
+    }
+    let m = bare.as_ref().unwrap_or(m);
     let (wo, ho) = s.size;
     let (w, h) = (wo * ss, ho * ss);
     let axes = basis(s.from - s.to);
@@ -564,6 +613,8 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
         ss: ss as f64,
         corners: &corners,
         masks: [&metal, &glow, &painted],
+        lamps: &lamps,
+        flames: &flames,
     };
     // Shadows matter around the subject; far things only get fog.
     let around = Some((s.to, 0.45 * (s.from - s.to).length() * (s.fov.to_radians() / 2.0).tan() * 2.0 + 0.6));
@@ -571,9 +622,21 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
     let map = anime::Shadows::new(m, key, around);
     let shade = |p: &[Vec3], n: &[Vec3], f: &[i64]| anime::Shadows::seen(map.as_ref(), p, n, f);
     let front = view.draw(false, shade);
-    let below = view.draw(true, shade);
+    let mut below = view.draw(true, shade);
+    let burning = !flames.is_empty();
+    if burning {
+        let back = each(w * h, |i| {
+            if below.far[i].is_finite() {
+                return below.color[i];
+            }
+            let r = view.ray((i % w) as f64 + 0.5, (i / w) as f64 + 0.5).normalize();
+            sky(s, Vec3::new(r.x, r.y.abs(), r.z))
+        });
+        below.color = back;
+        view.burn(true, &below.far, &mut below.color, &mut below.light);
+    }
     let lamps_on = |p: Vec3| {
-        s.lamps.iter().fold([0.0; 3], |c, l| {
+        lamps.iter().fold([0.0; 3], |c, l| {
             let d = l.at - p;
             let r = d.length();
             add(c, l.color, (d.y / r.max(1e-6)).max(0.0) / (1.0 + (r / l.reach).powi(2)))
@@ -609,7 +672,7 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
             let t = (k as f64 - 3.0) / 3.0 + 0.3 * (hash(i as i64, k, 3) - 0.5);
             let (qx, qy) = (x + reach * nx + 0.12 * reach * t, y + reach * (0.8 * ny + 0.9 * t));
             let j = qy.clamp(0.0, h as f64 - 1.0) as usize * w + qx.clamp(0.0, w as f64 - 1.0) as usize;
-            let c = if below.far[j].is_finite() {
+            let c = if burning || below.far[j].is_finite() {
                 shine = add(shine, below.light[j], 1.0 / 7.0);
                 below.color[j]
             } else {
@@ -650,10 +713,11 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
     });
     let (mut color, mut light): (Vec<Rgb>, Vec<Rgb>) = full.into_iter().unzip();
     let depth: Vec<f64> = (0..w * h).map(|i| spots[i].map_or(front.far[i], |q| q.1)).collect();
+    let cover = view.burn(false, &depth, &mut color, &mut light);
     embers(s, &view, &depth, &mut color, &mut light);
     if s.blur.0 > 0.0 {
         // Far things lose focus. The mask is blurred too, so near things do not smear.
-        let k: Vec<f64> = depth.iter().map(|d| step(s.blur.1, s.blur.1 * 1.6, *d)).collect();
+        let k: Vec<f64> = depth.iter().zip(&cover).map(|(d, c)| step(s.blur.1, s.blur.1 * 1.6, *d) * (1.0 - c)).collect();
         let sigma = s.blur.0 * h as f64 / 1000.0;
         let far: Vec<Rgb> = color.iter().zip(&k).map(|(c, k)| scale_rgb(*c, *k)).collect();
         let far = wide(&far, w, h, sigma);
@@ -699,7 +763,7 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
 /// Floating sparks: small bright dots near the focus, soft discs in front of it.
 fn embers(s: &Stage, view: &View, depth: &[f64], color: &mut [Rgb], light: &mut [Rgb]) {
     let (count, tint, size, lo, hi, seed) = s.sparks;
-    let focus = (s.from - s.to).length();
+    let mut dot = |p, body, power, lean| spark(s, view, depth, (p, body, power, lean), tint, color, light);
     for n in 0..count as i64 {
         let r = |k: i64| hash(n, k, seed + 100);
         // Each one climbs at its own speed, sways, and starts again from below.
@@ -707,32 +771,43 @@ fn embers(s: &Stage, view: &View, depth: &[f64], color: &mut [Rgb], light: &mut 
         let up = r(2).powf(1.3) + t * (0.12 + 0.30 * r(7)) / (hi.y - lo.y).max(0.1);
         let sway = 0.05 * (t * (1.0 + 2.0 * r(8)) + 6.3 * r(9)).sin() * t.min(1.0);
         let p = Vec3::new(lo.x + (hi.x - lo.x) * r(1) + sway, lo.y + (hi.y - lo.y) * up.rem_euclid(1.0), lo.z + (hi.z - lo.z) * r(3));
-        let q = view.axes.mul_vec(p - s.from);
-        let far = -q.z;
-        if far < 0.3 {
-            continue;
+        // Sparks rise, so they lean.
+        dot(p, size * (0.35 + 1.2 * r(4) * r(4)), 0.5 + 0.8 * r(5), 0.6 * (r(6) - 0.5));
+    }
+    for f in view.flames {
+        for (p, body, power) in f.sparks(s.time) {
+            spark(s, view, depth, (p, body, power, 0.0), f.fire.color, color, light);
         }
-        let (x, y) = (view.w as f64 / 2.0 + view.focal * q.x / far, view.h as f64 / 2.0 - view.focal * q.y / far);
-        let body = size * (0.35 + 1.2 * r(4) * r(4)) * view.focal / far;
-        let open = (0.010 * view.focal * (1.0 / far - 1.0 / focus).abs()).min(view.h as f64 * 0.03);
-        let radius = body.max(0.7 * view.ss) + open;
-        let power = (body * body / (radius * radius)).clamp(0.06, 1.0) * (0.5 + 0.8 * r(5));
-        // Sparks rise, so they are a little taller than wide and lean.
-        let lean = 0.6 * (r(6) - 0.5);
-        let reach = (radius * 2.2).ceil() as i64;
-        for j in (y as i64 - reach).max(0)..(y as i64 + reach + 1).min(view.h as i64) {
-            for i in (x as i64 - reach).max(0)..(x as i64 + reach + 1).min(view.w as i64) {
-                let k = j as usize * view.w + i as usize;
-                if depth[k] < far {
-                    continue;
-                }
-                let dy = (j as f64 + 0.5 - y) / 1.7;
-                let dx = i as f64 + 0.5 - x + lean * dy;
-                let a = power * step(1.0, 0.72, dx.hypot(dy) / radius);
-                if a > 0.0 {
-                    color[k] = add(color[k], anime::hot(tint, power.sqrt()), a);
-                    light[k] = add(light[k], tint, a * 0.9);
-                }
+    }
+}
+
+/// `p`, radius in meters, strength and lean of one spark.
+fn spark(s: &Stage, view: &View, depth: &[f64], (p, body, power, lean): (Vec3, f64, f64, f64), tint: Rgb, color: &mut [Rgb], light: &mut [Rgb]) {
+    let focus = (s.from - s.to).length();
+    let q = view.axes.mul_vec(p - s.from);
+    let far = -q.z;
+    if far < 0.3 {
+        return;
+    }
+    let (x, y) = (view.w as f64 / 2.0 + view.focal * q.x / far, view.h as f64 / 2.0 - view.focal * q.y / far);
+    let body = body * view.focal / far;
+    let open = (0.010 * view.focal * (1.0 / far - 1.0 / focus).abs()).min(view.h as f64 * 0.03);
+    let radius = body.max(0.7 * view.ss) + open;
+    let power = (body * body / (radius * radius)).clamp(0.06, 1.0) * power;
+    let reach = (radius * 2.2).ceil() as i64;
+    for j in (y as i64 - reach).max(0)..(y as i64 + reach + 1).min(view.h as i64) {
+        for i in (x as i64 - reach).max(0)..(x as i64 + reach + 1).min(view.w as i64) {
+            let k = j as usize * view.w + i as usize;
+            if depth[k] < far {
+                continue;
+            }
+            // A little taller than wide.
+            let dy = (j as f64 + 0.5 - y) / 1.7;
+            let dx = i as f64 + 0.5 - x + lean * dy;
+            let a = power * step(1.0, 0.72, dx.hypot(dy) / radius);
+            if a > 0.0 {
+                color[k] = add(color[k], anime::hot(tint, power.sqrt()), a);
+                light[k] = add(light[k], tint, a * 0.9);
             }
         }
     }
@@ -780,9 +855,103 @@ mod tests {
         assert!(im.px.iter().flatten().all(|c| c.is_finite() && (0.0..=1.0).contains(c)));
     }
 
+    /// A green shape 0.6 tall with its foot at the point.
+    fn egg(x: f64, y: f64, z: f64) -> Mesh {
+        prims::lathe(&[(0.0, 0.0), (0.2, 0.15), (0.0, 0.6)], 10, [0.0, 1.0, 0.0], true).move_by(x, y, z).named("camp/fire")
+    }
+    fn camp(m: &Mesh, change: impl Fn(&mut Value)) -> Image {
+        let mut v = json!({
+            "size": [60, 60], "time": 1.0, "camera": { "from": [0, 0.4, 3], "to": [0, 0.4, 0], "fov": 24 }, "sky": { "top": [0, 0, 0], "horizon": [0, 0, 0] },
+            "fires": [{ "on": "/fire" }], "post": { "vignette": 0 },
+        });
+        change(&mut v);
+        let im = render_stage(m, &Stage::parse(&v).unwrap(), 1);
+        assert!(im.px.iter().flatten().all(|c| c.is_finite() && (0.0..=1.0).contains(c)));
+        im
+    }
+
+    #[test]
+    fn a_fire_takes_the_place_of_its_part() {
+        let (m, mid) = (egg(0.0, 0.1, 0.0), 31 * 60 + 30);
+        let (burns, solid) = (camp(&m, |_| ()), camp(&m, |v| v["fires"] = json!([])));
+        assert!(solid.px[mid][1] > solid.px[mid][0] + 0.3, "{:?}", solid.px[mid]);
+        assert!(burns.px[mid][0] > 0.7 && burns.px[mid][0] > burns.px[mid][2] + 0.3, "{:?}", burns.px[mid]);
+        assert!(burns.px.iter().all(|p| p[1] <= p[0] + 0.01), "the solid shows");
+        assert!(burns.px == camp(&m, |_| ()).px);
+        assert!(burns.px != camp(&m, |v| v["time"] = json!(1.1)).px);
+        // What stands in front hides it, what stands behind does not.
+        let wall = |z: f64| prims::box_(0.8, 0.9, 0.1, [0.2, 0.2, 0.9]).move_by(0.0, 0.45, z).named("wall");
+        let shut = |v: &mut Value| v["fires"][0] = json!({ "on": "/fire", "light": 0, "sparks": 0 });
+        assert_eq!(camp(&m.add(&wall(1.0)), shut).px[mid], camp(&wall(1.0), shut).px[mid]);
+        assert!(camp(&m.add(&wall(-1.0)), shut).px[mid][0] > 0.7);
+        // A drawn face keeps the points it shares with the fire.
+        let mut shared = wall(0.0);
+        let half = shared.f.len() / 2;
+        shared.f.extend_from_within(..half);
+        shared.c.extend_from_within(..half);
+        let group = |name: &str, start, end| geomeshy_mesh::Group { name: name.into(), start, end };
+        shared.groups = Some(vec![group("wall", 0, 2 * half), group("camp/fire", 2 * half, 3 * half)]);
+        let dark = |v: &mut Value| v["fires"][0] = json!({ "on": "/fire", "light": 0, "sparks": 0, "height": 0.05, "width": 0.05 });
+        assert_eq!(camp(&shared, dark).px[mid], camp(&wall(0.0), dark).px[mid]);
+    }
+
+    #[test]
+    fn flames_join_and_keep_their_number() {
+        let s = Stage::parse(&json!({ "fires": [{ "on": "fire" }] })).unwrap();
+        let lamps = |m: &Mesh| fire::flames(m, &s.fires).iter().map(|f| f.lamp(1.0)).collect::<Vec<_>>();
+        assert_eq!(lamps(&egg(0.0, 0.0, 0.0).add(&egg(0.1, 0.0, 0.0))).len(), 1);
+        let near = lamps(&egg(-1.0, 0.0, 0.0).add(&egg(1.0, 0.0, 0.0)));
+        // They pass each other, then the first one is under the floor.
+        let crossed = lamps(&egg(1.0, 0.0, 0.0).add(&egg(-1.0, 0.0, 0.0)));
+        assert_eq!((near[0].1, near[1].1), (crossed[0].1, crossed[1].1));
+        assert_ne!(near[0].1, near[1].1);
+        let one = lamps(&egg(-1.0, -2.0, 0.0).add(&egg(1.0, 0.0, 0.0)));
+        assert_eq!((one.len(), one[0].1), (1, near[1].1));
+        // Half out of the floor gives half the light.
+        assert!((lamps(&egg(0.0, -0.3, 0.0))[0].1[0] / lamps(&egg(0.0, 0.0, 0.0))[0].1[0] - 0.5).abs() < 0.05);
+        // A long strip whose points are numbered backward.
+        let mut strip = Mesh::default();
+        strip.v = (0..60_000).map(|i| Vec3::new((i % 2) as f64 * 0.1, i as f64 * 1e-5, 0.0)).collect();
+        strip.f = (0..59_998).rev().map(|i| [i + 2, i + 1, i]).collect();
+        assert_eq!(lamps(&strip.named("fire")).len(), 1);
+    }
+
+    #[test]
+    fn odd_fires_do_not_break_the_picture() {
+        let still = |v: &mut Value| v["fires"][0]["light"] = json!(0);
+        let empty = camp(&Mesh::default(), still);
+        let point = |x: f64, y: f64, z: f64| {
+            let mut m = egg(0.0, 0.0, 0.0);
+            m.v.iter_mut().for_each(|p| *p = Vec3::new(p.x * x, 0.2 + p.y * y, p.z * z));
+            m
+        };
+        for m in [egg(0.0, -0.7, 0.0), egg(0.0, 0.1, 9.0), point(0.0, 0.0, 0.0), point(1.0, 0.0, 1.0)] {
+            assert!(camp(&m, still).px == empty.px, "{:?}", m.bounds());
+        }
+        // Inside the fire, above it, very thin, almost flat, a wide bed, bent far to the side.
+        let mut bent = egg(0.0, 0.1, 0.0);
+        bent.v.iter_mut().for_each(|p| p.x += 4.0 * (p.y - 0.1) * (0.7 - p.y));
+        for m in [egg(0.0, 0.1, 3.0), egg(0.0, 0.1, 2.9), point(0.0, 1.0, 0.0), point(1.0, 1e-5, 1.0), point(9.0, 0.3, 9.0), bent] {
+            assert!(camp(&m, still).px != empty.px, "{:?}", m.bounds());
+            camp(&m, |v| v["camera"] = json!({ "from": [0, 2, 0.001], "to": [0, 0, 0], "fov": 100 }));
+        }
+        for (key, x) in [("seed", 1e30), ("height", 1e-9), ("width", 1e-9), ("height", 50.0), ("width", 50.0), ("lick", 99.0), ("speed", 1e30), ("sparks", -4.0), ("power", -1.0)] {
+            camp(&egg(0.0, 0.1, 0.0), |v| v["fires"][0][key] = json!(x));
+        }
+        camp(&egg(0.0, 0.1, 0.0), |v| v["time"] = json!(-2.5));
+        // Sizes that the blocks of the fire do not divide.
+        let v = json!({ "size": [47, 31], "camera": { "from": [0, 0.4, 3], "to": [0, 0.4, 0] }, "fires": [{ "on": "fire" }], "post": { "blur": 3, "focus": 0 } });
+        for ss in 1..=4 {
+            assert_eq!(render_stage(&egg(0.0, 0.1, 0.0), &Stage::parse(&v).unwrap(), ss).px.len(), 47 * 31);
+        }
+    }
+
     #[test]
     fn mistakes_name_the_field() {
         for (v, word) in [
+            (json!({ "fires": [{ "on": "fire", "heat": 2 }] }), "STAGE.fires: unknown key \"heat\""),
+            (json!({ "fires": [{ "power": 2 }] }), "STAGE.fires needs on"),
+            (json!({ "fires": [{ "on": "fire", "lick": "big" }] }), "STAGE.fires.lick"),
             (json!({ "flor": {} }), "floor"),
             (json!({ "camera": { "from": [0, 1] } }), "STAGE.camera.from"),
             (json!({ "camera": { "from": [0, -1, 3] } }), "above the floor"),

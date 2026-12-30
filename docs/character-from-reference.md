@@ -77,6 +77,8 @@ If the figure does not come out clean from the background, trace it once with `o
 - Read these heights: ankle, knee, crotch, waist, bust, shoulders, chin. The crotch is about half the height, the
   knee a quarter or a little more.
 - A foot seen from the front is drawn lower than the heel. The floor is the middle of the sole.
+- **Measure each part by its own color, not by the outline.** Hair behind a neck is not neck, and a sleeve against the body is
+  not body. Mark where skin ends and hair begins at three or four heights before you write a width.
 - Zoom in. Crop the picture around each part at two or four times its size before you read a number or a detail.
 - Is it in perspective, or in a pose? Then measure only what lies in the picture plane, and use known proportions for the rest.
 
@@ -159,7 +161,16 @@ one. The iris is **cut by the lids**, never a full circle, or the character look
 
 - *The first two faces were horrible,* in the words of the user. We moved features by eye on a general head. What worked: rows
   measured from the drawing for the head, then a flat drawing on it, traced as well. Relief only for the tip of the nose.
+- *A neck as wide as the hair behind it.* The agent without context built it from the outline, and the overlap did not change when it
+  was fixed, since skin and hair are both figure. The user saw it. Now `inside` in the report and the yellow areas show it.
 - *Half the face in shadow.* An anime face is lit like a drawing: `painted: true` on face, eyes and brows.
+- *A hole in the chin.* A `grid` is open at both ends. Nobody saw it until she looked up in the film. Close each end with a row
+  drawn together at its middle, and look at the head from below:
+
+```rhai
+    for end in [0, 59] { let c = (rows[end][0] + rows[end][36]) / 2.0; let tip = rows[end].map(|p| lerp(c, p, 0.02)); if end == 0 { rows.insert(0, tip); } else { rows.push(tip); } }
+```
+
 - *A head off its neck,* too high and too far back. Anchor it on `h.joint("head")`, build the neck from a `section` of the body up into
   the skull, and look at the side view without hair or collar: ear over shoulder, chin slightly forward.
 
@@ -214,6 +225,9 @@ inner layer first and give it to the next with `wear_over`. Leave out what is hi
 // What the tunic hides is left out: layers that are not there cannot poke through.
 ```
 
+A sweater that puffs over its ribs is two things: ribbed bands for neck, cuffs and hem, built as `sheet` rings around the
+body, and the knit, pinned to the seam of each band with `path` and cut 10 to 20 percent longer than the distance between them.
+
 Piping, prints and buckles sit on the **finished cloth**, through `edge`, `at` and `color`, not on the body.
 
 **Check** `drape_quality()`, then the front, side and back. Look at armpits, waist and hem from close up.
@@ -227,6 +241,8 @@ Piping, prints and buckles sit on the **finished cloth**, through `edge`, `at` a
 - *Anatomy printed through leather.* Stiff cloth bridges hollows: raise `taut` and `bend`. A bodice that is a shell, without one fold, is
   better as a `garment` with `smooth` near 10 and seams laid on it.
 - *The layer below came through the chest.* It was complete under there. Remove what is covered.
+- *A sleeve sewn upside down.* On the mirrored side the edge runs the other way. Nothing failed: only `max_stretch` was above 2.
+  Turn one part of the seam: `t.sew("sleeve.cap", [0, 1], "front.arm", [1, 0])`.
 - *A hem that curled under.* Too narrow and too much friction. Widen the hem, lower `friction`, raise `bend`.
 
 ## 7. Shoes
@@ -266,8 +282,9 @@ fn tight(points) { linspace(0, 354, 60).map(|a| { let d = vec3(sin(radians(a)), 
 
 - *A belt inside the back.* It followed the skin, and cloth stood in front of it. Take its line from the cloth.
 - *Stars and piping half sunk in the cloth.* Lift them along the normal by half their thickness plus the thickness of the cloth.
-- *A staff and a flame too simple.* A staff is a profile with grip, collars and a forged head; a flame is a pale heart with tongues that wind
-  around it, not a cone. The user asked for both again.
+- *A staff too simple.* A staff is a profile with grip, collars and a forged head, not a stick. The user asked for it again.
+- *Fire made of solid drops.* We changed its shape twice and it still looked like plastic, because fire is not a surface: it tears, has
+  holes and lets light through. For pictures and films name the part in [`fires`](stage.md) of the stage, and keep the solid one for the GLB.
 
 ## 9. Materials
 

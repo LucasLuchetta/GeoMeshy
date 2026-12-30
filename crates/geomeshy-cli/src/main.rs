@@ -27,7 +27,7 @@ USAGE
       One horizontal strip: front, side, back, three-quarter and game view.
   geomeshy stage <model.rhai> -o <file.png> [--size WxH] [--ss 1..4]
       Finished anime picture from const STAGE: lights, sky, wet floor, fog, sparks and bloom.
-  geomeshy film <model.rhai> -o <file.mp4|DIR> [--size WxH] [--ss 1..4] [--from S] [--to S] [--at S,S,...]
+  geomeshy film <model.rhai> -o <file.mp4|DIR> [--size WxH] [--ss 1..4] [--from S] [--to S] [--at S,S,...] [--jobs N]
       Moving anime picture from const FILM and the clips of build_animations(). MP4 needs
       ffmpeg; a folder gets PNG frames; --at saves only those seconds as pictures.
   geomeshy beauty <model.geo|model.rhai> -o <file.png> [--yaw D] [--pitch D] [--size WxH] [--device cpu|gpu]
@@ -339,7 +339,7 @@ fn cmd_stage(a: &Args) -> Result<ExitCode, String> {
 
 fn cmd_film(a: &Args) -> Result<ExitCode, String> {
     use std::io::Write;
-    a.check(&["out", "size", "ss", "from", "to", "at"])?;
+    a.check(&["out", "size", "ss", "from", "to", "at", "jobs"])?;
     let src = a.pos.first().ok_or("film: give a model file")?;
     let out = Path::new(a.one("out").ok_or("film: give -o <file.mp4> or a folder")?);
     let (skin, clips, meta) = geomeshy_lang::load_performance(Path::new(src))?;
@@ -378,7 +378,10 @@ fn cmd_film(a: &Args) -> Result<ExitCode, String> {
     // about 3 GB each, so fewer run at once.
     let (w, h) = forced.unwrap_or(film.frame(from)?.stage.size);
     let fit = (17_000_000 / (w * h * ss * ss).max(1)).clamp(1, 4);
-    let batch = std::thread::available_parallelism().map_or(1, |x| x.get()).min(fit);
+    let batch = match a.one("jobs") {
+        Some(x) => x.parse().ok().filter(|n| (1..=64).contains(n)).ok_or("--jobs: frames drawn at the same time, 1 to 64")?,
+        None => std::thread::available_parallelism().map_or(1, |x| x.get()).min(fit),
+    };
     let several = |times: &[f64]| -> Result<Vec<geomeshy_render::Image>, String> {
         std::thread::scope(|s| {
             let jobs: Vec<_> = times.iter().map(|&t| s.spawn(move || draw(t))).collect();

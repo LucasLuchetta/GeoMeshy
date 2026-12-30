@@ -58,6 +58,8 @@ fn head(open) {
         for i in 0..=72 { let t = i / 36.0 - 1.0; let a = PI() * (0.45 * t + 0.55 * t ** 3.0); let x = w * sin(a);
             row.push(vec3(x, y, if cos(a) > 0.0 { face_z(x, y) } else { side - (side - back) * abs(cos(a)) ** 0.9 })); }
         rows.push(row); }
+    // Close the chin and the crown: the open ends of a grid show when the head tilts.
+    for end in [0, 59] { let c = (rows[end][0] + rows[end][36]) / 2.0; let tip = rows[end].map(|p| lerp(c, p, 0.02)); if end == 0 { rows.insert(0, tip); } else { rows.push(tip); } }
     o.grid(rows, "face", #{ away: [0, 0.01, 0] });
     for s in [-1, 1] { eye(o, s, open); }
     // A mouth and brows are thin tubes on the face.
