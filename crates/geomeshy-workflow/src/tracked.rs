@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use geomeshy_lang::Model;
-use geomeshy_project::{imports, knobs, read_json, set_knobs, Actor, Operation, Store, VersionInput};
+use geomeshy_project::{complete_imports, imports, knobs, read_json, set_knobs, Actor, Operation, Store, VersionInput};
 use geomeshy_validation::{check, quality};
 use serde_json::{json, Map, Value};
 
@@ -60,32 +60,43 @@ pub fn build(op: Option<Operation>, path: &Path, out: &Path) -> Result<(Model, V
     };
     let after = std::fs::read(path).ok();
     if after.as_deref() != Some(source.as_bytes()) {
-        op.fail("the model file changed while it was being built; build it again");
+        not_recorded(op, &mut report, "the model file changed while it was being built; build it again");
         return Ok((model, report));
     }
-    match replay_imports(&op, captured) {
+    match replay_imports(&op, source.as_bytes(), captured) {
         Ok(used) => {
             let title = model.meta.title.clone().unwrap_or_else(|| stem(path));
             if let Some(v) = record(op, source.into_bytes(), Some(used), &title, out, &stem(path), Map::new()) {
                 report["project"] = v;
             }
         }
-        Err(e) => op.fail(&format!("built, but not recorded: {e}")),
+        Err(e) => not_recorded(op, &mut report, &format!("built, but not recorded: {e}")),
     }
     Ok((model, report))
 }
 
-fn replay_imports(op: &Operation, captured: BTreeMap<PathBuf, Vec<u8>>) -> Result<Vec<(String, Vec<u8>)>, String> {
+/// Say on the terminal and in the reply, not only in the operation, that a successful build
+/// did not become a version.
+fn not_recorded(op: Operation, report: &mut Value, why: &str) {
+    eprintln!("geomeshy project: {why}");
+    report["project"] = json!({"not_recorded": why});
+    op.fail(why);
+}
+
+/// What a version needs to be built again: the modules the build read, and those that only
+/// other values would reach.
+fn replay_imports(op: &Operation, source: &[u8], captured: BTreeMap<PathBuf, Vec<u8>>) -> Result<Vec<(String, Vec<u8>)>, String> {
     let row = op.record();
     let model = row["model"].as_str().ok_or("the build has no model path")?;
     let base = Path::new(model).parent().unwrap_or_else(|| Path::new(""));
-    captured.into_iter().map(|(path, bytes)| {
+    let captured = captured.into_iter().map(|(path, bytes)| {
         let rel = base.join(&path);
         let rel = rel.to_str().ok_or("import path is not UTF-8")?.replace(std::path::MAIN_SEPARATOR, "/");
         geomeshy_project::scoped(op.store().root(), &rel)
             .map_err(|e| format!("cannot replay import '{}': {e}", path.display()))?;
         Ok((rel, bytes))
-    }).collect()
+    }).collect::<Result<Vec<_>, String>>()?;
+    Ok(complete_imports(op.store(), model, source, captured))
 }
 
 /// Parts of `locked` that differ between two reports. A lock is the name the Studio shows,
@@ -359,6 +370,77 @@ fn accepted(store: &Store, run: &Run, rev: &str, evidence: &str) -> Result<(), S
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Folder(PathBuf);
+    impl Folder {
+        fn new() -> Self {
+            Self(std::env::temp_dir().join(format!("geomeshy-tracked-{}", geomeshy_project::nonce_hex(8))))
+        }
+    }
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// Build `model.rhai` of a new project that has these files.
+    fn tracked(at: &Folder, files: &[(&str, &str)]) -> (Store, Value) {
+        let root = at.0.join("project");
+        for (rel, text) in files {
+            let p = root.join(rel);
+            std::fs::create_dir_all(p.parent().unwrap()).unwrap();
+            std::fs::write(p, text).unwrap();
+        }
+        let store = Store::init(&root, None).unwrap();
+        let model = root.join("models/model.rhai");
+        let op = begin(Some(&store), &Actor::new("replay-test", "cli"), "build", Some(&model)).unwrap();
+        let (_, report) = build(Some(op), &model, &at.0.join("out")).unwrap();
+        (store, report)
+    }
+
+    #[test]
+    fn versions_keep_imports_that_only_other_values_reach() {
+        let at = Folder::new();
+        // One import waits in the model, the other in a module that the build did read.
+        let (store, report) = tracked(&at, &[
+            ("models/model.rhai", r#"const MODE = 0; import "base" as base;
+fn build() {
+    if MODE > 0 {
+        import "shape" as shape;
+        return shape::part();
+    }
+    base::part(MODE)
+}"#),
+            ("models/base.rhai", r#"fn part(mode) {
+    if mode < 0 {
+        import "deep" as deep;
+        return deep::part();
+    }
+    box(1, 1, 1).named("part")
+}"#),
+            ("models/shape.rhai", r#"fn part() { box(2, 1, 1).named("part") }"#),
+            ("models/deep.rhai", r#"fn part() { box(3, 1, 1).named("part") }"#),
+        ]);
+        let version = store.version(report["project"]["version"].as_str().unwrap()).unwrap();
+        let paths: Vec<_> = version["imports"].as_array().unwrap().iter().map(|i| i["path"].as_str().unwrap()).collect();
+        assert_eq!(paths, ["models/base.rhai", "models/deep.rhai", "models/shape.rhai"]);
+        for (mode, width) in [(0.0, 1.0), (1.0, 2.0), (-1.0, 3.0)] {
+            let s = unpack(&store, &version, &[("MODE".into(), mode)], None, &at.0.join("replay")).unwrap();
+            let size = check::report(&geometry(&s).unwrap().mesh, None).unwrap()["size_m"].clone();
+            assert!((size["width"].as_f64().unwrap() - width).abs() < 1e-4, "MODE {mode}: {size}");
+        }
+    }
+
+    #[test]
+    fn a_build_that_cannot_be_recorded_says_so() {
+        let at = Folder::new();
+        let (_, report) = tracked(&at, &[
+            ("models/model.rhai", "import \"../lib/shape\" as shape;\nfn build() { shape::part() }"),
+            ("lib/shape.rhai", r#"fn part() { box(1, 1, 1).named("part") }"#),
+        ]);
+        let why = report["project"]["not_recorded"].as_str().unwrap();
+        assert!(why.contains("../lib/shape"), "{why}");
+    }
 
     #[test]
     fn tracked_build_replays_inline_and_nested_imports() {

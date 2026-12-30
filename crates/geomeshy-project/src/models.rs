@@ -148,10 +148,18 @@ fn is_model(p: &Path) -> bool {
 /// path and content. Only literal names are seen; the engine resolves every import from
 /// the folder of the main model.
 pub fn imports(store: &Store, model: &str, source: &[u8]) -> Vec<(String, Vec<u8>)> {
+    complete_imports(store, model, source, Vec::new())
+}
+
+/// [`imports`], starting from the modules a build is known to have read. Their content is
+/// kept; the scan adds what they or the source name but the build did not reach, such as
+/// an import in a branch that another value would take.
+pub fn complete_imports(store: &Store, model: &str, source: &[u8], captured: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
     let base = model.rsplit_once('/').map_or("", |p| p.0);
-    let mut seen = BTreeSet::new();
+    let mut seen: BTreeSet<String> = captured.iter().map(|c| c.0.clone()).collect();
     let mut todo = vec![String::from_utf8_lossy(source).into_owned()];
-    let mut out = Vec::new();
+    todo.extend(captured.iter().map(|c| String::from_utf8_lossy(&c.1).into_owned()));
+    let mut out = captured;
     while let Some(text) = todo.pop() {
         for line in text.lines() {
             let Some(name) = line
