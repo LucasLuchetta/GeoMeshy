@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { angles, place, toward, type Board } from "./character";
 import { partKey, sameGeometry, type Arrays } from "./parts";
 
 export type Shading = "material" | "clay" | "wire" | "shape";
@@ -98,6 +99,11 @@ export class Viewer {
   private mark = new THREE.MeshBasicMaterial({ color: 0x35b6ff, transparent: true, opacity: 0.13, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   private pin = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xff6b35, depthTest: false, transparent: true, toneMapped: false }));
   private outline = new THREE.LineBasicMaterial({ color: 0x35b6ff });
+  /** The reference picture and its height lines, turned to the camera of its view. */
+  private board = new THREE.Group();
+  private faces: THREE.Vector3 | null = null;
+  private ruler = new THREE.LineLoop(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xff6b35, depthTest: false, transparent: true, toneMapped: false }));
+  private tints: Record<string, string> = {};
   private shading: Shading = "material";
   private edges = false;
   private flat = false;
@@ -142,7 +148,9 @@ export class Viewer {
     this.resize = new ResizeObserver(() => this.fit());
     this.pin.visible = false;
     this.pin.renderOrder = 10;
-    this.scene.add(this.pin);
+    this.ruler.visible = false;
+    this.ruler.renderOrder = 10;
+    this.scene.add(this.pin, this.board, this.ruler);
     this.resize.observe(host);
     this.fit();
     this.listen();
@@ -237,12 +245,19 @@ export class Viewer {
       if (this.slow === 3) this.renderer.setPixelRatio(this.ratio * 0.55);
       this.lastFrame = now;
     }
+    this.aim();
     this.renderer.render(this.scene, this.camera);
   }
 
+  /** The reference is flat: from any other direction it would say something wrong. */
+  private aim() {
+    const away = this.camera.position.clone().sub(this.controls.target).normalize();
+    this.board.visible = !!this.faces && this.camera === this.orthographic && away.dot(this.faces) > 0.99995;
+  }
+
   /** Show a GLB, or a scene that is ready. Parts whose geometry did not change keep their buffers. `null` when a
-   * newer load started meanwhile. */
-  async load(data: ArrayBuffer | THREE.Object3D, keepCamera: boolean): Promise<LoadResult | null> {
+   * newer load started meanwhile. What is only `passing` does not end the selection. */
+  async load(data: ArrayBuffer | THREE.Object3D, keepCamera: boolean, passing = false): Promise<LoadResult | null> {
     const ticket = ++this.loads;
     const start = performance.now();
     const scene = data instanceof THREE.Object3D ? data : (await this.loader.parseAsync(data, "")).scene;
@@ -285,7 +300,8 @@ export class Viewer {
     this.floor();
     this.applyMaterials();
     this.applyHidden();
-    if (this.selected && !next.has(this.selected)) this.onPick(null);
+    this.applyTints();
+    if (this.selected && !next.has(this.selected) && !passing) this.onPick(null);
     this.select(this.selected);
     if (!keepCamera) this.view("threeQuarter");
     this.renderer.shadowMap.needsUpdate = true;
@@ -454,6 +470,126 @@ export class Viewer {
     this.draw();
   }
 
+  /** Other colors for materials, by name, until they are built. */
+  setTints(tints: Record<string, string>) {
+    this.tints = tints;
+    this.applyTints();
+    this.draw();
+  }
+
+  private applyTints() {
+    for (const p of [...this.parts.values()].flat()) {
+      const m = p.userData.base as THREE.MeshStandardMaterial;
+      // A library material is not the color of the script.
+      if (typeof m.userData.geomeshy_color === "string") continue;
+      const was = (m.userData.was ??= { color: m.color.clone(), glow: m.emissive.clone() }) as { color: THREE.Color; glow: THREE.Color };
+      const top = Math.max(was.color.r, was.color.g, was.color.b, 1e-6);
+      const glow = Math.max(was.glow.r, was.glow.g, was.glow.b) / top;
+      const tint = this.tints[m.name];
+      m.color.copy(was.color);
+      m.emissive.copy(was.glow);
+      if (!tint) continue;
+      m.color.set(tint);
+      if (glow > 0) m.emissive.copy(m.color).multiplyScalar(glow);
+    }
+  }
+
+  /** The reference over the model, at the scale of the model. `levels` are lines, in meters. */
+  setBoard(b: Board | null, picture: HTMLImageElement | null, opacity: number, levels: Record<string, number>) {
+    for (const o of this.board.children as (THREE.Mesh | THREE.LineSegments | THREE.Sprite)[]) {
+      if (!(o instanceof THREE.Sprite)) o.geometry.dispose();
+      (o.material as THREE.MeshBasicMaterial).map?.dispose();
+      (o.material as THREE.Material).dispose();
+    }
+    this.board.clear();
+    this.faces = null;
+    const turn = b && angles(b.view);
+    if (!b || !picture || !turn) return this.draw();
+    this.faces = new THREE.Vector3(...toward(turn));
+    // Image right, up, and the direction of the camera.
+    const right = new THREE.Vector3(0, 1, 0).cross(this.faces).normalize();
+    this.board.setRotationFromMatrix(new THREE.Matrix4().makeBasis(right, this.faces.clone().cross(right), this.faces));
+    const at = place(b, picture.naturalWidth, picture.naturalHeight);
+    const map = new THREE.Texture(picture);
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.offset.set(at.crop[0], at.crop[1]);
+    map.repeat.set(at.crop[2], at.crop[3]);
+    map.needsUpdate = true;
+    const flat = { depthTest: false, depthWrite: false, transparent: true, toneMapped: false };
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(at.right - at.left, at.top - at.bottom), new THREE.MeshBasicMaterial({ ...flat, map, opacity }));
+    plane.position.set((at.left + at.right) / 2, (at.bottom + at.top) / 2, 0);
+    plane.renderOrder = 20;
+    this.board.add(plane);
+    const points: number[] = [];
+    // Level lines lie on the ground plane of the view, so a camera from above shortens them.
+    const slope = Math.cos((turn[1] * Math.PI) / 180);
+    for (const [name, y] of Object.entries(levels)) {
+      points.push(at.left, y * slope, 0, at.right, y * slope, 0);
+      const tag = this.tag(`${name} ${y.toFixed(2)}`, b.height * 0.022);
+      tag.position.set(at.left - tag.scale.x * 0.55, y * slope, 0);
+      this.board.add(tag);
+    }
+    const lines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(points, 3)), new THREE.LineBasicMaterial({ ...flat, color: 0xff6b35, opacity: 0.9 }));
+    lines.renderOrder = 21;
+    this.board.add(lines);
+    this.draw();
+  }
+
+  private tag(text: string, high: number): THREE.Sprite {
+    const c = document.createElement("canvas");
+    const font = "600 26px Inter Variable, system-ui, sans-serif";
+    const g = c.getContext("2d")!;
+    g.font = font;
+    [c.width, c.height] = [Math.ceil(g.measureText(text).width) + 16, 36];
+    Object.assign(g, { font, fillStyle: "#14161a", textBaseline: "middle" });
+    g.fillRect(0, 0, c.width, c.height);
+    g.fillStyle = "#ff9a70";
+    g.fillText(text, 8, 19);
+    const map = new THREE.CanvasTexture(c);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false, toneMapped: false }));
+    s.scale.set((high * c.width) / c.height, high, 1);
+    s.renderOrder = 22;
+    return s;
+  }
+
+  /** Look straight at the reference, framing it and the model. */
+  viewBoard(b: Board) {
+    const turn = angles(b.view);
+    if (!turn) return;
+    // Room for the bars above and below, or they would cover the feet.
+    const box = this.box.clone().expandByPoint(new THREE.Vector3(0, -b.height * 0.12, 0)).expandByPoint(new THREE.Vector3(0, b.height * 1.08, 0));
+    this.place(new THREE.Vector3(...toward(turn)), box);
+  }
+
+  /** A line around the model at a height, to show which row of the body a number belongs to. */
+  setRuler(y: number | null) {
+    this.ruler.visible = y !== null;
+    if (y !== null) {
+      const { min, max } = this.box;
+      const [w, d] = [(max.x - min.x) * 0.04, (max.z - min.z) * 0.04];
+      const p = [min.x - w, y, max.z + d, max.x + w, y, max.z + d, max.x + w, y, min.z - d, min.x - w, y, min.z - d];
+      this.ruler.geometry.dispose();
+      this.ruler.geometry = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+    }
+    this.draw();
+  }
+
+  /** The model alone, without a background, `side` pixels wide or high. */
+  still(side: number): string {
+    const helpers = [this.grid, this.axes, this.selection, this.pin, this.ruler, this.board].filter((x) => !!x);
+    const shown = helpers.map((x) => x.visible);
+    const size = this.renderer.getSize(new THREE.Vector2());
+    helpers.forEach((x) => (x.visible = false));
+    this.renderer.setPixelRatio((side + 0.5) / Math.max(size.x, size.y));
+    this.renderer.render(this.scene, this.camera);
+    const png = this.renderer.domElement.toDataURL("image/png").split(",")[1] ?? "";
+    helpers.forEach((x, i) => (x.visible = shown[i]!));
+    this.renderer.setPixelRatio(this.ratio);
+    this.render();
+    return png;
+  }
+
   /** What is on screen as base64 PNG, at most `side` pixels wide or high. */
   picture(side: number, background: string): string | null {
     // The outline says what is selected; a tint would show the agent a wrong color.
@@ -580,6 +716,9 @@ export class Viewer {
     this.resize.disconnect();
     this.controls.dispose();
     this.empty();
+    this.setBoard(null, null, 0, {});
+    cancelAnimationFrame(this.frame);
+    this.ruler.geometry.dispose();
     this.room.dispose();
     this.pin.geometry.dispose();
     this.pin.material.dispose();

@@ -3,7 +3,7 @@ import { Fragment, type ComponentChildren } from "preact";
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { rpc } from "./api";
 import { meters, number, t, when } from "./i18n";
-import { lookup } from "./parts";
+import { hex, lookup } from "./parts";
 import type { Shown } from "./shown";
 import type { Asset, ModelFile, Operation, ProjectState, Report, Validation, Version } from "./types";
 import { tree, type Folder } from "./tree";
@@ -260,7 +260,7 @@ export function Inspector(p: {
           {version.parameters && (
             <p class="hint">
               {Object.entries(version.parameters)
-                .map(([k, x]) => `${k}: ${number(x.from)} → ${number(x.to)}`)
+                .map(([k, x]) => (k.endsWith(".color") ? `${k}: ${hex(x.from)} → ${hex(x.to)}` : `${k}: ${number(x.from)} → ${number(x.to)}`))
                 .join(", ")}
             </p>
           )}

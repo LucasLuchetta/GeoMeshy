@@ -943,7 +943,7 @@ fn cmd_mcp(a: &Args) -> Result<ExitCode, String> {
 
 fn cmd_project(a: &Args) -> Result<ExitCode, String> {
     use geomeshy_project::{Actor, Operation, Store};
-    a.check(&["name", "project", "operation", "version", "values", "textures", "out", "profile", "to", "overwrite", "force"])?;
+    a.check(&["name", "project", "operation", "version", "values", "textures", "body", "out", "profile", "to", "overwrite", "force"])?;
     let dir = || Path::new(a.pos.get(1).map_or(".", String::as_str));
     match a.pos.first().map(String::as_str) {
         Some("init") => print_json(&Store::init(dir(), a.one("name"))?.state()?),
@@ -973,7 +973,10 @@ fn cmd_project(a: &Args) -> Result<ExitCode, String> {
                 Some(v) => {
                     let values: Value = serde_json::from_str(v).map_err(|e| format!("--values: {e}"))?;
                     let textures = a.one("textures").map(serde_json::from_str::<Value>).transpose().map_err(|e| format!("--textures: {e}"))?;
-                    let (glb, info) = tracked::trial(&store, version, &values, textures.as_ref(), &out.join("source"))?;
+                    let (glb, info) = match a.has("body") {
+                        true => tracked::body(&store, version, &values, &out.join("source"))?,
+                        false => tracked::trial(&store, version, &values, textures.as_ref(), &out.join("source"))?,
+                    };
                     write("model.glb", &glb)?;
                     write("info.json", info.to_string().as_bytes())?;
                 }
@@ -1072,7 +1075,7 @@ fn run() -> ExitCode {
                 "mcp" => &["allow-build"],
                 "skin" => &["smooth"],
                 "studio" => &["no-open"],
-                "project" => &["overwrite", "force"],
+                "project" => &["overwrite", "force", "body"],
                 "photo" | "turntable" | "vary" => &["no-floor"],
                 "bake" => &["remove-hidden", "ao-in-color"],
                 _ => &[],

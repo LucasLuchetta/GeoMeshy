@@ -1,4 +1,5 @@
 /** Viewport and its controls. */
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { blob, rpc } from "./api";
 import { t } from "./i18n";
@@ -13,6 +14,12 @@ export interface ViewportProps {
   selected: string | null;
   hidden: Set<string>;
   pin: Point | "placing" | null;
+  ortho: boolean;
+  onOrtho(on: boolean): void;
+  /** Saves the view as a picture; null when what is shown is not a version. */
+  onPicture: (() => void) | null;
+  /** The reference, for a model that can have one. */
+  tools: ComponentChildren;
   onSelect(key: string | null, point?: Point): void;
   onParts(parts: PartInfo[]): void;
   onViewer(v: Viewer | null): void;
@@ -30,7 +37,9 @@ export function Viewport(p: ViewportProps) {
   const [flat, setFlat] = useState(false);
   const [grid, setGrid] = useState(true);
   const [axes, setAxes] = useState(false);
-  const [ortho, setOrtho] = useState(false);
+  const { ortho, onOrtho } = p;
+  const flip = useRef(() => {});
+  flip.current = () => onOrtho(!ortho);
   const [light, setLight] = useState<Light>("studio");
   const select = useRef(p.onSelect);
   select.current = p.onSelect;
@@ -86,12 +95,12 @@ export function Viewport(p: ViewportProps) {
       }
     };
     content()
-      .then((data) => (current ? v.load(data, keep) : null))
+      .then((data) => (current ? v.load(data, keep, next.kind === "trial" && next.body) : null))
       .then((r) => {
         if (!r) return;
         drawn.current = next;
         setProblem(null);
-        setChange(keep ? r : null);
+        setChange(keep && !(next.kind === "trial" && next.body) ? r : null);
         p.onParts(r.parts);
       })
       .catch((e) => current && e.code !== "superseded" && setProblem(t("loadFailed", { e: e.message })));
@@ -120,7 +129,7 @@ export function Viewport(p: ViewportProps) {
       const view = KEYS[e.key];
       if (view) viewer.current?.view(view);
       else if (e.key === "f") viewer.current?.frameSelection();
-      else if (e.key === "o") setOrtho((x) => !x);
+      else if (e.key === "o") flip.current();
       else if (e.key === "Escape") select.current(null);
     };
     addEventListener("keydown", key);
@@ -155,6 +164,7 @@ export function Viewport(p: ViewportProps) {
         </label>
       </div>
       <div class="bar bottom">
+        {p.tools}
         <div class="group" role="group" aria-label={t("view")}>
           {VIEWS.map((v) => (
             <button type="button" class="text" onClick={() => viewer.current?.view(v)}>
@@ -164,7 +174,8 @@ export function Viewport(p: ViewportProps) {
         </div>
         <div class="group" role="group">
           <IconButton icon="focus" label={`${t("frame")} (F)`} onClick={() => viewer.current?.frameSelection()} />
-          <IconButton icon="ortho" label={`${t("ortho")} (O)`} on={ortho} onClick={() => setOrtho(!ortho)} />
+          <IconButton icon="ortho" label={`${t("ortho")} (O)`} on={ortho} onClick={() => flip.current()} />
+          {p.onPicture && <IconButton icon="picture" label={t("savePicture")} onClick={p.onPicture} />}
         </div>
       </div>
       {problem && <p class="problem" role="alert">{problem}</p>}

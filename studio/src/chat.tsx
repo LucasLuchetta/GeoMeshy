@@ -24,6 +24,8 @@ export function Chat(p: {
   /** The model is a single part, so selecting says nothing about where. */
   single: boolean;
   pin: Point | "placing" | null;
+  /** Words another panel wants to put in the field, to be finished and sent by the user. */
+  draft: { text: string } | null;
   onPin(v: Point | "placing" | null): void;
   onPart(k: null): void;
   picture(): string | null;
@@ -80,6 +82,9 @@ export function Chat(p: {
     setText(s);
     field.current?.focus();
   };
+  useEffect(() => {
+    if (p.draft) start(p.draft.text);
+  }, [p.draft]);
   const ideas = p.part && p.version && !text ? (["ideaDetail", "ideaSimple", "ideaCopy", "ideaVary"] as const) : [];
   return (
     <section class="chat" hidden={p.hidden} aria-label={t("chat")}>

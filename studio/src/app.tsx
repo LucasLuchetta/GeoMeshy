@@ -6,10 +6,11 @@ import { Confirm, Connect, NameDialog, StorageDialog } from "./dialogs";
 import { bytes, t } from "./i18n";
 import { Activity, AssetList, describe, Inspector, PartList } from "./panels";
 import { ExportDialog, QualityDialog } from "./quality";
+import { Calibrate, Overlay, useCharacter } from "./reference";
 import { Adjust } from "./refine";
 import { latest, outside, result, running, versionOf, type Shown } from "./shown";
 import { follow } from "./sync";
-import type { Asset, ModelFile, Operation, ProjectState, Request, Trial, Version } from "./types";
+import type { Asset, BodyTrial, ModelFile, Operation, ProjectState, Request, Trial, Version } from "./types";
 import { Icon, IconButton } from "./ui";
 import { Gallery, VariantsDialog } from "./variants";
 import type { PartInfo, Point, Viewer } from "./viewer";
@@ -154,6 +155,11 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
   const [task, setTask] = useState<{ kind: "copy" | "continue" | "variants" | "quality" | "export"; asset: Asset; version: Version } | null>(null);
   const [pin, setPin] = useState<Point | "placing" | null>(null);
   const [said, setSaid] = useState("");
+  const [draft, setDraft] = useState<{ text: string } | null>(null);
+  const [calibrating, setCalibrating] = useState<{ view: string | null } | null>(null);
+  const [ortho, setOrtho] = useState(false);
+  const seen = shown && (shown.kind === "version" || shown.kind === "trial") ? shown.version : null;
+  const character = useCharacter(project, seen, p.onError);
   const viewer = useRef<Viewer | null>(null);
 
   useEffect(() => {
@@ -230,6 +236,8 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
     pending.current = null;
     try {
       await rpc("project.permit", { project, permission: "build", allow: true });
+      // Now, not with the next event: a slider asks again at once.
+      setState((s) => s && { ...s, permissions: { build: true } });
       if (wanted) return await wanted();
       await rpc("model.build", { project, model });
       setLive(true);
@@ -244,8 +252,8 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
     pending.current = work;
     setAsking(model);
   };
-  const tryOut = (a: Asset, v: Version, r: Trial | null) => {
-    if (r) look({ kind: "trial", asset: a.id, version: v.id, glb: r.glb });
+  const tryOut = (a: Asset, v: Version, r: Trial | BodyTrial | null) => {
+    if (r) look({ kind: "trial", asset: a.id, version: v.id, glb: r.glb, body: "body" in r });
     else setShown((s) => (s?.kind === "trial" ? { kind: "version", asset: a.id, version: v.id, glb: v.files.glb! } : s));
   };
   const vary = async (a: Asset, v: Version, ranges: Record<string, [number, number]>, count: number) => {
@@ -297,6 +305,14 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
   const work = running(state);
   const now = work[work.length - 1];
   const asset = shown && shown.kind !== "file" ? state.assets.find((a) => a.id === shown.asset) : undefined;
+  const version = seen && asset?.version?.id === seen ? asset.version : null;
+  const savePicture = async () => {
+    try {
+      setSaid(t("pictureSaved", { file: await rpc<string>("picture.save", { project, version: seen, picture: viewer.current!.still(2048) }) }));
+    } catch (e) {
+      p.onError(e as Error);
+    }
+  };
   const showVersion = (a: Asset, v: Version) => look({ kind: "version", asset: a.id, version: v.id, glb: v.files.glb! });
   return (
     <div class="workspace">
@@ -340,12 +356,28 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
             selected={selected}
             hidden={hidden}
             pin={pin}
+            ortho={ortho}
+            onOrtho={setOrtho}
+            onPicture={seen ? savePicture : null}
+            tools={seen && !asset?.model.endsWith(".geo") && character && (
+              <Overlay
+                key={asset?.id}
+                project={project}
+                version={seen}
+                reference={character.reference}
+                viewer={viewer.current}
+                canEdit={!!version}
+                onOrtho={() => setOrtho(true)}
+                onCalibrate={(view) => setCalibrating({ view })}
+                onError={p.onError}
+              />
+            )}
             onSelect={(k, point) => {
               if (pin === "placing" && !point) return k === null && setPin(null);
               if (pin === "placing") setPin(point!);
               setSelected(k);
             }}
-            onParts={setParts}
+            onParts={(x) => (shown?.kind === "trial" && shown.body ? undefined : setParts(x))}
             onViewer={(v) => {
               viewer.current = v;
               if (location.search === "?debug") (window as unknown as { viewer: Viewer | null }).viewer = v;
@@ -363,10 +395,14 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
                     project={project}
                     asset={a}
                     version={v}
+                    character={seen === v.id ? character : null}
                     part={selected}
                     canBuild={state.permissions.build}
                     onAllowed={(work) => allowed(a.model, work)}
                     onTrial={(r) => tryOut(a, v, r)}
+                    onTint={(c) => viewer.current?.setTints(c)}
+                    onRow={(y) => viewer.current?.setRuler(y)}
+                    onAsk={(text) => setDraft({ text })}
                     onKept={() => setLive(true)}
                     onError={p.onError}
                   />
@@ -402,6 +438,7 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
         part={selected}
         single={parts.length === 1}
         pin={pin}
+        draft={draft}
         onPin={setPin}
         onPart={setSelected}
         picture={() => viewer.current?.picture(880, getComputedStyle(document.documentElement).getPropertyValue("--ground").trim()) ?? null}
@@ -468,6 +505,23 @@ function Workspace(p: { project: Opened; onLeave(): void; onTheme(): void; onErr
       )}
       {task?.kind === "variants" && (
         <VariantsDialog project={project} asset={task.asset} version={task.version} onStart={(r, n) => vary(task.asset, task.version, r, n)} onClose={() => setTask(null)} onError={p.onError} />
+      )}
+      {calibrating && asset && version && character && (
+        <Calibrate
+          project={project}
+          asset={asset}
+          version={version}
+          reference={character.reference}
+          view={calibrating.view}
+          height={character.measures.find((k) => k.name === "body.height")?.value ?? version.size_m?.height ?? 1.7}
+          onAllowed={(work) => allowed(asset.model, work)}
+          onSaved={() => {
+            setLive(true);
+            setSaid(t("referenceSaved"));
+          }}
+          onClose={() => setCalibrating(null)}
+          onError={p.onError}
+        />
       )}
       {said && (
         <p class="toast calm" role="status">

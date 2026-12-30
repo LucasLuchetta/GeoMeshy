@@ -1,11 +1,13 @@
 /** Values of a version, tried live. */
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { rpc } from "./api";
+import { Body, Colors } from "./figure";
 import { meters, t } from "./i18n";
 import { Materials } from "./materials";
-import { hex, limits, lookup, touches } from "./parts";
-import type { Asset, Knob, Report, Texture, Trial, Version } from "./types";
+import { hex, lookup, touches } from "./parts";
+import type { Asset, BodyTrial, Character, Knob, Report, Texture, Trial, Version } from "./types";
 import { CopyButton, Fold } from "./ui";
+import { Value } from "./value";
 
 /** Which parts each value changes, by version. A version never changes, so neither does this. */
 const influences = new Map<string, Record<string, string[]>>();
@@ -16,11 +18,16 @@ export function Adjust(p: {
   project: string;
   asset: Asset;
   version: Version;
+  character: Character | null;
   part: string | null;
   canBuild: boolean;
   /** Runs the work now, or after the user allowed builds. */
   onAllowed(work: () => Promise<void>): void;
-  onTrial(t: Trial | null): void;
+  onTrial(t: Trial | BodyTrial | null): void;
+  /** Colors of materials that need no build to be seen. */
+  onTint(colors: Record<string, string>): void;
+  onRow(y: number | null): void;
+  onAsk(text: string): void;
   onKept(): void;
   onError(e: Error): void;
 }) {
@@ -36,6 +43,11 @@ export function Adjust(p: {
   const [map, setMap] = useState<Record<string, string[]> | null>(influences.get(version.id) ?? null);
   const timer = useRef(0);
   const turn = useRef(0);
+  const measures = p.character?.measures ?? [];
+  const colored = (e: Record<string, number>) => Object.entries(e).filter(([k]) => measures.some((m) => m.name === k && m.group === "color"));
+  /** The next body to show, while one is being made. */
+  const wish = useRef<{ values: Record<string, number>; look: Record<string, Texture> | null; done: boolean } | null>(null);
+  const walking = useRef(false);
 
   useEffect(() => {
     let live = true;
@@ -44,8 +56,11 @@ export function Adjust(p: {
     return () => {
       live = false;
       turn.current++;
+      wish.current = null;
       clearTimeout(timer.current);
       p.onTrial(null);
+      p.onTint({});
+      p.onRow(null);
       rpc("version.try_stop", { project }).catch(() => {});
     };
   }, [project, version.id]);
@@ -82,8 +97,33 @@ export function Adjust(p: {
     }
     if (mine === turn.current) setBusy(false);
   };
+  /** The body follows the slider. The clothes are made again when it is released. */
+  const walk = async () => {
+    if (walking.current) return;
+    walking.current = true;
+    while (wish.current) {
+      const { values, look, done } = wish.current;
+      wish.current = null;
+      const mine = ++turn.current;
+      setBusy(true);
+      setTrial(null);
+      try {
+        const r = await rpc<BodyTrial>("version.try", { project, version: version.id, values, body: true });
+        if (mine !== turn.current) continue;
+        setProblem("");
+        p.onTrial(r);
+        if (done && !wish.current) void run(values, look);
+      } catch (e) {
+        if (mine !== turn.current) continue;
+        setBusy(false);
+        if ((e as { code?: string }).code !== "superseded") setProblem((e as Error).message);
+      }
+    }
+    walking.current = false;
+  };
   const reset = () => {
     turn.current++;
+    wish.current = null;
     clearTimeout(timer.current);
     setEdits({});
     setTextures(null);
@@ -93,17 +133,38 @@ export function Adjust(p: {
     p.onTrial(null);
     rpc("version.try_stop", { project }).catch(() => {});
   };
-  const change = (k: Knob, v: number) => {
+  // Never the edits of an older drawing of this panel: a slider can move faster than it.
+  const latest = useRef(edits);
+  latest.current = edits;
+  const change = (k: Knob, v: number, done: boolean) => {
     if (!Number.isFinite(v)) return;
-    const next = { ...edits, [k.name]: k.whole ? Math.round(v) : v };
+    const next = { ...latest.current, [k.name]: k.whole ? Math.round(v) : v };
     if (next[k.name] === k.value) delete next[k.name];
-    again(next, textures);
+    again(next, textures, k.group === "body" ? done : null);
   };
-  const again = (next: Record<string, number>, look: Record<string, Texture> | null) => {
+  useEffect(() => p.onTint(Object.fromEntries(colored(edits).map(([k, v]) => [k.split(".")[1]!, hex(v)]))), [edits]);
+  /** Colors of the script are shown at once; everything else is built. */
+  const light = (e: Record<string, number>, look: object | null) => !look && colored(e).length === Object.keys(e).length;
+  /** `released` is null for what is not a body measure. */
+  const again = (next: Record<string, number>, look: Record<string, Texture> | null, released: boolean | null = null) => {
     if (!Object.keys(next).length && !look) return reset();
+    latest.current = next;
     setEdits(next);
     setTextures(look);
     clearTimeout(timer.current);
+    if (light(next, look)) {
+      if (light(edits, textures) && Object.keys(edits).length) return;
+      turn.current++;
+      wish.current = null;
+      setTrial(null);
+      setBusy(false);
+      setProblem("");
+      return p.onTrial(null);
+    }
+    if (released !== null) {
+      wish.current = { values: next, look, done: released };
+      return p.onAllowed(walk);
+    }
     timer.current = setTimeout(() => p.onAllowed(() => run(next, look)), PAUSE) as unknown as number;
   };
   // The report says `object/material` even when both have one name, and so must the model:
@@ -134,12 +195,24 @@ export function Adjust(p: {
     const near = knobs.filter((k) => !map[k.name] || touches(map[k.name]!, p.part!));
     return [near, knobs.filter((k) => !near.includes(k))];
   }, [knobs, map, p.part]);
-  const row = (k: Knob) => <Value key={k.name} knob={k} value={edits[k.name] ?? k.value} onChange={(v) => change(k, v)} />;
+  const row = (k: Knob) => <Value key={k.name} knob={k} value={edits[k.name] ?? k.value} onChange={(v, done) => change(k, v, done)} />;
   const changed = Object.keys(edits).length > 0 || !!textures;
+  const instant = changed && light(edits, textures);
+  const figure = {
+    measures,
+    edits,
+    material: p.part ? p.part.slice(p.part.lastIndexOf("/") + 1) : null,
+    busy: busy && Object.keys(edits).some((k) => measures.some((m) => m.name === k && m.group === "body")),
+    onChange: change,
+    onRow: p.onRow,
+    onAsk: p.onAsk,
+  };
   const moved = trial && [...trial.changed, ...trial.added, ...trial.removed];
   return (
     <>
-    {!knobs.length ? <NoValues model={asset.model} onError={p.onError} /> : <Fold id="values" class="adjust" title={<>
+    <Body {...figure} />
+    <Colors {...figure} />
+    {!knobs.length ? p.character && !measures.length && <NoValues model={asset.model} onError={p.onError} /> : <Fold id="values" class="adjust" title={<>
         {t("values")}
         {busy && <span class="dot busy" role="status" aria-label={t("trying")} />}
         {wanted && <span class="note">{t("measuring")}</span>}
@@ -167,8 +240,13 @@ export function Adjust(p: {
       <Materials project={project} part={layer} value={entry ? looks[entry]! : null} shared={entry && entry !== layer ? entry : null} onChange={paint} onError={p.onError} />
     ))}
     {changed && <section class="trial">
-      {busy && !trial && <p class="hint">{t("trying")}</p>}
+      {busy && !trial && <p class="hint">{t(figure.busy ? "dressing" : "trying")}</p>}
       {problem && <p class="warn" role="alert">{t("tryFailed", { e: problem })}</p>}
+      {problem && (
+        <button type="button" class="link" onClick={() => p.onAsk(t("askValues", { values: Object.entries(edits).map(([k, v]) => `${k} = ${measures.find((m) => m.name === k)?.color ? hex(v) : Number(v.toFixed(5))}`).join(", "), e: problem.split("\n")[0] }))}>
+          {t("askAgentFix")}
+        </button>
+      )}
       {changed && trial && !problem && (
         <p class="hint" role="status">
           {moved!.length ? t("tryChanges", { parts: moved!.slice(0, 6).join(", ") + (moved!.length > 6 ? "…" : "") }) : t("tryNothing")} {meters(trial.size_m)}
@@ -177,7 +255,7 @@ export function Adjust(p: {
       {changed && !!trial?.broken_locks.length && <p class="warn">{t("tryLocks", { parts: trial.broken_locks.join(", ") })}</p>}
       {changed && (
         <div class="actions">
-          <button type="button" class="primary" disabled={busy || !!problem || !trial || version.id !== asset.current} onClick={keep}>
+          <button type="button" class="primary" disabled={busy || !!problem || !(trial || instant) || version.id !== asset.current} onClick={keep}>
             {t("keepValues")}
           </button>
           <button type="button" onClick={reset}>
@@ -188,36 +266,6 @@ export function Adjust(p: {
       {changed && version.id !== asset.current && <p class="hint">{t("tryOld")}</p>}
     </section>}
     </>
-  );
-}
-
-function Value({ knob: k, value, onChange }: { knob: Knob; value: number; onChange(v: number): void }) {
-  const [lo, hi] = limits(k);
-  const [text, setText] = useState<string | null>(null);
-  const id = `value-${k.name}`;
-  const step = k.whole ? 1 : Number(((hi - lo) / 200).toPrecision(1));
-  return (
-    <div class={value === k.value ? "value" : "value edited"}>
-      <label for={id}>{k.name}</label>
-      {k.color ? (
-        <input id={id} type="color" value={hex(value)} onInput={(e) => onChange(parseInt(e.currentTarget.value.slice(1), 16))} />
-      ) : (
-        <>
-          <input type="range" aria-label={k.name} min={Math.min(lo, value)} max={Math.max(hi, value)} step={step} value={value} onInput={(e) => onChange(Number(e.currentTarget.value))} />
-          <input
-            id={id}
-            inputMode="decimal"
-            value={text ?? String(Number(value.toFixed(5)))}
-            onInput={(e) => setText(e.currentTarget.value)}
-            onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-            onBlur={() => {
-              if (text?.trim()) onChange(Number(text.replace(",", ".")));
-              setText(null);
-            }}
-          />
-        </>
-      )}
-    </div>
   );
 }
 

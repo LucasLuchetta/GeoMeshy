@@ -201,3 +201,44 @@ fn created_materials_are_saved_outside_the_project() {
     again.call("materials.save", &json!({"id": recipe, "save": false})).unwrap();
     assert_eq!(std::fs::read_to_string(&file).unwrap(), "from a newer version\n");
 }
+
+#[test]
+fn a_reference_picture_is_kept_next_to_the_model() {
+    let d = dir();
+    let s = Service::new(None, Some(d.0.join("c")));
+    let p = open(&s, &d);
+    let store = Store::open(&d.0.join("p")).unwrap();
+    let source = r#"const MATERIALS = #{ cloth: #{ color: 0x112233 } }; const REFERENCE = #{ image: "../sheet.png", height: 1.0, views: [] };"#;
+    std::fs::create_dir_all(d.0.join("p/people")).unwrap();
+    std::fs::write(d.0.join("p/people/m.rhai"), source).unwrap();
+    let (v, _) = store
+        .record_version(geomeshy_project::VersionInput {
+            model: "people/m.rhai".into(), title: "M".into(), source: source.into(), imports: vec![], files: Default::default(), report: json!({}),
+            parent: None, operation: String::new(), agent: me(), extra: Default::default(), aside: false, adjusts: false,
+        })
+        .unwrap();
+    let id = v["id"].as_str().unwrap();
+    let r = s.call("version.character", &json!({"project": p, "version": id})).unwrap();
+    assert_eq!((&r["measures"][0]["name"], &r["measures"][0]["group"], &r["reference"]["height"]), (&json!("MATERIALS.cloth.color"), &json!("color"), &json!(1.0)));
+    // Only pictures, only those the model names, only inside the project.
+    std::fs::write(d.0.join("p/sheet.png"), b"\x89PNG\r\n\x1a\n").unwrap();
+    assert!(s.blob(&p, "reference", &format!("{id}/../sheet.png")).is_ok());
+    std::fs::write(d.0.join("p/sheet.png"), b"secret").unwrap();
+    assert!(s.blob(&p, "reference", &format!("{id}/../sheet.png")).is_err());
+    assert_eq!(s.blob(&p, "reference", &format!("{id}/m.rhai")).unwrap_err().code, "not_found");
+    let save = |b64: &str| s.call("reference.save", &json!({"project": p, "version": id, "picture": b64}));
+    let (one, two) = ("iVBORw0KGgoB", "iVBORw0KGgoC");
+    assert_eq!(save(one).unwrap(), "m_reference.png");
+    assert_eq!(save(one).unwrap(), "m_reference.png", "the same picture is not copied twice");
+    assert_eq!(save(two).unwrap(), "m_reference_2.png");
+    assert!(save("c2VjcmV0").is_err());
+    assert_eq!(std::fs::read(d.0.join("p/people/m_reference.png")).unwrap(), b"\x89PNG\r\n\x1a\n\x01");
+    let view = |image: &str| {
+        let v = json!({"height": 1.0, "view": "front", "image": image, "center": 5, "floor": 9, "top": 1});
+        checked_values(&store, &store.version(id).unwrap(), &json!({"reference": v}))
+    };
+    assert_eq!(view("m_reference.png").unwrap(), json!({}));
+    assert!(view("none.png").is_err() && view("../../../x.png").is_err());
+    let picture = || s.call("picture.save", &json!({"project": p, "version": id, "picture": one})).unwrap();
+    assert_eq!((picture(), picture()), (json!("exports/m/m_v1_1.png"), json!("exports/m/m_v1_2.png")));
+}

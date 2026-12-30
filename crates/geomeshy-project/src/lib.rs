@@ -23,6 +23,7 @@
 
 mod files;
 mod knobs;
+mod measures;
 mod textures;
 mod lineage;
 mod models;
@@ -34,6 +35,7 @@ mod validation;
 
 pub use files::{config_dir, nonce_hex, read_json, scoped, sha256_hex, write_atomic, write_json, LIBRARY};
 pub use knobs::{knobs, sample, set_knobs, spread, Knob};
+pub use measures::{measures, pictures, reference, set_reference};
 pub use textures::set_textures;
 pub use models::{beside, discover, imports, outside_file};
 pub use operation::{Operation, Session};

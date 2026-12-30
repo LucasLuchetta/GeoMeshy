@@ -74,6 +74,8 @@ aside { overflow-y: auto; scrollbar-width: thin; }
 /* Each list scrolls by itself, so that all three headings stay in sight. */
 .left > .fold { flex: 0 1 auto; min-height: 37px; overflow-y: auto; scrollbar-width: thin; }
 .left > .parts { flex-shrink: 0.6; }
+/* Many parts never push the models away. */
+.left > .assets { flex-shrink: 0; max-height: 45%; }
 .fold { position: relative; border-bottom: 1px solid var(--line); }
 .fold > details > summary { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; padding: 9px 12px 9px 8px; background: var(--panel); color: var(--ink); list-style: none; }
 .fold > details > summary::-webkit-details-marker { display: none; }
@@ -316,3 +318,24 @@ dialog .setup pre { overflow: auto; margin: 6px 0 0; }
 /* What is being tried can be kept from anywhere in the panel. */
 .right > .trial { position: sticky; bottom: 0; background: var(--panel); border-top: 1px solid var(--line); z-index: 1; }
 .trial .actions:first-child { margin-top: 0; }
+
+.reference input[type="range"] { width: 90px; accent-color: var(--pick); margin: 0 6px; }
+.reference .icon { vertical-align: -3px; }
+.value.locked { grid-template-columns: minmax(0, 1fr) auto; color: var(--soft); }
+.value.locked .icon { width: 12px; height: 12px; }
+.figure fieldset { border: 0; border-left: 2px solid var(--line); margin: 4px 0 10px; padding: 0 0 0 8px; }
+.figure legend { padding: 0; font-size: 12px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.figure fieldset summary { padding: 2px 0; font-size: 12px; }
+.calibrate-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+label.button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 6px; background: var(--raised); cursor: pointer; }
+label.button:focus-within { outline: 2px solid var(--pick); }
+label.button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.calibrate { position: relative; width: fit-content; margin: 8px auto; cursor: crosshair; user-select: none; touch-action: none; overflow: hidden; }
+.calibrate canvas { display: block; max-width: 100%; max-height: 56vh; }
+.calibrate span { position: absolute; pointer-events: none; }
+.calibrate .line { left: 0; right: 0; border-top: 1.5px solid #ff6b35; color: #ff6b35; font-size: 11px; font-weight: 600; line-height: 1.3; padding-left: 4px; }
+.calibrate .line.up { top: 0; bottom: 0; right: auto; padding: 0; border-top: 0; border-left: 1.5px solid #ff6b35; }
+.calibrate .area { border: 1.5px dashed #35b6ff; }
+.tall input { width: 72px; text-align: right; }
+/* Two lines always, so that the picture does not move between two clicks. */
+.steady { min-height: 3.1em; }

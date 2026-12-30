@@ -181,6 +181,14 @@ impl Service {
                 let s = self.store(p)?;
                 Ok(json!(source_knobs(&s, &s.version(text(p, "version")?)?)?.iter().map(|k| k.json()).collect::<Vec<_>>()))
             }
+            "version.character" => {
+                let s = self.store(p)?;
+                let v = s.version(text(p, "version")?)?;
+                let source = source(&s, &v)?;
+                Ok(json!({"measures": geomeshy_project::measures(&source).iter().map(|k| k.json()).collect::<Vec<_>>(), "reference": geomeshy_project::reference(&source)}))
+            }
+            "reference.save" => self.save_reference(p),
+            "picture.save" => self.save_picture(p),
             "version.duplicate" => Ok(self.store(p)?.duplicate(text(p, "version")?, p["name"].as_str(), &me())?),
             "version.continue" => Ok(self.store(p)?.continue_from(text(p, "version")?, &me())?),
             "asset.lock" => {
@@ -257,6 +265,18 @@ impl Service {
             "object" => Ok(s.object(id)?),
             "preview" => Ok(s.preview(id)?),
             "material" => material_picture(id),
+            "reference" => {
+                let (version, image) = id.split_once('/').ok_or("reference: give a version and a picture")?;
+                let v = s.version(version)?;
+                // Only what the model itself names.
+                let named = geomeshy_project::reference(&source(&s, &v)?).unwrap_or_default();
+                if !geomeshy_project::pictures(&named).contains(&image) {
+                    return Err(Fault::new("not_found", "REFERENCE does not name this picture"));
+                }
+                let bytes = std::fs::read(beside(&s, &v, image)?).map_err(|e| Fault::new("not_found", format!("{image}: {e}")))?;
+                picture_kind(&bytes).ok_or("the reference is not a PNG or a JPEG")?;
+                Ok(bytes)
+            }
             // Handed over, not copied: it can be large and is asked for once.
             "try" => match self.tried.lock().unwrap_or_else(|e| e.into_inner()).remove(project) {
                 Some((sha, glb)) if sha == id => Ok(glb),
@@ -342,6 +362,9 @@ impl Service {
         let values = checked_values(&s, &version, p)?.to_string();
         let textures = p.get("textures").map(Value::to_string);
         let mut args = vec!["try", "--version", version["id"].as_str().unwrap_or_default(), "--values", &values];
+        if p["body"] == json!(true) {
+            args.push("--body");
+        }
         args.extend(textures.iter().flat_map(|t| ["--textures", t.as_str()]));
         let done = self.trials.run(&format!("{project}/try"), &engine, &s, &args, |out| {
             let glb = std::fs::read(out.join("model.glb")).map_err(|e| e.to_string())?;
@@ -418,10 +441,55 @@ impl Service {
         if let Some(t) = p.get("textures") {
             plan["textures"] = t.clone();
         }
+        if let Some(r) = p.get("reference") {
+            plan["reference"] = r.clone();
+        }
         op.annotate("variant", plan);
         let id = op.id().to_string();
         self.workers.start(engine, s.root().join(model), op)?;
         Ok(json!({"operation": id}))
+    }
+
+    /// Put a picture next to the model file. Nothing is replaced; the same picture is not copied twice.
+    fn save_reference(&self, p: &Value) -> Answer<Value> {
+        let s = self.store(p)?;
+        let v = s.version(text(p, "version")?)?;
+        let bytes = unbase64(text(p, "picture")?).ok_or("picture: not base64")?;
+        let kind = picture_kind(&bytes).ok_or("choose a PNG or a JPEG picture")?;
+        let asset = s.asset(v["asset"].as_str().unwrap_or_default())?;
+        let stem = Path::new(asset["model"].as_str().unwrap_or_default()).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        for n in 1..1000 {
+            let name = if n == 1 { format!("{stem}_reference.{kind}") } else { format!("{stem}_reference_{n}.{kind}") };
+            let path = beside(&s, &v, &name)?;
+            match std::fs::read(&path) {
+                Ok(old) if old == bytes => return Ok(json!(name)),
+                Ok(_) => {}
+                Err(_) => {
+                    geomeshy_project::write_atomic(&path, &bytes)?;
+                    return Ok(json!(name));
+                }
+            }
+        }
+        Err("too many reference pictures next to this model".into())
+    }
+
+    /// Save what is on screen, in the folder of the exports.
+    fn save_picture(&self, p: &Value) -> Answer<Value> {
+        let s = self.store(p)?;
+        let v = s.version(text(p, "version")?)?;
+        let bytes = unbase64(text(p, "picture")?).filter(|b| picture_kind(b) == Some("png")).ok_or("picture: not a PNG")?;
+        let asset = s.asset(v["asset"].as_str().unwrap_or_default())?;
+        let stem = Path::new(asset["model"].as_str().unwrap_or_default()).file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        for n in 1..10_000 {
+            let rel = format!("exports/{stem}/{stem}_v{}_{n}.png", v["number"]);
+            let path = scoped(s.root(), &rel)?;
+            if !path.exists() {
+                std::fs::create_dir_all(path.parent().unwrap_or(s.root())).map_err(|e| e.to_string())?;
+                geomeshy_project::write_atomic(&path, &bytes)?;
+                return Ok(json!(rel));
+            }
+        }
+        Err("too many pictures of this version".into())
     }
 
     fn ask(&self, p: &Value) -> Answer<Value> {
@@ -505,7 +573,7 @@ fn material_picture(id: &str) -> Answer<Vec<u8>> {
 /// The numbers and materials of a request, if the model can take them.
 fn checked_values(s: &Store, v: &Value, p: &Value) -> Answer<Value> {
     let given = p["values"].as_object();
-    let map = given.cloned().or_else(|| p.get("textures").map(|_| Default::default())).ok_or("missing \"values\"")?;
+    let map = given.cloned().or_else(|| p.get("textures").or(p.get("reference")).map(|_| Default::default())).ok_or("missing \"values\"")?;
     let list: Vec<(String, f64)> = map.iter().map(|(k, x)| Some((k.clone(), x.as_f64()?))).collect::<Option<_>>().ok_or("values: numbers only")?;
     let source = set_knobs(&String::from_utf8_lossy(&s.object(v["source"].as_str().unwrap_or_default())?), &list)?;
     if let Some(t) = p.get("textures") {
@@ -514,6 +582,13 @@ fn checked_values(s: &Store, v: &Value, p: &Value) -> Answer<Value> {
         }
         geomeshy_materials::uses(t)?;
         geomeshy_project::set_textures(&source, t)?;
+    }
+    if let Some(r) = p.get("reference") {
+        geomeshy_project::set_reference(&source, r)?;
+        let image = r["image"].as_str().unwrap_or_default();
+        if !beside(s, v, image)?.is_file() {
+            return Err(Fault::new("not_found", format!("{image}: there is no such picture next to the model")));
+        }
     }
     Ok(json!(map))
 }
@@ -539,8 +614,29 @@ fn unbase64(s: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+fn source(s: &Store, v: &Value) -> Result<String, String> {
+    Ok(String::from_utf8_lossy(&s.object(v["source"].as_str().unwrap_or_default())?).into_owned())
+}
 fn source_knobs(s: &Store, v: &Value) -> Result<Vec<geomeshy_project::Knob>, String> {
-    Ok(knobs(&String::from_utf8_lossy(&s.object(v["source"].as_str().unwrap_or_default())?)))
+    Ok(knobs(&source(s, v)?))
+}
+
+fn picture_kind(b: &[u8]) -> Option<&'static str> {
+    if b.starts_with(b"\x89PNG\r\n") { Some("png") } else { b.starts_with(&[0xFF, 0xD8, 0xFF]).then_some("jpg") }
+}
+
+/// A file named by a model, from the folder of the model. `..` is fine while it stays in the project.
+fn beside(s: &Store, v: &Value, name: &str) -> Result<PathBuf, String> {
+    let model = s.asset(v["asset"].as_str().unwrap_or_default())?["model"].as_str().unwrap_or_default().to_string();
+    let mut at: Vec<&str> = Vec::new();
+    for part in model.rsplit_once('/').map_or("", |m| m.0).split('/').chain(name.split(['/', '\\'])).filter(|p| !p.is_empty() && *p != ".") {
+        if part == ".." {
+            at.pop().ok_or_else(|| format!("{name}: outside of the project"))?;
+        } else {
+            at.push(part);
+        }
+    }
+    scoped(s.root(), &at.join("/"))
 }
 
 /// Resident memory of this process. Only Linux reports it without extra dependencies.

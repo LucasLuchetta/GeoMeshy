@@ -85,16 +85,19 @@ changed), `error`.
 | `asset.update` | `project`, `asset`, `name`, `category` |
 | `version.report` | `project`, `version` |
 | `version.knobs` | `project`, `version`. Values that `vary("name", number)` exposes |
+| `version.character` | `project`, `version`. `measures`: the colors of `MATERIALS` and the body of `human(#{ ... })`, like knobs with a `group` (`color` or `body`) and names such as `body.trunk.0.width`; `editable` is false and `formula` is set when the script calculates it. `reference`: `REFERENCE` as written, null for what is calculated |
+| `reference.save` | `project`, `version`, `picture` (PNG or JPEG in base64). Copies it next to the model file and returns its name. Replaces nothing |
+| `picture.save` | `project`, `version`, `picture` (PNG in base64). Returns the new file in `exports/<model>` |
 | `version.duplicate` | `project`, `version`, `name` |
 | `version.continue` | `project`, `version`. Writes the model file; `kept` names a copy of unbuilt edits |
 | `materials.list` | Optional `query`, `category`, `finish`, `offset`, `limit` (up to 200). Returns `{total, library, categories, finishes, items}` |
 | `model.files` | `project`, `model`, `names`. Where the files that a model of another program names are, or null |
 | `materials.get` | `id`, or the recipe of a [created material](materials.md#create-your-own) |
 | `materials.save` | `id` (a recipe), `save`. Puts it in the user's library or takes it out. `materials.list` gives saved ones first, and only those with `category` `Mine` |
-| `version.try` | `project`, `version`, `values`, optional `textures`. Geometry only; returns the id of a `try` blob. Needs `build` |
+| `version.try` | `project`, `version`, `values` (knobs and measures), optional `textures`. Geometry only; returns the id of a `try` blob. With `body: true` only the human base is made, without clothes. Needs `build` |
 | `version.try_stop` | `project` |
 | `version.influence` | `project`, `version`. The parts that each value changes. Needs `build` |
-| `version.adjust` | `project`, `version`, `values`, optional `textures`: the whole `TEXTURES` map, `{}` to remove it. Writes the model file and builds. Needs `build` |
+| `version.adjust` | `project`, `version`, `values`, optional `textures`: the whole `TEXTURES` map, `{}` to remove it; optional `reference`: `{view, image, height, center, floor, top, box}`, one view of `REFERENCE`. Writes the model file and builds. Needs `build` |
 | `version.quality` | `project`, `version`. `{ok, state, checks: [{id, level, items}], facts}` |
 | `version.export` | `project`, `version`, `profile`, `folder`, `overwrite`, `force`. `state` is `exported`, `conflict` or `failed`. `obj` and `stl` need `build` |
 | `request.create` | `project`, `version` (none to ask for something new), `file` (a model of another program on screen, without `version`), `text`, `parts`, `point`, `picture`, `to` (name of the only agent that may take it; without it, any) |
@@ -114,8 +117,8 @@ changed), `error`.
 | `demo.folder`, `demo.create` | |
 
 `blob(project, kind, id)` returns bytes: `material` (`red-brick` is a thumbnail; `red-brick/base_color`,
-`/normal`, `/orm` and `/emission` are its maps, 256 px), `object` (SHA-256), `preview` (operation id), `try` (once) or
-`file` (a model of another program inside the project, or a texture, `.bin` or `.mtl` it uses).
+`/normal`, `/orm` and `/emission` are its maps, 256 px), `object` (SHA-256), `preview` (operation id), `try` (once),
+`reference` (`version/picture`, only a picture that `REFERENCE` names) or `file` (a model of another program inside the project, or a texture, `.bin` or `.mtl` it uses).
 
 The desktop application sends these through Tauri commands with the same names, `rpc` and `blob`.
 `geomeshy studio` serves `POST /rpc` and `GET /blob` on 127.0.0.1 and expects the header

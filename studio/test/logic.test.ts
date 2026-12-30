@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Rpc } from "../src/api";
+import { angles, boards, place, reach, sections, toward } from "../src/character";
 import { difference, hex, limits, lookup, partKey, touches, sameGeometry, type Arrays } from "../src/parts";
 import { latest, result, sameSubject } from "../src/shown";
 import { follow } from "../src/sync";
 import { split } from "../src/foreign";
 import { tree } from "../src/tree";
-import type { Operation, ProjectState } from "../src/types";
+import type { Knob, Operation, ProjectState } from "../src/types";
 
 const op = (id: string, o: Partial<Operation>): Operation =>
   ({ id, type: "build", state: "completed", stage: null, agent: { name: "a", via: "mcp", session: null }, asset: null, model: null, result_version: null, preview: null, started: "", ended: null, error: null, ...o });
@@ -130,5 +131,46 @@ describe("models of other programs", () => {
     const groups = [{ start: 0, count: 3, materialIndex: 1 }, { start: 3, count: 3, materialIndex: 0 }, { start: 6, count: 99, materialIndex: 1 }];
     expect([...split([5, 4, 3, 2, 1, 0, 7, 8, 9], 9, groups)]).toEqual([[1, [5, 4, 3, 7, 8, 9]], [0, [2, 1, 0]]]);
     expect([...split(null, 3, [{ start: 0, count: 3 }])]).toEqual([[0, [0, 1, 2]]]);
+  });
+});
+
+describe("character", () => {
+  const knob = (name: string, value: number, group: "body" | "color" = "body", editable = true) => ({ name, value, whole: false, editable, color: group === "color", group }) as Knob;
+  it("turns views the way renders do", () => {
+    expect(angles("side")).toEqual([90, 0]);
+    expect(angles("25,-4")).toEqual([25, -4]);
+    for (const bad of ["left", "25", "a,b", ","]) expect(angles(bad)).toBeNull();
+    // The side is seen from +X, and a negative pitch looks from above.
+    expect(toward([90, 0]).map((x) => Math.round(x * 1000) / 1000 + 0)).toEqual([1, 0, 0]);
+    expect(toward([0, -30])[1]).toBeCloseTo(0.5);
+  });
+  it("puts the picture at the scale of the model", () => {
+    const r = { image: "a.png", height: 1.65, views: [
+      { view: "front", center: 258, floor: 716, top: 70, box: [140, 58, 385, 728] },
+      { view: "back", image: "b.png", center: 100, floor: 400, top: 100, height: 3 },
+      { view: "side", center: null, floor: 716, top: 70 },
+      { view: "front", center: 1, floor: 5, top: 9 },
+    ] };
+    const list = boards(r);
+    expect(list.map((b) => [b.view, b.image, b.height])).toEqual([["front", "a.png", 1.65], ["back", "b.png", 3]]);
+    const at = place(list[0]!, 1000, 800);
+    const k = 1.65 / 646;
+    expect(at.left).toBeCloseTo(-118 * k);
+    expect(at.bottom).toBeCloseTo(-12 * k);
+    expect(at.top - 12 * k).toBeCloseTo(1.65);
+    expect(at.crop).toEqual([0.14, 1 - 728 / 800, 0.245, 670 / 800]);
+    expect(place(list[1]!, 200, 500)).toMatchObject({ left: -1, right: 1, bottom: -1, top: 4 });
+    expect(boards(null)).toEqual([]);
+  });
+  it("sorts body measures into levels and rows", () => {
+    const m = ["body.height", "body.bust", "body.levels.knee", "body.trunk.0.height", "body.trunk.0.width", "body.trunk.1.height", "body.trunk.1.width", "body.trunk.1.out", "body.leg.0.height"].map((n) => knob(n, 1));
+    const s = sections([knob("MATERIALS.a.color", 1, "color"), ...m]);
+    expect([s.whole.length, s.levels.length, s.trunk.map((r) => r.columns.length), s.leg.length]).toEqual([2, 1, [1, 2], 1]);
+  });
+  it("gives every measure a range around it", () => {
+    for (const [n, v] of [["height", 1.65], ["levels.knee", 0.48], ["trunk.0.width", 0.3], ["trunk.0.out", 0], ["leg.2.forward", -0.016], ["bust", -1.8], ["ideal", 1], ["head", 1.1]] as const) {
+      const [lo, hi] = reach(knob(`body.${n}`, v));
+      expect(lo <= v && v <= hi && lo < hi, n).toBe(true);
+    }
   });
 });

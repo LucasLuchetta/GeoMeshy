@@ -133,7 +133,11 @@ fn undersuit(h) {
         #{ gap: 0.003, thickness: 0.002, smooth: 6 })
 }
 // A belt lies on the finished cloth, and it is tight: it crosses the hollow of the back.
-fn tight(points) { linspace(0, 354, 60).map(|a| { let d = vec3(sin(radians(a)), 0, cos(radians(a))); let best = points[0]; for p in points { if dot(p, d) > dot(best, d) { best = p; } } best }) }
+// A point that sticks out wins several directions in a row: keep it once.
+fn tight(points) { let out = [];
+    for a in linspace(0, 354, 60) { let d = vec3(sin(radians(a)), 0, cos(radians(a))); let best = points[0]; for p in points { if dot(p, d) > dot(best, d) { best = p; } }
+        if out.is_empty() || length(best - out[-1]) > 0.002 { out.push(best); } }
+    out }
 fn belt(o, h, worn) {
     let points = []; for piece in ["front", "back"] { points += linspace(-0.17, 0.17, 25).map(|x| worn.at(piece, x, 1.03, 0.002).point); }
     let line = smooth_path(tight(points), 2);

@@ -46,6 +46,7 @@ jobs:
           npm install --no-save playwright
           npx playwright install --with-deps chromium
           npm run e2e
+          node test/character.mjs ../target/release/geomeshy shots lesson
       - name: Exports against the Khronos validator, and Godot on Linux
         working-directory: studio
         shell: bash

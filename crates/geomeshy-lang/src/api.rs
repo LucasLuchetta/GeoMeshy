@@ -1894,7 +1894,11 @@ fn register_human(e: &mut Engine) {
     // Also any name of human_shapes(), -1 to 1. aim: bone -> direction; twist: bone -> degrees; pose: bone -> [x, y, z] degrees;
     // face: #{ eyeBlink: 1, mouthSmileLeft: 0.4 }, names of human_expressions();
     // hand_l, hand_r: #{ fingers, palm } directions with curl 0-1, spread, or hold: radius of a bar
-    e.register_fn("human", |o: Map| -> Res<Human> { serr(Human::new(&human_options(o)?)) });
+    e.register_fn("human", |o: Map| -> Res<Human> {
+        let h = serr(Human::new(&human_options(o)?))?;
+        // Only the body was asked for: nothing after this line matters.
+        if crate::body::seen(&h) { err("the body is ready") } else { Ok(h) }
+    });
     e.register_fn("human_shapes", || names(shape_names()));
     e.register_fn("human_expressions", || names(expression_names()));
     e.register_fn("human_bones", || names(bone_names()));

@@ -20,7 +20,8 @@ use crate::{Fault, Service};
 
 include!(concat!(env!("OUT_DIR"), "/ui.rs"));
 
-const LARGEST_BODY: u64 = 1 << 20;
+/// A reference picture or a saved view, in base64.
+const LARGEST_BODY: u64 = 32 << 20;
 const LARGEST_HEAD: u64 = 32 << 10;
 /// For a browser that opens a connection and sends nothing, or stops reading.
 const PATIENCE: Duration = Duration::from_secs(60);
@@ -250,7 +251,7 @@ mod tests {
         assert!(post(&host, "no").starts_with("HTTP/1.1 401"));
         assert!(post("evil.example", &l.token).starts_with("HTTP/1.1 403"));
         assert!(send(l.addr, &format!("GET /blob?project=x&kind=object&id=y HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n")).starts_with("HTTP/1.1 401"));
-        assert!(send(l.addr, &format!("POST /rpc HTTP/1.1\r\nHost: {host}\r\nX-GeoMeshy-Token: {}\r\nContent-Length: 9999999\r\n\r\n", l.token)).starts_with("HTTP/1.1 413"));
+        assert!(send(l.addr, &format!("POST /rpc HTTP/1.1\r\nHost: {host}\r\nX-GeoMeshy-Token: {}\r\nContent-Length: 99999999\r\n\r\n", l.token)).starts_with("HTTP/1.1 413"));
         assert_eq!(send(l.addr, "nonsense\r\n\r\n"), "");
         // Idle connections do not hold up the others.
         let idle: Vec<_> = (0..20).map(|_| TcpStream::connect(l.addr).unwrap()).collect();

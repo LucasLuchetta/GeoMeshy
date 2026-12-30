@@ -273,7 +273,11 @@ gives the whole figure its stance.
 
 ```rhai
 // A belt lies on the finished cloth, and it is tight: it crosses the hollow of the back.
-fn tight(points) { linspace(0, 354, 60).map(|a| { let d = vec3(sin(radians(a)), 0, cos(radians(a))); let best = points[0]; for p in points { if dot(p, d) > dot(best, d) { best = p; } } best }) }
+// A point that sticks out wins several directions in a row: keep it once.
+fn tight(points) { let out = [];
+    for a in linspace(0, 354, 60) { let d = vec3(sin(radians(a)), 0, cos(radians(a))); let best = points[0]; for p in points { if dot(p, d) > dot(best, d) { best = p; } }
+        if out.is_empty() || length(best - out[-1]) > 0.002 { out.push(best); } }
+    out }
 ```
 
 **Check** that it touches what carries it, all the way around. Buckles need a hole of another color, or they read as blocks.

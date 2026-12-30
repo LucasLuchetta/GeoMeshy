@@ -65,6 +65,11 @@ export interface Trial {
   triangles: number;
   size_m: Size;
 }
+/** Only the body, for as long as a slider moves. */
+export interface BodyTrial {
+  glb: string;
+  body: true;
+}
 
 export interface Request {
   id: string;
@@ -94,6 +99,22 @@ export interface Knob {
   editable: boolean;
   /** `0xRRGGBB` in the source. */
   color: boolean;
+  /** Written inside `MATERIALS` or inside the body of `human(...)`. */
+  group?: "color" | "body";
+  /** What the script says when the value is calculated; it cannot be edited here. */
+  formula?: string;
+}
+
+/** `REFERENCE` as the script has it. What is calculated there is null. */
+export interface Reference {
+  image?: string | null;
+  height?: number | null;
+  levels?: Record<string, number | null> | null;
+  views?: { view: string | null; image?: string | null; center?: number | null; floor?: number | null; top?: number | null; height?: number | null; box?: (number | null)[] | null }[] | null;
+}
+export interface Character {
+  measures: Knob[];
+  reference: Reference | null;
 }
 
 export interface Asset {

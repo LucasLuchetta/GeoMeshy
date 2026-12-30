@@ -4,43 +4,17 @@ use std::ops::Range;
 
 use serde_json::{json, Value};
 
-use crate::knobs::{blank, decimal, skip};
+use crate::knobs::{blank, decimal, declared, skip};
 
-/// The statement at the top level of a source.
+/// The whole statement at the top level of a source.
 fn statement(src: &str) -> Result<Option<Range<usize>>, String> {
     let s = src.as_bytes();
-    let (mut i, mut depth) = (0, 0i32);
-    while i < s.len() {
-        let next = skip(s, i);
-        if next > i {
-            i = next;
-            continue;
-        }
-        if !(s[i].is_ascii_alphabetic() || s[i] == b'_') {
-            depth += i32::from(matches!(s[i], b'{' | b'(' | b'[')) - i32::from(matches!(s[i], b'}' | b')' | b']'));
-            i += 1;
-            continue;
-        }
-        let word = i;
-        while i < s.len() && (s[i].is_ascii_alphanumeric() || s[i] == b'_') {
-            i += 1;
-        }
-        let name = blank(s, i);
-        if depth != 0 || !matches!(&s[word..i], b"const" | b"let") || !s[name..].starts_with(b"TEXTURES") {
-            continue;
-        }
-        let eq = blank(s, name + "TEXTURES".len());
-        if s.get(eq) != Some(&b'=') {
-            continue;
-        }
-        let map = blank(s, eq + 1);
-        let end = s[map..].starts_with(b"#{").then(|| blank(s, closing(s, map + 1))).filter(|e| s.get(*e) == Some(&b';'));
-        return match end {
-            Some(e) => Ok(Some(word..e + 1)),
-            None => Err("TEXTURES is not written as a plain #{ ... } map; change it in the model file".into()),
-        };
+    let Some((word, map)) = declared(src, "TEXTURES") else { return Ok(None) };
+    let end = s[map..].starts_with(b"#{").then(|| blank(s, closing(s, map + 1))).filter(|e| s.get(*e) == Some(&b';'));
+    match end {
+        Some(e) => Ok(Some(word..e + 1)),
+        None => Err("TEXTURES is not written as a plain #{ ... } map; change it in the model file".into()),
     }
-    Ok(None)
 }
 
 /// After the brace that closes the one at `i`.

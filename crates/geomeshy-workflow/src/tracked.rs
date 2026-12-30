@@ -83,12 +83,25 @@ struct Sources {
     imports: Vec<(String, Vec<u8>)>,
 }
 
-fn unpack(store: &Store, from: &Value, values: &[(String, f64)], textures: Option<&Value>, root: &Path) -> Result<Sources, String> {
+/// What the Studio changes in a stored version.
+#[derive(Clone, Copy, Default)]
+pub struct Edits<'a> {
+    pub values: &'a [(String, f64)],
+    /// The whole `TEXTURES` map.
+    pub textures: Option<&'a Value>,
+    /// One view of `REFERENCE`; see `geomeshy_project::set_reference`.
+    pub reference: Option<&'a Value>,
+}
+
+fn unpack(store: &Store, from: &Value, edits: Edits, root: &Path) -> Result<Sources, String> {
     let asset = store.asset(from["asset"].as_str().unwrap_or_default())?;
     let text = String::from_utf8(store.object(from["source"].as_str().unwrap_or_default())?).map_err(|e| e.to_string())?;
-    let mut text = set_knobs(&text, values)?;
-    if let Some(t) = textures {
+    let mut text = set_knobs(&text, edits.values)?;
+    if let Some(t) = edits.textures {
         text = geomeshy_project::set_textures(&text, t)?;
+    }
+    if let Some(r) = edits.reference {
+        text = geomeshy_project::set_reference(&text, r)?;
     }
     let put = |rel: &str, bytes: &[u8]| -> Result<PathBuf, String> {
         std::fs::create_dir_all(root).map_err(|e| e.to_string())?;
@@ -119,7 +132,7 @@ pub fn variant(op: Operation, scratch: &Path) -> Result<(), String> {
     type Made = (Sources, String, String);
     let made = (|| -> Result<Made, String> {
         let from = op.store().version(r["variant"]["from"].as_str().ok_or("the variant has no origin")?)?;
-        let s = unpack(op.store(), &from, &numbers(&r["variant"]["values"]), r["variant"].get("textures"), &scratch.join("source"))?;
+        let s = unpack(op.store(), &from, Edits { values: &numbers(&r["variant"]["values"]), textures: r["variant"].get("textures"), reference: r["variant"].get("reference") }, &scratch.join("source"))?;
         let (model, _) = build_observed(&s.path, &scratch.join("out"), &mut follow(Some(&op)))?;
         let name = stem(&s.path);
         Ok((s, model.meta.title.unwrap_or_else(|| name.clone()), name))
@@ -153,14 +166,14 @@ fn geometry(s: &Sources) -> Result<Model, String> {
 
 /// A stored version, built again as it was.
 pub fn stored_model(store: &Store, version: &Value, scratch: &Path) -> Result<Model, String> {
-    geometry(&unpack(store, version, &[], None, scratch)?)
+    geometry(&unpack(store, version, Edits::default(), scratch)?)
 }
 
 /// Geometry of a version with other values, and nothing else: no exports, no pictures, no
 /// record. Returns the GLB and what differs from the version.
 pub fn trial(store: &Store, version: &str, values: &Value, textures: Option<&Value>, scratch: &Path) -> Result<(Vec<u8>, Value), String> {
     let from = store.version(version)?;
-    let model = geometry(&unpack(store, &from, &numbers(values), textures, scratch)?)?;
+    let model = geometry(&unpack(store, &from, Edits { values: &numbers(values), textures, reference: None }, scratch)?)?;
     let (before, after) = (store.report(&from)?, json!({"quality": components(&model)}));
     let parts = quality::compare_reports(&before["quality"], &after["quality"], &quality::Scope::default())?;
     let locked = locks(&store.asset(from["asset"].as_str().unwrap_or_default())?);
@@ -170,13 +183,22 @@ pub fn trial(store: &Store, version: &str, values: &Value, textures: Option<&Val
     Ok((model_glb_at(&model, TRIAL_TEXTURE)?, info))
 }
 
+/// Only the body of a version with other values: enough to follow a slider, because the clothes
+/// of a character can take half a minute.
+pub fn body(store: &Store, version: &str, values: &Value, scratch: &Path) -> Result<(Vec<u8>, Value), String> {
+    let s = unpack(store, &store.version(version)?, Edits { values: &numbers(values), ..Edits::default() }, scratch)?;
+    let mesh = geomeshy_lang::load_body(&s.path, Some(TRIAL_LIMIT))?;
+    let size = check::report(&mesh, None)?;
+    Ok((geomeshy_export::to_glb(&mesh), json!({"body": true, "triangles": size["triangles"], "size_m": size["size_m"]})))
+}
+
 /// Which parts each value changes, found by building the model with that value moved a
 /// little. `found` gets the result so far after every value, so a slow model still says
 /// something when `budget` ends.
 pub fn influence(store: &Store, version: &str, scratch: &Path, budget: Duration, mut found: impl FnMut(&Value) -> Result<(), String>) -> Result<(), String> {
     let start = Instant::now();
     let from = store.version(version)?;
-    let report = |values: &[(String, f64)]| -> Result<Value, String> { Ok(components(&geometry(&unpack(store, &from, values, None, scratch)?)?)) };
+    let report = |values: &[(String, f64)]| -> Result<Value, String> { Ok(components(&geometry(&unpack(store, &from, Edits { values, ..Edits::default() }, scratch)?)?)) };
     let base = report(&[])?;
     let text = String::from_utf8_lossy(&store.object(from["source"].as_str().unwrap_or_default())?).into_owned();
     let mut out = Map::new();

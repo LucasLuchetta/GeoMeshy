@@ -174,6 +174,7 @@ file, so agents should treat it as content of that project.
 | 2. MCP | Done, except a test with each real client | Tracking, live viewport, setup for Claude Code, Codex and Antigravity |
 | 3. History and variants | Done | Duplicate, restore and branch, comparison with one camera, variants from `vary` ranges, locked parts checked by `compare_reports` |
 | 4. Refinement | Done | Values from `vary` and top-level constants, live trials, the parts each value changes, request inbox |
+| 4b. Characters | First version | Reference over the model, body measures, colors, picture of the view. Face, pose, expression, animations and video come later |
 | 5. Quality and export | Done, except a test inside Unity and Unreal | The GLB is read back and checked. Export profiles with real rules for each engine |
 | 6. Distribution | Done, except signing | Installers for Windows and Linux, agent setup and removal, demo project |
 
@@ -181,6 +182,12 @@ Decisions that later phases depend on:
 
 - **Parameters** edit the literal default in `vary("name", 1.2)`. The model file stays the only
   truth, so an agent sees what the person changed. A default that is not a literal is read-only.
+- **Measures of a character** are read by a small parser of literals (`geomeshy-project/src/measures.rs`), not by
+  running the script, so each one keeps the place of its characters and an edit replaces nothing else. Knobs
+  stay separate: alternatives and influence would build a sewn character dozens of times.
+- **The body alone** comes from the real script, stopped at its first `human(...)`. Pose and formulas are then
+  right without a second description of the body.
+- **The reference** is a flat object in the scene, turned to the camera of its view, so zoom and pan need nothing special.
 - **Locked parts** are verified, not promised: a build that changes the fingerprint of a locked part
   is kept aside and does not become the current version.
 - **Restoring** never discards unsaved edits to the model file. They are copied first. It moves the

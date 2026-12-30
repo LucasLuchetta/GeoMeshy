@@ -5,7 +5,7 @@ export type Shown =
   | { kind: "version"; asset: string; version: string; glb: string }
   | { kind: "preview"; operation: string; asset: string | null; glb: string }
   /** A version with other values, not kept yet. */
-  | { kind: "trial"; asset: string; version: string; glb: string }
+  | { kind: "trial"; asset: string; version: string; glb: string; body?: boolean }
   /** `glb` tells one content from another. */
   | { kind: "file"; path: string; glb: string; outside?: boolean };
 

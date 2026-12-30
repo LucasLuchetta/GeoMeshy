@@ -37,6 +37,7 @@ use geomeshy_materials::{pick, Use};
 use geomeshy_mesh::Mesh;
 
 mod api;
+mod body;
 mod puppet;
 mod asset;
 mod declarative;
@@ -46,6 +47,7 @@ pub mod help;
 
 pub use api::register;
 pub use asset::Asset;
+pub use body::load_body;
 
 /// Everything a model file declares.
 #[derive(Clone, Debug, Default)]

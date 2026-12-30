@@ -204,6 +204,7 @@ A passing check does not prove visual quality; the [modeling method](METHOD.md) 
 | Write simple assemblies in `.geo` | [Language reference](docs/geo-language.md) |
 | Give parts brick, wood, metal and 1,000+ other PBR materials | [Native materials](docs/materials.md) |
 | Watch agents work and browse versions | [GeoMeshy Studio](docs/studio.md) |
+| Put the reference over a character and adjust its body and colors by hand | [Studio: adjust a character](docs/studio.md#adjust-a-character) |
 | Run guarded, reviewable revisions | [Agent pipeline](docs/agent-pipeline.md) |
 | Rebuild a character from an image (experimental) | [Neural lab](experiments/neural-lab/README.md) |
 

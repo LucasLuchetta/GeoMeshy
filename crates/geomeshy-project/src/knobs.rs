@@ -15,12 +15,23 @@ pub struct Knob {
     pub editable: bool,
     /// Written as `0xRRGGBB`.
     pub color: bool,
-    spans: Vec<Range<usize>>,
+    /// Where a value of [`crate::measures`] belongs: `color` or `body`. Empty for a knob.
+    pub group: &'static str,
+    /// What the script says when the value is not a plain number.
+    pub formula: Option<String>,
+    pub(crate) spans: Vec<Range<usize>>,
 }
 
 impl Knob {
     pub fn json(&self) -> Value {
-        json!({"name": self.name, "value": self.value, "whole": self.whole, "editable": self.editable, "color": self.color})
+        let mut v = json!({"name": self.name, "value": self.value, "whole": self.whole, "editable": self.editable, "color": self.color});
+        if !self.group.is_empty() {
+            v["group"] = json!(self.group);
+        }
+        if let Some(f) = &self.formula {
+            v["formula"] = json!(f);
+        }
+        v
     }
 }
 
@@ -66,6 +77,37 @@ pub(crate) fn blank(s: &[u8], mut i: usize) -> usize {
     i
 }
 
+/// A constant or variable at the top level: where its statement starts and where its value does.
+pub(crate) fn declared(src: &str, name: &str) -> Option<(usize, usize)> {
+    let s = src.as_bytes();
+    let (mut i, mut depth) = (0, 0i32);
+    while i < s.len() {
+        let next = skip(s, i);
+        if next > i {
+            i = next;
+            continue;
+        }
+        if !(s[i].is_ascii_alphabetic() || s[i] == b'_') {
+            depth += i32::from(matches!(s[i], b'{' | b'(' | b'[')) - i32::from(matches!(s[i], b'}' | b')' | b']'));
+            i += 1;
+            continue;
+        }
+        let word = i;
+        while i < s.len() && (s[i].is_ascii_alphanumeric() || s[i] == b'_') {
+            i += 1;
+        }
+        let at = blank(s, i);
+        if depth != 0 || !matches!(&s[word..i], b"const" | b"let") || !s[at..].starts_with(name.as_bytes()) {
+            continue;
+        }
+        let eq = blank(s, at + name.len());
+        if s.get(eq) == Some(&b'=') {
+            return Some((word, blank(s, eq + 1)));
+        }
+    }
+    None
+}
+
 /// Name, and the span of the default when it is a plain number, for a call whose
 /// parenthesis opens at `i`.
 fn call(src: &str, i: usize) -> Option<(String, Option<Range<usize>>)> {
@@ -86,7 +128,7 @@ fn call(src: &str, i: usize) -> Option<(String, Option<Range<usize>>)> {
 }
 
 /// Where a decimal number after `i` starts and ends. It may be empty or not a number.
-fn plain(s: &[u8], i: usize) -> (usize, usize) {
+pub(crate) fn plain(s: &[u8], i: usize) -> (usize, usize) {
     let a = blank(s, i);
     let mut b = a + usize::from(s.get(a) == Some(&b'-'));
     while b < s.len() && (matches!(s[b], b'0'..=b'9' | b'.' | b'_' | b'e' | b'E') || (matches!(s[b], b'-' | b'+') && matches!(s[b - 1], b'e' | b'E'))) {
@@ -117,7 +159,7 @@ fn constant(src: &str, i: usize) -> Option<(String, Range<usize>)> {
     (s.get(blank(s, to)) == Some(&b';')).then(|| (src[a..end].into(), from..to))
 }
 
-fn number(s: &str) -> Option<f64> {
+pub(crate) fn number(s: &str) -> Option<f64> {
     s.replace('_', "").parse::<f64>().ok().filter(|x| x.is_finite())
 }
 
@@ -150,7 +192,7 @@ pub fn knobs(src: &str) -> Vec<Knob> {
                 match out.iter_mut().find(|k| k.name == name) {
                     // Two values with one name: nobody could tell which one is meant.
                     Some(k) => k.editable = false,
-                    None => out.push(Knob { name, value: value.unwrap_or(0.0), whole, editable: value.is_some(), color, spans: vec![r] }),
+                    None => out.push(Knob { name, value: value.unwrap_or(0.0), whole, editable: value.is_some(), color, group: "", formula: None, spans: vec![r] }),
                 }
             }
             continue;
@@ -167,7 +209,7 @@ pub fn knobs(src: &str) -> Vec<Knob> {
                 k.editable &= value == Some(k.value) && whole == k.whole && !k.color;
                 k.spans.extend(span);
             }
-            None => out.push(Knob { name, value: value.unwrap_or(0.0), whole, editable: value.is_some(), color: false, spans: span.into_iter().collect() }),
+            None => out.push(Knob { name, value: value.unwrap_or(0.0), whole, editable: value.is_some(), color: false, group: "", formula: None, spans: span.into_iter().collect() }),
         }
     }
     out
@@ -175,7 +217,8 @@ pub fn knobs(src: &str) -> Vec<Knob> {
 
 /// The same source with other defaults. Everything else stays as it was written.
 pub fn set_knobs(src: &str, values: &[(String, f64)]) -> Result<String, String> {
-    let known = knobs(src);
+    let mut known = knobs(src);
+    known.extend(crate::measures(src));
     let mut edits = Vec::new();
     for (name, v) in values {
         let k = known.iter().find(|k| k.name == *name).ok_or_else(|| format!("the model has no adjustable value called {name}"))?;
@@ -254,9 +297,9 @@ pub fn sample(knobs: &[Knob], ranges: &[(String, f64, f64)], count: usize) -> Re
 
 /// `{name: {from, to}}` for the defaults that differ between two sources.
 pub(crate) fn changes(before: &str, after: &str) -> Value {
-    let old = knobs(before);
-    let map = knobs(after)
-        .into_iter()
+    let all = |src: &str| knobs(src).into_iter().chain(crate::measures(src));
+    let old: Vec<Knob> = all(before).collect();
+    let map = all(after)
         .filter(|k| k.editable)
         .filter_map(|k| {
             let o = old.iter().find(|o| o.name == k.name && o.editable && o.value != k.value)?;

@@ -179,6 +179,31 @@ Moving a value builds only the geometry and shows it as a trial. Nothing is save
 **Keep**, which writes the values to the model file and makes a version. If the file changed since that
 version, the Studio refuses instead of overwriting it.
 
+## Adjust a character
+
+A model built on the [human base](human.md) gets two more sections, and a reference to compare with. The
+Studio reads all of it from the numbers in the script and changes only the number that you change: comments,
+spacing and everything the agent wrote stay as they were. Each **Keep** is a version, so it can be undone.
+
+- **Reference** (below the model) puts the picture of the script's [`REFERENCE`](likeness.md) over the model at
+  the same scale, with the opacity you choose and the height lines. It is shown only straight from its view
+  and without perspective, because from anywhere else it would not match.
+- **Load reference…** or **Adjust…** opens the picture. Click the top, the floor and the middle of the figure, drag
+  around it when the picture has more than one, and give its height in meters. The picture is copied next to
+  the model file and the view is written in `REFERENCE`, where your agent and `geomeshy likeness` use it too.
+- **Body** has the height, the levels (knee, waist, shoulders…) and the rows of widths of the trunk and the legs. While you
+  drag, only the body is shown, in a plain suit. When you let go, the clothes are made again, which can take
+  half a minute. A line on the model shows the height of the row.
+- **Colors** has the color of every material. It changes at once. Materials that are white in the script are
+  painted by it, so a color there tints that paint.
+
+A value that the script calculates, such as `WAIST * 1.1`, has a lock and **Ask the agent**, which starts the
+request for you. The same is offered when a model fails with the new values: clothes that were cut at fixed
+heights do not follow every body.
+
+The camera button saves the view as a PNG without background in `exports/<model>`. The first version has no
+controls for face, pose, expression or animations; ask your agent for those.
+
 ## Materials
 
 The **Materials** section holds the [native library](materials.md). Select a part, search in English or
@@ -298,6 +323,7 @@ If the Studio or an agent is closed in the middle of a build, the work is marked
 | --- | --- |
 | `npm test` | Interface logic |
 | `npm run e2e` | Real service, browser and MCP client. Needs Playwright and a release build |
+| `npm run characters` | The character tools with the three characters of the examples. Takes a few minutes |
 | `npm run exports` | Every export destination against the Khronos validator, and Godot when `GODOT` names it |
 | `npm run bench` | The measurements below |
 | `npm run desktop:dev` | Desktop application with live reload |
