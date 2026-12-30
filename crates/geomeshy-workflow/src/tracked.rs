@@ -12,7 +12,7 @@ use geomeshy_project::{imports, knobs, read_json, set_knobs, Actor, Operation, S
 use geomeshy_validation::{check, quality};
 use serde_json::{json, Map, Value};
 
-use crate::{build_observed, components, model_glb, model_glb_at, stem, Run, Stage};
+use crate::{build_loading, build_observed, components, model_glb, model_glb_at, stem, Run, Stage};
 
 /// Start tracking work on a model. `None` when there is no project, the file is outside of
 /// it, or the store cannot be written: the work itself must go on.
@@ -41,9 +41,16 @@ fn follow(op: Option<&Operation>) -> impl FnMut(Stage) + '_ {
 
 /// [`crate::build`], recorded as a new version of the model's asset.
 pub fn build(op: Option<Operation>, path: &Path, out: &Path) -> Result<(Model, Value), String> {
-    let before = std::fs::read(path).ok();
-    let built = build_observed(path, out, &mut follow(op.as_ref()));
-    let Some(op) = op else { return built };
+    let Some(op) = op else { return crate::build(path, out) };
+    let mut source = String::new();
+    let mut captured = BTreeMap::new();
+    let built = build_loading(path, out, &mut follow(Some(&op)), || {
+        source = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        let (model, imports) =
+            geomeshy_lang::load_model_with_imports(path, &source, Some(crate::BUILD_LIMIT))?;
+        captured = imports;
+        Ok(model)
+    });
     let (model, mut report) = match built {
         Ok(b) => b,
         Err(e) => {
@@ -52,17 +59,33 @@ pub fn build(op: Option<Operation>, path: &Path, out: &Path) -> Result<(Model, V
         }
     };
     let after = std::fs::read(path).ok();
-    match before {
-        Some(source) if after.as_deref() == Some(&source) => {
+    if after.as_deref() != Some(source.as_bytes()) {
+        op.fail("the model file changed while it was being built; build it again");
+        return Ok((model, report));
+    }
+    match replay_imports(&op, captured) {
+        Ok(used) => {
             let title = model.meta.title.clone().unwrap_or_else(|| stem(path));
-            if let Some(v) = record(op, source, None, &title, out, &stem(path), Map::new()) {
+            if let Some(v) = record(op, source.into_bytes(), Some(used), &title, out, &stem(path), Map::new()) {
                 report["project"] = v;
             }
         }
-        // The artifacts belong to a source nobody has any more.
-        _ => op.fail("the model file changed while it was being built; build it again"),
+        Err(e) => op.fail(&format!("built, but not recorded: {e}")),
     }
     Ok((model, report))
+}
+
+fn replay_imports(op: &Operation, captured: BTreeMap<PathBuf, Vec<u8>>) -> Result<Vec<(String, Vec<u8>)>, String> {
+    let row = op.record();
+    let model = row["model"].as_str().ok_or("the build has no model path")?;
+    let base = Path::new(model).parent().unwrap_or_else(|| Path::new(""));
+    captured.into_iter().map(|(path, bytes)| {
+        let rel = base.join(&path);
+        let rel = rel.to_str().ok_or("import path is not UTF-8")?.replace(std::path::MAIN_SEPARATOR, "/");
+        geomeshy_project::scoped(op.store().root(), &rel)
+            .map_err(|e| format!("cannot replay import '{}': {e}", path.display()))?;
+        Ok((rel, bytes))
+    }).collect()
 }
 
 /// Parts of `locked` that differ between two reports. A lock is the name the Studio shows,
@@ -331,4 +354,48 @@ fn accepted(store: &Store, run: &Run, rev: &str, evidence: &str) -> Result<(), S
     extra.insert("evidence".into(), json!(evidence));
     record(op, source, None, name, &dir, name, extra);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tracked_build_replays_inline_and_nested_imports() {
+        struct Scratch(PathBuf);
+        impl Drop for Scratch {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
+        let scratch = Scratch(std::env::temp_dir().join(format!("geomeshy-replay-{}", geomeshy_project::nonce_hex(8))));
+        let root = scratch.0.join("project");
+        let dir = root.join("models");
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::init(&root, None).unwrap();
+        let model = dir.join("model.rhai");
+        let dimensions = dir.join("dimensions.rhai");
+        std::fs::write(&model, r#"const TITLE = "Replay"; import "shape" as shape;
+fn build() { shape::part() }"#).unwrap();
+        std::fs::write(dir.join("shape.rhai"), r#"import "dimensions" as dim;
+fn part() { box(dim::width(), 1, 1).named("part") }"#).unwrap();
+        let original = "fn width() { 1 }\n";
+        std::fs::write(&dimensions, original).unwrap();
+
+        let actor = Actor::new("replay-test", "cli");
+        let op = begin(Some(&store), &actor, "build", Some(&model)).unwrap();
+        let (initial, report) = build(Some(op), &model, &scratch.0.join("out")).unwrap();
+        let version = store.version(report["project"]["version"].as_str().unwrap()).unwrap();
+        let imports = version["imports"].as_array().unwrap();
+        let paths: Vec<_> = imports.iter().map(|entry| entry["path"].as_str().unwrap()).collect();
+        assert_eq!(paths, ["models/dimensions.rhai", "models/shape.rhai"]);
+        let stored = store.object(imports[0]["object"].as_str().unwrap()).unwrap();
+        assert_eq!(stored, original.as_bytes());
+
+        std::fs::write(dimensions, "fn width() { 2 }\n").unwrap();
+        let edited = geomeshy_lang::load_model(&model).unwrap();
+        assert_ne!(components(&edited), components(&initial));
+        let replay = stored_model(&store, &version, &scratch.0.join("replay")).unwrap();
+        assert_eq!(components(&replay), components(&initial));
+    }
 }

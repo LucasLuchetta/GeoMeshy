@@ -41,6 +41,7 @@ mod asset;
 mod declarative;
 pub mod discovery;
 pub mod help;
+mod tracked_imports;
 
 pub use api::register;
 pub use asset::Asset;
@@ -214,20 +215,46 @@ pub fn load_model_limited(path: &Path, limit: Option<Duration>) -> Result<Model,
 
 /// Load a model with other values for its `vary("name", default)` calls.
 pub fn load_variant(path: &Path, limit: Option<Duration>, values: &[(String, f64)]) -> Result<Model, String> {
-    let src = std::fs::read_to_string(path).map_err(|e| located(path, e))?;
+    let source = std::fs::read_to_string(path).map_err(|e| located(path, e))?;
+    load_variant_with_engine(path, &source, |dir| engine_limited(Some(dir), limit), values)
+}
+
+/// Load a model and return the Rhai module sources read during evaluation.
+/// Module paths are relative to the model folder unless the script requested an absolute path.
+pub fn load_model_with_imports(
+    path: &Path,
+    source: &str,
+    limit: Option<Duration>,
+) -> Result<(Model, std::collections::BTreeMap<PathBuf, Vec<u8>>), String> {
+    let sources = tracked_imports::Sources::default();
+    let model = load_variant_with_engine(
+        path,
+        source,
+        |dir| {
+            let mut engine = engine_limited(None, limit);
+            engine.set_module_resolver(tracked_imports::RecordingResolver::new(dir, sources.clone()));
+            engine
+        },
+        &[],
+    )?;
+    let imports = sources.take();
+    Ok((model, imports))
+}
+
+fn load_variant_with_engine(
+    path: &Path,
+    source: &str,
+    engine: impl FnOnce(&Path) -> Engine,
+    values: &[(String, f64)],
+) -> Result<Model, String> {
     if path.extension().is_some_and(|ext| ext == "geo") {
-        return declarative::run(&src).map_err(|e| located(path, e));
+        return declarative::run(source).map_err(|e| located(path, e));
     }
     let dir = path
         .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(|| PathBuf::from("."));
-    let dir = if dir.as_os_str().is_empty() {
-        PathBuf::from(".")
-    } else {
-        dir
-    };
-    run_variant(&src, Some(&dir), limit, values).map_err(|e| located(path, e))
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    run_variant(source, engine(dir), values).map_err(|e| located(path, e))
 }
 
 /// Detailed version of a model, for baking: the result of `fn build_high()`, a mesh or
@@ -273,16 +300,14 @@ pub fn run_model_limited(
     base: Option<&Path>,
     limit: Option<Duration>,
 ) -> Result<Model, String> {
-    run_variant(src, base, limit, &[])
+    run_variant(src, engine_limited(base, limit), &[])
 }
 
 fn run_variant(
     src: &str,
-    base: Option<&Path>,
-    limit: Option<Duration>,
+    mut e: Engine,
     values: &[(String, f64)],
 ) -> Result<Model, String> {
-    let mut e = engine_limited(base, limit);
     let asked = std::rc::Rc::new(std::cell::RefCell::new(std::collections::BTreeSet::new()));
     if !values.is_empty() {
         let (values, asked) = (values.to_vec(), asked.clone());

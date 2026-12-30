@@ -112,7 +112,7 @@ gone, which covers processes that were killed.
 Sources, GLBs, sheets and reports are stored once by SHA-256. Versions are small records that point
 to them, with a parent, so they form a tree. A version that changes only the source, or restores an
 older model, adds almost nothing. Complete GLBs were chosen over geometry differences because every
-version stays readable without replaying others. Files a model imports are stored with it. Previews
+version stays readable without replaying others. Tracked builds save the Rhai module sources read during evaluation, including imports from other modules. Previews
 are kept for the last 12 operations. `.geomeshy` ignores itself in Git.
 
 Deleting moves records to `.geomeshy/trash` and can be undone. Emptying the trash deletes them and
