@@ -163,7 +163,12 @@ for key, stem in {"waist": "measure-waist-circ", "hips": "measure-hips-circ", "t
 # "eyeBlinkLeft" is stored as a one way shape called "face:eyeBlinkLeft".
 expressions = {}
 for f in sorted((FACE / "targets/faceunits").glob("*.target*")):
-    expressions[f.name.split(".")[0]] = read(f)
+    name = f.name.split(".")[0]
+    moves = read(f)
+    if name.startswith("eye"):
+        # The lids of the pack also pull the roof of the mouth, up to 16 mm. Leave it still.
+        moves = {i: d for i, d in moves.items() if not (verts[i][1] < 0.71 and verts[i][2] < 0.115)}
+    expressions[name] = moves
 
 parts = [("skin", ["body"]), ("eyes", ["helper-l-eye", "helper-r-eye"])]
 used, faces, ranges = {}, [], []

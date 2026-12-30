@@ -291,6 +291,37 @@ fn textured(u: &Use) -> Look {
     Look { tint: u.tint.map(|x| f64::from(x).powf(2.2)), metallic: p.metal.into(), roughness: p.roughness.into(), glow: 0.0, texture: Some(u.clone()) }
 }
 
+/// Compare a model with the pictures of its `const REFERENCE`. Writes sheets and likeness.json
+/// in `out`; each view also says what the last run there found. `inside` limits where pictures are read.
+pub fn likeness(file: &Path, inside: Option<&Path>, out: &Path, view: Option<&str>) -> Result<Value, String> {
+    let m = geomeshy_lang::load_model_limited(file, Some(BUILD_LIMIT))?;
+    let r = m.meta.reference.as_ref().ok_or("likeness: the model needs a const REFERENCE; see docs/likeness.md")?;
+    let style = m.meta.style.as_deref().map(|s| Style::parse(s).ok_or("STYLE must be studio, toon, toon-advanced or anime")).transpose()?.unwrap_or(Style::Studio);
+    let mesh = m.asset.as_ref().map_or_else(|| m.mesh.clone(), |a| if matches!(style, Style::ToonAdvanced | Style::Anime) { a.shaded() } else { a.assembled() });
+    let find = |name: &str| {
+        let p = file.parent().unwrap_or(Path::new("")).join(name);
+        match inside {
+            Some(root) if !p.canonicalize().is_ok_and(|p| p.starts_with(root)) => Err(format!("{name}: no such picture inside the workspace")),
+            _ => Ok(p),
+        }
+    };
+    let mut report = geomeshy_validation::likeness::compare(&mesh, style, r, &find, out, view)?;
+    let kept = out.join("likeness.json");
+    let mut all = read_json(&kept).ok().filter(|v| v["views"].is_array()).unwrap_or(json!({ "views": [] }));
+    for v in report["views"].as_array_mut().into_iter().flatten() {
+        let Some(known) = all["views"].as_array_mut() else { continue };
+        match known.iter_mut().find(|k| k["view"] == v["view"]) {
+            Some(k) => {
+                v["overlap_before"] = k["overlap"].clone();
+                *k = v.clone();
+            }
+            None => known.push(v.clone()),
+        }
+    }
+    std::fs::write(&kept, all.to_string()).map_err(|e| format!("{}: {e}", kept.display()))?;
+    Ok(report)
+}
+
 /// Contact sheet of a model. An asset with a few objects gets one row for each.
 pub fn sheet_of(model: &Model, o: &SheetOptions) -> Result<Image, String> {
     let o = &SheetOptions { textures: model.meta.textures.clone(), ..o.clone() };

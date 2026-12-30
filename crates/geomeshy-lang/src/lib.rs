@@ -63,6 +63,8 @@ pub struct Meta {
     pub stage: Option<Value>,
     /// Shots for `geomeshy film` (docs/stage.md).
     pub film: Option<Value>,
+    /// Reference pictures measured in pixels for `geomeshy likeness` (docs/likeness.md).
+    pub reference: Option<Value>,
     /// Library materials on parts (docs/materials.md).
     pub textures: Vec<Use>,
 }
@@ -171,6 +173,7 @@ fn read_meta(scope: &Scope) -> Result<Meta, String> {
             .map(|d| to_json(&d))
             .transpose()?,
         film: scope_value(scope, "FILM").map(|d| to_json(&d)).transpose()?,
+        reference: scope_value(scope, "REFERENCE").map(|d| to_json(&d)).transpose()?,
         textures: match scope_value(scope, "TEXTURES") {
             Some(d) => geomeshy_materials::uses(&to_json(&d)?)?,
             None => Vec::new(),

@@ -89,8 +89,12 @@ impl Image {
         std::fs::write(path, self.encode_png())
     }
 
-    /// Decode a PNG (any 8/16-bit color type) to RGB.
+    /// Decode a PNG (any 8/16-bit color type) to RGB; see [`Image::load_cutout`] for alpha.
     pub fn decode_png(bytes: &[u8]) -> Result<Image, String> {
+        Ok(Self::decode_png_alpha(bytes)?.0)
+    }
+
+    fn decode_png_alpha(bytes: &[u8]) -> Result<(Image, Option<Vec<u8>>), String> {
         let mut dec = png::Decoder::new(bytes);
         dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
         let mut reader = dec.read_info().map_err(|e| e.to_string())?;
@@ -106,15 +110,51 @@ impl Image {
                 _ => rgb.extend(&p[..3]),
             }
         }
-        Ok(Image::from_rgb8(w, h, &rgb))
+        let alpha = (ch == 2 || ch == 4).then(|| data.chunks(ch).map(|p| p[ch - 1]).collect());
+        Ok((Image::from_rgb8(w, h, &rgb), alpha))
     }
 
+    /// A picture on white, and which pixels are solid when parts of it are transparent.
+    pub fn load_cutout(path: &Path) -> Result<(Image, Option<Vec<bool>>), String> {
+        let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        if !bytes.starts_with(b"\x89PNG") {
+            return Ok((Image::load(path)?, None));
+        }
+        let (mut im, alpha) = Self::decode_png_alpha(&bytes)?;
+        let Some(alpha) = alpha.filter(|a| a.iter().any(|&x| x < 128)) else {
+            return Ok((im, None));
+        };
+        for (c, &a) in im.px.iter_mut().zip(&alpha) {
+            let a = a as f64 / 255.0;
+            *c = c.map(|x| x * a + 1.0 - a);
+        }
+        Ok((im, Some(alpha.into_iter().map(|a| a >= 128).collect())))
+    }
+
+    /// Decode a baseline or progressive JPEG to RGB.
+    pub fn decode_jpeg(bytes: &[u8]) -> Result<Image, String> {
+        let mut dec = jpeg_decoder::Decoder::new(bytes);
+        let data = dec.decode().map_err(|e| e.to_string())?;
+        let info = dec.info().ok_or("empty JPEG")?;
+        let rgb: Vec<u8> = match info.pixel_format {
+            jpeg_decoder::PixelFormat::RGB24 => data,
+            jpeg_decoder::PixelFormat::L8 => data.iter().flat_map(|&x| [x; 3]).collect(),
+            f => return Err(format!("JPEG format {f:?} is not supported; save it as RGB")),
+        };
+        Ok(Image::from_rgb8(info.width as usize, info.height as usize, &rgb))
+    }
+
+    /// PNG or JPEG, told apart by the content.
     pub fn load(path: &Path) -> Result<Image, String> {
         let mut bytes = Vec::new();
         std::fs::File::open(path)
             .and_then(|mut f| f.read_to_end(&mut bytes))
             .map_err(|e| format!("{}: {e}", path.display()))?;
-        Image::decode_png(&bytes)
+        match bytes.get(..4) {
+            Some([0xff, 0xd8, ..]) => Image::decode_jpeg(&bytes),
+            Some(b"RIFF") => Err("WebP is not supported; save it as PNG".into()),
+            _ => Image::decode_png(&bytes),
+        }
     }
 
     /// PIL "L" conversion (ITU-R 601-2 luma), 0..255.

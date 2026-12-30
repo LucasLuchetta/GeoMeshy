@@ -7,6 +7,7 @@
 
 pub mod check;
 pub mod critic;
+pub mod likeness;
 pub mod plan;
 pub mod quality;
 

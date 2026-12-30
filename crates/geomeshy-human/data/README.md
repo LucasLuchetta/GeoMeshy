@@ -29,7 +29,7 @@ The last two are the hash of `find <dir> -type f | LC_ALL=C sort | xargs sha256s
 
 - Changed here: decimeters to meters, average adult woman baked into the base, left and right shape
   targets merged, deltas rounded to 0.02 mm, four weights per vertex. Helper meshes, child shapes and
-  genital shapes are left out.
+  genital shapes are left out. Eye expressions no longer move the inside of the mouth.
 - Rebuild: `python3 tools/build_human_base.py <mpfb2 data dir> <faceunits01 data dir>`.
 - [docs/human.md](../../../docs/human.md#what-the-file-holds) lists every shape with its size, and what was
   left out.

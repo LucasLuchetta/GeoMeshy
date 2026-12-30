@@ -80,6 +80,7 @@ MCP: initialize, call tools/list and use the advertised schemas. All file argume
 | --- | --- | --- |
 | discover_tools | (query: string) | Read |
 | api_reference | (query: string): exact signatures and options | Read |
+| compare_reference | model against the pictures of its `const REFERENCE`: [likeness](likeness.md) | `--allow-build` |
 | preview_model | inline source or path; returns a PNG and the report, exports nothing | `--allow-build` |
 | build_model | path; writes GLB, OBJ, STL, HTML, PNG, JSON | `--allow-build` |
 | bake_model | model (out, size, remove_hidden, ao_in_color); writes the textured GLB, maps and report, returns the UV layout | `--allow-build` |

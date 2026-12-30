@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use geomeshy_validation::likeness::{drawing_of, Drawing};
 use geomeshy_asset::{self as asset, Ball, Baked, Colors, Facing, Material, Object, Place};
 use geomeshy_core::{Axis, Mat3, Rgb, Rng, Vec3};
 use geomeshy_mesh::sewing::{Draped, SheetOptions};
@@ -161,44 +162,6 @@ impl<'a> Opts<'a> {
     }
 }
 
-/// Pixels of one view of a reference, to meters.
-#[derive(Clone, Copy)]
-struct Drawing {
-    /// 0 front, 1 back, 2 side.
-    view: usize,
-    center: f64,
-    floor: f64,
-    scale: f64,
-    origin: Vec3,
-}
-
-impl Drawing {
-    fn new(view: &str, s: &Opts) -> Res<Drawing> {
-        let Some(view) = ["front", "back", "side"].iter().position(|v| *v == view) else {
-            return err(format!("drawing: view is front, back or side, not \"{view}\""));
-        };
-        for k in ["center", "floor", "top", "height"] {
-            if s.get(k).is_none() {
-                return err(format!("drawing: needs {k}; center is the pixel column of the axis, floor and top are pixel rows, height is the meters between them"));
-            }
-        }
-        let floor = s.num("floor", 0.0)?;
-        let scale = s.num("height", 1.0)? / (floor - s.num("top", 0.0)?);
-        if !(scale.is_finite() && scale > 0.0) {
-            return err("drawing: floor must be a row below top, and height above 0");
-        }
-        Ok(Drawing { view, center: s.num("center", 0.0)?, floor, scale, origin: s.with("origin", Vec3::ZERO, pt)? })
-    }
-    fn at(&self, x: f64, y: f64, depth: f64) -> Vec3 {
-        let (a, y) = ((x - self.center) * self.scale, (self.floor - y) * self.scale);
-        self.origin + match self.view {
-            0 => Vec3::new(a, y, depth),
-            1 => Vec3::new(-a, y, depth),
-            _ => Vec3::new(depth, y, -a),
-        }
-    }
-}
-
 fn whole(d: &Dynamic) -> Res<usize> {
     let x = num(d)?;
     if x < 0.0 || x.fract() != 0.0 || x > 1e9 {
@@ -299,9 +262,19 @@ pub fn register_asset(e: &mut Engine) {
         Ok(asset::smooth_path(&p, passes.clamp(0, 1000) as usize).into_iter().map(Dynamic::from).collect())
     });
     // Reads a flat view of a reference in pixels. view: front, back or side (seen from +X).
+    // options may also be the whole const REFERENCE of geomeshy likeness.
     e.register_type_with_name::<Drawing>("Drawing");
     e.register_fn("drawing", |view: &str, options: Map| -> Res<Drawing> {
-        Drawing::new(view, &Opts::only("drawing", &options, &["center", "floor", "top", "height", "origin"])?)
+        if options.contains_key("views") {
+            return ok(drawing_of(&crate::to_json(&Dynamic::from(options))?, view));
+        }
+        let s = Opts::only("drawing", &options, &["center", "floor", "top", "height", "origin"])?;
+        for k in ["center", "floor", "top", "height"] {
+            if s.get(k).is_none() {
+                return err(format!("drawing: needs {k}; center is the pixel column of the axis, floor and top are pixel rows, height is the meters between them"));
+            }
+        }
+        ok(Drawing::new(view, s.num("center", 0.0)?, s.num("floor", 0.0)?, s.num("top", 0.0)?, s.num("height", 1.0)?, s.with("origin", Vec3::ZERO, pt)?))
     });
     e.register_fn("at", |d: &mut Drawing, x: Dynamic, y: Dynamic| -> Res<Vec3> { Ok(d.at(num(&x)?, num(&y)?, 0.0)) });
     // depth: the coordinate the view does not show, x for side and z for the others

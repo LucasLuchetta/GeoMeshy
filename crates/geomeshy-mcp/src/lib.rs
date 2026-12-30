@@ -159,6 +159,8 @@ impl Server {
             t.extend([
                 tool("preview_model", "Run a model and see it: returns a PNG contact sheet plus size, triangle and topology numbers. Exports nothing. Give `source` (.rhai text) or `model` (workspace path). `views`: front, side, back, three_quarter, top, game or \"YAW,PITCH\". `focus` zooms on parts whose name contains the text. Errors show the line and the accepted signatures.",
                     json!({"source": s, "model": s, "views": list, "focus": s, "size": {"type": "integer", "minimum": 128, "maximum": 1024}}), &[]),
+                tool("compare_reference", "Compare a .rhai model with the pictures of its `const REFERENCE` at the same scale: side by side, overlaid, silhouettes, height lines and close-ups of the largest differences, listed in meters. Also gives the overlap of the previous call. Call it after every part of a character (docs/likeness.md).",
+                    json!({"model": s, "out": s, "view": s}), &["model"]),
                 tool("build_model", "Build a .geo or .rhai file and write GLB, OBJ, STL, viewer, sheet and report into `out` (default: `out` next to the model). Returns the sheet and the report. `note`: one line on what changed, shown in the history of GeoMeshy Studio. If the reply says `kept_aside`, the user locked parts that this build changed.",
                     json!({"model": s, "out": s, "note": s}), &["model"]),
                 tool("bake_model", "Unwrap a model and bake color, ambient occlusion and, when the file defines fn build_high(), a tangent-space normal map. Writes a textured GLB, PNG maps, the UV layout and a quality report into `out`. Returns the report and the layout image.",
@@ -202,6 +204,7 @@ impl Server {
         let run = || -> Result<Run, String> { Ok(Run::new(&self.scoped(s("run")?)?)) };
         let builds = [
             "preview_model",
+            "compare_reference",
             "build_model",
             "bake_model",
             "init_project",
@@ -307,6 +310,18 @@ impl Server {
                 }
                 let png = geomeshy_workflow::sheet_of(&model, &o)?.encode_png();
                 rep[IMAGE] = json!(geomeshy_export::base64(&png));
+                Ok(rep)
+            }
+            "compare_reference" => {
+                let model = self.scoped(s("model")?)?;
+                let out = match a.get("out").and_then(Value::as_str) {
+                    Some(o) => self.scoped(o)?,
+                    None => geomeshy_workflow::default_out(&model).join("likeness"),
+                };
+                let mut rep = geomeshy_workflow::likeness(&model, Some(&self.root), &out, a.get("view").and_then(Value::as_str))?;
+                let files = rep["views"].as_array().into_iter().flatten().map(|v| &v["picture"]).chain(rep["details"].as_array().into_iter().flatten());
+                let images = files.filter_map(Value::as_str).take(6).map(|p| Ok(json!(geomeshy_export::base64(&std::fs::read(p).map_err(|e| e.to_string())?)))).collect::<Result<Vec<_>, String>>()?;
+                rep[IMAGE] = json!(images);
                 Ok(rep)
             }
             "build_model" => {
@@ -607,6 +622,18 @@ mod tests {
         assert!(r["content"][1]["data"].as_str().unwrap().starts_with("iVBOR"));
         assert_eq!(r["structuredContent"]["objects"]["crate"]["triangles"], json!(44));
         assert!(r["structuredContent"].get(IMAGE).is_none());
+        // A comparison reads pictures only inside the workspace.
+        let picture = geomeshy_render::Image::new(60, 60, [1.0; 3]);
+        picture.save(&d.join("ref.png")).unwrap();
+        let spec = |f: &str| format!("const REFERENCE = #{{ image: \"{f}\", height: 1.0, views: [#{{ view: \"front\", center: 30, floor: 55, top: 5 }}] }};\n{src}");
+        std::fs::write(d.join("m.rhai"), spec("ref.png")).unwrap();
+        let r = call(&rw, "compare_reference", json!({"model": "m.rhai"}));
+        assert_eq!(r["isError"], json!(false), "{r}");
+        assert!(r["structuredContent"]["views"][0]["notes"][0].as_str().unwrap().contains("background") && r["content"][1]["type"] == "image", "{r}");
+        std::fs::write(d.join("m.rhai"), spec("../ref.png")).unwrap();
+        assert!(call(&rw, "compare_reference", json!({"model": "m.rhai"}))["content"][0]["text"].as_str().unwrap().contains("inside the workspace"));
+        std::fs::remove_dir_all(&d).unwrap();
+        std::fs::create_dir_all(&d).unwrap();
         let r = call(&rw, "preview_model", json!({"source": src.replace("bevel", "bevell")}));
         assert!(r["content"][0]["text"].as_str().unwrap().contains("did you mean \"bevel\""), "{r}");
         assert_eq!(std::fs::read_dir(&d).unwrap().count(), 0, "a preview writes nothing");

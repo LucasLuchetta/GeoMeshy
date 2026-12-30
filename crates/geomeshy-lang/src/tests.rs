@@ -1125,8 +1125,11 @@ fn build_animations(skin) {
 fn hands_drawings_and_parts_along_a_path() {
     let o = run_model(r#"
 const MATERIALS = #{ m: #{ color: 0x808080 } };
+const REFERENCE = #{ image: "a.png", height: 2.0, views: [#{ view: "side", center: 100, floor: 500, top: 100 }] };
 fn build() {
     let h = human(#{ height: 1.7, hand_r: #{ fingers: [0, 0, 1], palm: [1, 0, 0], hold: 0.015 }, hand_l: #{ fingers: [1, 0, 0], palm: [0, 1, 0] } });
+    // One calibration for measuring and for comparing.
+    let d = drawing("side", global::REFERENCE).at(90, 300); assert(abs(d.y - 1.0) < 1e-9 && abs(d.z - 0.05) < 1e-9, "reference");
     let g = h.grip("hand_r");
     assert(dot(g.up, vec3(0, 1, 0)) > 0.99 && dot(h.grip("hand_l").palm, vec3(0, 1, 0)) > 0.99, "hands");
     // The same place on both legs and arms.

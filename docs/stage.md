@@ -63,5 +63,5 @@ reach of the cracks. `at` and `speed` read the clip; `ease: true` starts and sto
 ## Limits
 
 - Lamps cast no shadows, and the floor mirrors only what is above it, once.
-- The film has no sound and no motion blur. The face does not change.
+- The film has no sound and no motion blur.
 - Library textures are not read. The floor is always flat.

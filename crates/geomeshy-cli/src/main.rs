@@ -39,6 +39,9 @@ USAGE
   geomeshy run <dir> status|finish|studio
   geomeshy compare <before.json> <after.json> [--allow-change P]... [--allow-removal P]...
                    [--min-triangle-ratio R] [--out FILE]
+  geomeshy likeness <model.rhai> -o <DIR> [--view NAME]
+      Compare with the pictures of const REFERENCE at the same scale: side by side, overlaid,
+      silhouettes, height lines and close-ups. Prints the largest differences in meters.
   geomeshy critic <reference.png> <candidate.png> [--view NAME] [--landmarks FILE]
   geomeshy look <model.geo|model.rhai> -o <file.png> [--views A,B] [--angle YAW,PITCH]... [--focus PART] [--size N]
       Fast contact sheet without exports. --focus zooms on matching parts.
@@ -850,6 +853,14 @@ fn cmd_compare(a: &Args) -> Result<ExitCode, String> {
     })
 }
 
+fn cmd_likeness(a: &Args) -> Result<ExitCode, String> {
+    a.check(&["out", "view"])?;
+    let file = a.pos.first().ok_or("likeness: give a model file")?;
+    let out = Path::new(a.one("out").ok_or("likeness: give -o <folder>")?);
+    print_json(&geomeshy_workflow::likeness(Path::new(file), None, out, a.one("view"))?);
+    Ok(ExitCode::SUCCESS)
+}
+
 fn cmd_critic(a: &Args) -> Result<ExitCode, String> {
     a.check(&["view", "landmarks"])?;
     let [reference, candidate] = a.pos.as_slice() else {
@@ -1062,6 +1073,7 @@ fn run() -> ExitCode {
                 "run" => cmd_run(&a),
                 "compare" => cmd_compare(&a),
                 "critic" => cmd_critic(&a),
+                "likeness" => cmd_likeness(&a),
                 "look" => cmd_look(&a),
                 "photo" => cmd_photo(&a, false),
                 "turntable" => cmd_photo(&a, true),
