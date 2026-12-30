@@ -315,6 +315,10 @@ pub(crate) fn explain(message: &str, pos: Position, src: &str) -> String {
         out += &format!("\n  {name} takes a float (write 2.0 instead of 2, or x.to_float())");
         return out;
     }
+    if name.starts_with("anon$") {
+        out += "\n  the |...| function above is called with the values in brackets: write one parameter for each, as |p, region|";
+        return out;
+    }
     let short = name.rsplit("::").next().unwrap_or(name);
     let guess = ALIASES
         .iter()

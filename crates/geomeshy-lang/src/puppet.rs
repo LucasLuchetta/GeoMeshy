@@ -71,7 +71,9 @@ fn puppet(h: &Human, list: Dynamic, options: Map) -> Res<Skin> {
         for o in list {
             let k = names.iter().position(|n| *n == o.name).ok_or_else(|| format!("puppet: shape \"{shape}\" has an object \"{}\" that is not in the list", o.name))?;
             let rest = &objects[k];
-            if rest.v.len() != o.v.len() || rest.f.iter().map(|f| &f.v).ne(o.f.iter().map(|f| &f.v)) {
+            // A face that closes, as an eyelid does, may come out turned: only its corners count.
+            let same = |a: &[u32], b: &[u32]| a == b || { let (mut a, mut b) = (a.to_vec(), b.to_vec()); a.sort_unstable(); b.sort_unstable(); a == b };
+            if rest.v.len() != o.v.len() || rest.f.len() != o.f.len() || rest.f.iter().zip(&o.f).any(|(a, b)| !same(&a.v, &b.v)) {
                 return Err(format!("puppet: shape \"{shape}\" must build \"{}\" from the same points and faces; move them, do not add or drop any", o.name).into());
             }
             let moves: Vec<_> = rest.v.iter().zip(&o.v).map(|(a, b)| *b - *a).collect();

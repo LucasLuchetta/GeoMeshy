@@ -1152,3 +1152,19 @@ fn assert(ok, what) { if !ok { throw what; } }"#, None).unwrap();
     assert!(warnings.is_empty(), "{warnings:?}");
     assert_eq!(report["parts"]["open_edges"], 0);
 }
+
+/// The guide shows pieces of a script that runs, and the script holds up as a character.
+#[test]
+fn the_lesson_of_the_guide_builds_and_moves() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let guide = std::fs::read_to_string(root.join("docs/character-from-reference.md")).unwrap().replace("\r\n", "\n");
+    let path = root.join("examples/from_reference/lesson.rhai");
+    let script = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
+    let blocks: Vec<&str> = guide.split("```rhai\n").skip(1).map(|b| b.split("```").next().unwrap().trim_end()).collect();
+    assert!(blocks.len() > 8);
+    for b in blocks {
+        assert!(script.contains(b), "not in the lesson:\n{b}");
+    }
+    let (_, warnings) = load_model(&path).unwrap().asset.expect("objects").report();
+    assert!(warnings.is_empty(), "{warnings:?}");
+}
