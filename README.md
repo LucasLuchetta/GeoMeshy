@@ -32,14 +32,28 @@ and export a file your game can load. It all runs on your own CPU, with no API k
 
 One `.rhai` script per model, built and rendered on the CPU by GeoMeshy. Click a name to read the code.
 
+### Characters from a reference
+
+| | |
+| :---: | :---: |
+| <img src="docs/img/ember-mage.webp" alt="The ember mage walking, posing and lighting a flame" width="300"> | <img src="docs/img/sweater.jpg" alt="A character sheet, and the model made from it in the same three views" width="480"> |
+| **[Ember mage](examples/ember_mage/ember_mage.rhai)** · 437,340 triangles · [scene and film](examples/ember_mage/cinder_ring.rhai) | **[Sweater and jeans](examples/sweater/sweater.rhai)** · 313,000 triangles · reference above, model below |
+
+The agent measures the picture, shapes a [CC0 human base](docs/human.md), sews the clothes from flat pieces, then
+compares its render with the reference at the same scale and corrects. The
+[guide](docs/character-from-reference.md) teaches the reasoning, with the mistakes we made. It is not one-shot:
+expect a few rounds, mostly on the face.
+
+### Props, creatures and places
+
 | | |
 | :---: | :---: |
 | ![Forge crab turning](docs/img/crab.gif) | ![Harbor village turning](docs/img/island.gif) |
 | **[Forge crab](examples/crab/iter_05_forge_crab.rhai)** · 28,542 triangles | **[Harbor village](examples/island/iter_02_harbor_village.rhai)** · 59,220 triangles |
-| ![Ash Knight turning](docs/img/ash-knight.gif) | ![Paladin turning](docs/img/paladin.gif) |
-| **[Ash Knight](examples/dark_fantasy/iter_02_ash_knight.rhai)** · 24,413 triangles | **[Paladin](examples/paladin/iter_02_paladin.rhai)** · 44,922 triangles |
-| ![Ember Scout turning](docs/img/ember-scout.gif) | ![Four seasons turning](docs/img/seasons.gif) |
-| **[Ember Scout](examples/ember_scout/iter_02_ember_scout.rhai)** · 36,724 triangles | **[Four seasons](examples/diorama/iter_02_seasons.rhai)** · 96,754 triangles |
+
+![Four seasons turning](docs/img/seasons.gif)
+
+**[Four seasons](examples/diorama/iter_02_seasons.rhai)** · 96,754 triangles
 
 ### A whole scene in one file
 
@@ -56,7 +70,7 @@ local Chrome or Edge. See [scenes](docs/scene.md).
 | :---: | :---: |
 | ![Harbor village](docs/img/island.jpg) | ![Spring, autumn, winter and desert blocks](docs/img/seasons.jpg) |
 
-| Ash Knight | Ember Scout | Paladin |
+| [Ash Knight](examples/dark_fantasy/iter_02_ash_knight.rhai) | [Ember Scout](examples/ember_scout/iter_02_ember_scout.rhai) | [Paladin](examples/paladin/iter_02_paladin.rhai) |
 | :---: | :---: | :---: |
 | ![Ash Knight](docs/img/ash-knight.jpg) | ![Ember Scout](docs/img/ember-scout.jpg) | ![Paladin](docs/img/paladin.jpg) |
 
@@ -119,9 +133,6 @@ modeling tools, read the exact API, preview a model as an image and build it. Fo
 claude mcp add geomeshy -- geomeshy mcp --workspace "$PWD" --allow-build
 ```
 
-To watch the agent work and keep every version, open the project in
-[GeoMeshy Studio](docs/studio.md), a local viewer that needs no API key.
-
 For other MCP clients:
 
 ```json
@@ -142,6 +153,17 @@ For other MCP clients:
 **Agents working in this repository:** read [AGENTS.md](AGENTS.md) and the
 [task-to-tool index](docs/tool-discovery.md) before creating geometry. `geomeshy tools --query "face"`
 searches the native operators, and [SKILL.md](SKILL.md) has the review checklist.
+
+### Watch and adjust in the Studio
+
+[GeoMeshy Studio](docs/studio.md) is a local viewer that follows the agent and keeps every version. It needs no API key.
+
+![The ember mage in the Studio, with sliders for the body and pickers for the colors](docs/img/studio-character.webp)
+
+Put the reference over the model at the same scale, move the measures of the body and pick colors. The Studio
+changes only that number in the script and leaves the rest as the agent wrote it.
+
+![The reference over the model, with height lines](docs/img/studio-reference.webp)
 
 ## Compared with Blender
 

@@ -201,6 +201,8 @@ A value that the script calculates, such as `WAIST * 1.1`, has a lock and **Ask 
 request for you. The same is offered when a model fails with the new values: clothes that were cut at fixed
 heights do not follow every body.
 
+![Marking the top, the floor and the middle of a figure in its picture](img/studio-calibrate.webp)
+
 The camera button saves the view as a PNG without background in `exports/<model>`. The first version has no
 controls for face, pose, expression or animations; ask your agent for those.
 
