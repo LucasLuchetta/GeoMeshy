@@ -5,9 +5,10 @@ use rhai::Position;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 
-const SOURCES: [(&str, &str); 2] = [
+const SOURCES: [(&str, &str); 3] = [
     ("crates/geomeshy-lang/src/api.rs", include_str!("api.rs")),
     ("crates/geomeshy-lang/src/asset.rs", include_str!("asset.rs")),
+    ("crates/geomeshy-lang/src/puppet.rs", include_str!("puppet.rs")),
 ];
 
 /// One registered overload.

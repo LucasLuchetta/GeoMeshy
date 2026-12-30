@@ -61,7 +61,7 @@ Structured parts such as a corset or a collar want `bend: 1`, `gravity: 0` and f
 ## The draped result
 
 - `object.cloth(draped, pieces, material, #{ thickness, refine, color, band, lining })` adds the
-  closed cloth; `[]` means every piece. `color` is a color or `|piece, u, v, band|`. `band` is
+  closed cloth; `[]` means every piece. `material` can be a list, one per band, so a print can shine. `color` is a color or `|piece, u, v, band|`. `band` is
   `|piece, u, v|`: triangles split where it crosses a whole number, so prints have clean edges.
 - `at(piece, a, b, lift)` gives `#{ point, normal }`; `trace(piece, points, lift)` a line drawn on the
   pattern; `edge("piece.edge", lift)` the points and normals of an edge or seam.
@@ -72,5 +72,6 @@ Structured parts such as a corset or a collar want `bend: 1`, `gravity: 0` and f
 ## Limits
 
 - Layers collide one way: the upper one yields and the lower one stays.
-- The drape is a still for one pose. It is not rigged; build again to change the pose.
+- The drape is made for one pose. [`puppet`](human.md#bring-it-to-life) moves it with the body and swings
+  loose pieces, but does not fold it again.
 - Cloth thinner than `res` folds badly. Lower `res` for ruffles; the time grows fast.

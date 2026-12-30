@@ -1354,6 +1354,7 @@ pub fn register(e: &mut Engine) {
     register_strands(e);
     register_skeleton(e);
     crate::asset::register_asset(e);
+    crate::puppet::register_animation(e);
 }
 
 /// Surface detail without UVs: displacement, 3D noise, baked occlusion, grain.
@@ -1839,12 +1840,12 @@ fn register_human(e: &mut Engine) {
                 "head" => o.head = num(v)?,
                 "smooth" => o.smooth = count(v, "smooth")?,
                 "trunk" | "leg" => {
-                    let rows = v.clone().into_array().map_err(|_| format!("human: {k} must be a list of [height, width, depth]"))?;
+                    let rows = v.clone().into_array().map_err(|_| format!("human: {k} must be a list of [height, width, depth, out, forward]"))?;
                     let rows = rows.iter().map(|r| {
-                        let r = r.clone().into_array().map_err(|_| format!("human: {k} rows are [height, width, depth]"))?;
-                        let mut row = [0.0; 3];
-                        if !(2..=3).contains(&r.len()) {
-                            return Err(format!("human: {k} rows are [height, width, depth]").into());
+                        let r = r.clone().into_array().map_err(|_| format!("human: {k} rows are [height, width, depth, out, forward]"))?;
+                        let mut row = [0.0; 5];
+                        if !(2..=5).contains(&r.len()) {
+                            return Err(format!("human: {k} rows are [height, width, depth, out, forward]").into());
                         }
                         for (to, x) in row.iter_mut().zip(&r) { *to = num(x)?; }
                         Ok(row)

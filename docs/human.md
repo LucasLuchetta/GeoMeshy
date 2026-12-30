@@ -19,7 +19,7 @@ let trousers = h.garment(|p, region| if region == "torso" || region.starts_with(
 | `height` | Meters, before the pose. The feet stand on y = 0 |
 | `legs`, `head` | Scale of leg length and head size, 0.5 to 2 |
 | `levels` | Heights in meters of `knee`, `crotch`, `waist`, `bust`, `shoulders`, `neck`, read from a drawing |
-| `trunk`, `leg` | Silhouette read from a drawing: rows of `[height, width, depth]` in meters, 0 keeps one. `trunk` starts at the crotch |
+| `trunk`, `leg` | Silhouette read from a drawing: rows of `[height, width, depth, out, forward]` in meters, 0 keeps one. `trunk` starts at the crotch. `out` and `forward` (up to 0.1) move the middle of the row |
 | `smooth` | Passes that melt muscle relief into clean anime volumes; about 150. Hands, feet and head keep theirs |
 | Any name of `human_shapes()` | -1 to 1, up to 1.5 to exaggerate; 0 is an average woman. `male: 1` is an average man |
 | `aim` | Bone to world direction. The easy way to pose limbs |
@@ -27,6 +27,10 @@ let trousers = h.garment(|p, region| if region == "torso" || region.starts_with(
 | `pose` | Bone to `[x, y, z]` degrees in world axes, after `aim` and `twist` |
 
 `_l` is the character's left, at +X. `human_bones()` lists the bones.
+
+**A body with straight middle lines looks like a post.** Real ones are S-curves: seen from the side the
+chest is forward, the waist back, the thigh forward and the calf back. Give the rows `forward`, a few
+centimeters are enough, and put heels under the feet.
 
 ## Dress it
 
@@ -46,6 +50,36 @@ positions for cuts; `joint(bone)` gives posed ones, to place props.
 - Keep only the visible skin: `garment` with `gap: 0, thickness: 0`. Nothing can poke through then.
 - `human_skin(color)` returns a `Skin` in the rest pose for `build_skin()` and `geomeshy skin`.
 
+## Bring it to life
+
+`h.puppet(objects, options)` binds the finished, dressed character to its bones and returns the `Skin`
+for `build_skin()`. Objects that no option names follow the skin under them.
+
+| Option | Meaning |
+| --- | --- |
+| `hold` | Object to bone, for stiff things: `#{ staff: "hand_r", head: "head", rocks: "root" }` |
+| `loose` | Object to a list of chains that swing: hair, tails, sashes, flames |
+| `free` | Object to a pivot; a clip moves it with `move` and `turn` under its own name |
+| `materials`, `lift` | The `MATERIALS` map, and how far the objects stand above the body (heels) |
+
+A chain is `#{ name, from, path, stiff, drag, hang, wind }`: `from` is the bone that carries it, `path` its
+points from root to tip, `stiff` about 25 for silk and 400 for a fringe, `hang` 0 for hair that keeps its
+shape to 1 for cloth. Give tails a `drag` above 5, or they whip.
+
+`skin.perform(name, seconds, fps, |t| #{...})` makes a clip. The function returns the pose at second `t`:
+
+- `turn`: bone to degrees around X, Y, Z, added to the built pose. `aim`: bone to direction.
+- `move`: bone to meters. Move the `pelvis`; the feet stay where `foot_l` and `foot_r` put them.
+- `foot_l`, `foot_r`: `#{ at, pitch, yaw }` from the built place. A positive `pitch` lifts the heel.
+- `wind`: acceleration for the chains.
+
+`geomeshy skin model.rhai -o model.glb --smooth` exports the character with its clips for a game engine or
+Blender; [`geomeshy film`](stage.md#film) renders them.
+
+What makes it look alive: the weight on one leg, hips and shoulders tilted against each other, the
+chest late behind the hips, breathing in every hold, and steps that land on one line. The
+[cinder ring](../examples/ember_mage/cinder_ring.rhai) has a catwalk, a pose, a look and a reveal to copy.
+
 ## Limits
 
 - The head is realistic. For a stylized one, stop the skin at the neck and model the head, as the
@@ -53,6 +87,8 @@ positions for cuts; `joint(bone)` gives posed ones, to place props.
 - Adults only, bare anatomy without detail. No facial expressions and no toe bones.
 - Linear skinning: bends over about 100 degrees lose volume. `garment` layers do not collide with
   each other: give each a larger `gap`.
+- A puppet keeps the folds of the pose in which its clothes were draped. Build it close to the pose of the
+  close-ups; an elbow far from it shows creases.
 - `human_skin` binds the body. Transfer its weights to garments with `transfer_weights`.
 
 The mesh comes from MakeHuman under CC0; see [its notice](../crates/geomeshy-human/data/README.md).

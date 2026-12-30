@@ -6,8 +6,10 @@ use crate::{Mesh,Vec3};
 use crate::topology::validate_indexed;
 
 fn finite(p:Vec3)->bool {p.to_array().iter().all(|x|x.is_finite())}
-pub fn check_input(m:&Mesh)->Result<(),String>{
-    if m.v.len()>250_000||m.f.len()>500_000{
+pub fn check_input(m:&Mesh)->Result<(),String>{check_sized(m,250_000)}
+/// The same checks with room for more vertices, and twice as many faces.
+pub fn check_sized(m:&Mesh,vertices:usize)->Result<(),String>{
+    if m.v.len()>vertices||m.f.len()>2*vertices{
         return Err("deform: element budget exceeded".into());
     }
     validate_indexed(m).map_err(str::to_owned)

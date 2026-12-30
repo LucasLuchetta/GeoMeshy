@@ -16,8 +16,10 @@ pub mod audit;
 pub mod texture;
 pub mod viewer;
 pub mod skin;
+mod weld;
 mod atlas;
 pub use atlas::{to_textured_glb, Atlas};
+pub use weld::weld_glb;
 pub use skin::{to_skinned_glb,to_animated_glb};
 
 pub use assets::{enrich_glb, pack_glb, unpack_glb};

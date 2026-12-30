@@ -37,6 +37,7 @@ use geomeshy_materials::{pick, Use};
 use geomeshy_mesh::Mesh;
 
 mod api;
+mod puppet;
 mod asset;
 mod declarative;
 pub mod discovery;
@@ -58,6 +59,10 @@ pub struct Meta {
     pub rig: Option<Value>,
     /// Camera, ground, lights and materials for `geomeshy beauty` (docs/scene.md).
     pub scene: Option<Value>,
+    /// Camera, lights, sky and floor for `geomeshy stage` (docs/stage.md).
+    pub stage: Option<Value>,
+    /// Shots for `geomeshy film` (docs/stage.md).
+    pub film: Option<Value>,
     /// Library materials on parts (docs/materials.md).
     pub textures: Vec<Use>,
 }
@@ -162,6 +167,10 @@ fn read_meta(scope: &Scope) -> Result<Meta, String> {
         scene: scope_value(scope, "SCENE")
             .map(|d| to_json(&d))
             .transpose()?,
+        stage: scope_value(scope, "STAGE")
+            .map(|d| to_json(&d))
+            .transpose()?,
+        film: scope_value(scope, "FILM").map(|d| to_json(&d)).transpose()?,
         textures: match scope_value(scope, "TEXTURES") {
             Some(d) => geomeshy_materials::uses(&to_json(&d)?)?,
             None => Vec::new(),
@@ -429,6 +438,12 @@ pub fn load_skin(path:&Path)->Result<geomeshy_mesh::rig::Skin,String>{
 /// Load a skin and optional build_animations() from the same sandboxed model.
 /// The skin command never executes the ordinary build() function.
 pub fn load_animated_skin(path:&Path)->Result<(geomeshy_mesh::rig::Skin,Vec<geomeshy_mesh::rig::AnimationClip>),String>{
+    load_performance(path).map(|(skin,clips,_)|(skin,clips))
+}
+
+/// The same, with the constants of the file. `build_animations` can take the skin as argument,
+/// which saves building it again.
+pub fn load_performance(path:&Path)->Result<(geomeshy_mesh::rig::Skin,Vec<geomeshy_mesh::rig::AnimationClip>,Meta),String>{
     let src=std::fs::read_to_string(path).map_err(|e|located(path,e))?;
     let dir=path.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||Path::new("."));
     let e=engine_limited(Some(dir),Some(Duration::from_secs(300)));
@@ -436,11 +451,14 @@ pub fn load_animated_skin(path:&Path)->Result<(geomeshy_mesh::rig::Skin,Vec<geom
     if !has_fn(&ast,"build_skin",0){return Err(located(path,"model must define fn build_skin()"));}
     let mut scope=Scope::new();
     e.run_ast_with_scope(&mut scope,&ast).map_err(|e|fmt_err(e,&src))?;
+    let meta=read_meta(&scope).map_err(|e|located(path,e))?;
     let skin=e.call_fn::<Dynamic>(&mut scope,&ast,"build_skin",())
         .map_err(|e|fmt_err(e,&src))?.try_cast::<geomeshy_mesh::rig::Skin>()
         .ok_or_else(||located(path,"build_skin() must return a Skin"))?;
-    let clips=if has_fn(&ast,"build_animations",0){
-        let values=e.call_fn::<Dynamic>(&mut scope,&ast,"build_animations",())
+    let with_skin=has_fn(&ast,"build_animations",1);
+    let clips=if with_skin||has_fn(&ast,"build_animations",0){
+        let args=if with_skin{vec![Dynamic::from(skin.clone())]}else{Vec::new()};
+        let values=e.call_fn::<Dynamic>(&mut scope,&ast,"build_animations",args)
             .map_err(|e|fmt_err(e,&src))?.try_cast::<rhai::Array>()
             .ok_or_else(||located(path,"build_animations() must return an array of AnimationClip"))?;
         if values.len()>32{return Err(located(path,"at most 32 animation clips"));}
@@ -448,7 +466,7 @@ pub fn load_animated_skin(path:&Path)->Result<(geomeshy_mesh::rig::Skin,Vec<geom
             .ok_or_else(||located(path,"build_animations() must contain AnimationClip values")))
             .collect::<Result<Vec<_>,_>>()?
     }else{Vec::new()};
-    Ok((skin,clips))
+    Ok((skin,clips,meta))
 }
 
 #[cfg(test)]

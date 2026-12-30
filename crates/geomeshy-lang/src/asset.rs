@@ -4,6 +4,7 @@
 //! caller's object. Angles are degrees, sizes meters, colors sRGB.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use geomeshy_asset::{self as asset, Ball, Baked, Colors, Facing, Material, Object, Place};
@@ -346,8 +347,16 @@ pub fn register_asset(e: &mut Engine) {
     // on the pattern; band: |piece, a, b| number, crisp color borders at whole values.
     e.register_fn(
         "cloth",
-        |ctx: NativeCallContext, o: &mut Handle, worn: Draped, pieces: Array, material: &str, options: Map| -> Res<()> {
+        |ctx: NativeCallContext, o: &mut Handle, worn: Draped, pieces: Array, material: Dynamic, options: Map| -> Res<()> {
             let s = Opts::only("cloth", &options, &["thickness", "refine", "color", "band", "lining"])?;
+            // One material, or one per band; the last one serves the bands after it.
+            let materials: Vec<String> = match material.read_lock::<Array>() {
+                Some(a) => a.iter().map(|m| Ok(m.clone().into_string()?)).collect::<Res<_>>()?,
+                None => vec![material.clone().into_string()?],
+            };
+            if materials.is_empty() {
+                return err("cloth: give at least one material");
+            }
             let names = pieces.into_iter().map(|p| Ok(p.into_string()?)).collect::<Res<Vec<_>>>()?;
             let shape = SheetOptions { thickness: s.num("thickness", 0.002)?, refine: s.count("refine", 1)? };
             let call = |f: &FnPtr, name: &str, q: [f64; 2], band: Option<i64>| -> Res<Dynamic> {
@@ -364,18 +373,43 @@ pub fn register_asset(e: &mut Engine) {
                 Some(f) => Some(f?),
                 None => None,
             };
+            let bands = std::cell::RefCell::new(Vec::new());
             let sheet = worn.sheet::<Rgb, Box<EvalAltResult>>(
                 &names,
                 &shape,
                 band.as_ref().map(|f| move |n: &str, q: [f64; 2]| num(&call(f, n, q, None)?)),
-                |n, q, b, outside| match (&paint, lining) {
-                    (_, Some(c)) if !outside => Ok(c),
-                    (Some(f), _) => rgb(&call(f, n, q, Some(b))?),
-                    _ => Ok(flat),
+                |n, q, b, outside| {
+                    bands.borrow_mut().push(b);
+                    match (&paint, lining) {
+                        (_, Some(c)) if !outside => Ok(c),
+                        (Some(f), _) => rgb(&call(f, n, q, Some(b))?),
+                        _ => Ok(flat),
+                    }
                 },
             )?;
-            let faces: Vec<Vec<u32>> = sheet.f.iter().map(|t| t.to_vec()).collect();
-            ok(o.borrow_mut().raw(&sheet.v, &faces, material, &Colors::Each(sheet.c), &Place::default()))
+            let bands = bands.into_inner();
+            for (k, material) in materials.iter().enumerate() {
+                // A vertex belongs to one band only.
+                let mine = |t: &[u32; 3]| bands[t[0] as usize].clamp(0, materials.len() as i64 - 1) as usize == k;
+                let (mut ids, mut v, mut faces, mut colors) = (HashMap::new(), Vec::new(), Vec::new(), Vec::new());
+                for t in sheet.f.iter().filter(|t| mine(t)) {
+                    faces.push(
+                        t.iter()
+                            .map(|p| {
+                                *ids.entry(*p).or_insert_with(|| {
+                                    v.push(sheet.v[*p as usize]);
+                                    colors.push(sheet.c[*p as usize]);
+                                    v.len() as u32 - 1
+                                })
+                            })
+                            .collect::<Vec<u32>>(),
+                    );
+                }
+                if !faces.is_empty() {
+                    ok(o.borrow_mut().raw(&v, &faces, material, &Colors::Each(colors), &Place::default()))?;
+                }
+            }
+            Ok(())
         },
     );
     // Instance another object; scale may be negative to mirror.

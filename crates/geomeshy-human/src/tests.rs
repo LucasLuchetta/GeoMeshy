@@ -106,8 +106,8 @@ fn takes_heights_and_silhouette_from_a_drawing() {
         height: Some(1.62),
         smooth: 100,
         levels: levels.map(|(k, v)| (k.to_string(), v)).into(),
-        trunk: vec![[0.96, 0.27, 0.19], [1.12, 0.17, 0.13], [1.24, 0.21, 0.18]],
-        leg: vec![[0.32, 0.09, 0.10], [0.66, 0.11, 0.12]],
+        trunk: vec![[0.96, 0.27, 0.19, 0.0, 0.0], [1.12, 0.17, 0.13, 0.0, 0.0], [1.24, 0.21, 0.18, 0.0, 0.0]],
+        leg: vec![[0.32, 0.09, 0.10, 0.0, 0.0], [0.66, 0.11, 0.12, 0.0, 0.0]],
         ..Default::default()
     };
     let h = Human::new(&o).unwrap();

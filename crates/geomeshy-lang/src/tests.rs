@@ -1028,7 +1028,8 @@ fn detailed_version_is_optional_and_checked() {
 #[test]
 fn a_tunic_is_drafted_sewn_and_draped_on_a_human() {
     let src = r#"
-const MATERIALS = #{ skin: #{ color: 0xffdcc8, painted: true }, wool: #{ color: 0xffffff } };
+const MATERIALS = #{ skin: #{ color: 0xffdcc8, painted: true }, wool: #{ color: 0xffffff }, trim: #{ color: 0xffffff, glow: 1 } };
+const STAGE = #{ camera: #{ from: [0, 1, 5] } };
 fn build() {
     let h = human(#{ height: 1.6, levels: #{ waist: 1.05 }, trunk: [[1.05, 0.18, 0.14]], smooth: 20 });
     let t = sewing(h);
@@ -1044,13 +1045,62 @@ fn build() {
     let spot = d.at("front", 0.5, 0.5, 0.0);
     if spot.normal.z < 0.5 { throw "the front must face +Z"; }
     let o = object("tunic");
-    o.cloth(d, [], "wool", #{ thickness: 0.003, band: |p, u, v| v * 4.0, color: |p, u, v, b| if b % 2 == 0 { [1, 0, 0] } else { [0, 0, 1] } });
+    o.cloth(d, [], ["wool", "trim"], #{ thickness: 0.003, band: |p, u, v| v * 4.0, color: |p, u, v, b| if b % 2 == 0 { [1, 0, 0] } else { [0, 0, 1] } });
     let b = object("body"); b.mesh(h.body(0xffffff), "skin");
     [b, o]
 }"#;
-    let m = run_model(src, None).unwrap().mesh;
+    let model = run_model(src, None).unwrap();
+    assert_eq!(model.meta.stage.unwrap()["camera"]["from"][2], 5);
+    let m = model.mesh;
+    assert!(m.glow.contains("tunic/trim"), "{:?}", m.glow);
     assert!(m.c.iter().any(|c| c[0] > 0.3 && c[2] == 0.0) && m.c.iter().any(|c| c[2] > 0.3 && c[0] == 0.0));
     assert_eq!(m.painted.len(), 1);
     let bad = src.replace("\"front.right\", \"back.left\"", "\"front.side\", \"back.left\"");
     assert!(run_model(&bad, None).err().unwrap().contains("side"));
+}
+
+#[test]
+fn a_dressed_human_performs_with_loose_and_free_objects() {
+    let dir = std::env::temp_dir().join(format!("geomeshy-puppet-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("act.rhai");
+    let src = r#"
+const MATERIALS = #{ skin: #{ color: 0xffdcc8 }, wood: #{ color: 0x805030 } };
+const FILM = #{ shots: [#{ clip: "nod", seconds: 0.5 }] };
+fn build_skin() {
+    let h = human(#{ height: 1.6, trunk: [[1.0, 0.24, 0.17, 0.0, 0.02]] });
+    let body = object("body"); body.mesh(h.body(0xffffff), "skin");
+    let hand = h.joint("hand_r"); let staff = object("staff"); staff.box(hand, [0.02, 1, 0.02], "wood");
+    let tail = object("tail"); tail.box([0, 1.0, -0.3], [0.04, 0.4, 0.01], "wood");
+    let rock = object("rock"); rock.box([1, 0, 0], [0.2, 0.2, 0.2], "wood");
+    h.puppet([body, staff, tail, rock], #{ materials: global::MATERIALS, hold: #{ staff: "hand_r" }, free: #{ rock: [1, 0, 0] },
+        loose: #{ tail: [#{ name: "tail", from: "pelvis", path: [[0, 1.2, -0.3], [0, 1.0, -0.3], [0, 0.8, -0.3]], stiff: 40, drag: 6, hang: 1 }] } })
+}
+fn build_animations(skin) {
+    [skin.perform("nod", 0.5, 20, |t| #{ turn: #{ head: [30 * t, 0, 0] }, move: #{ pelvis: [0, -0.05 * t, 0], rock: [0, 2 * t, 0] }, foot_l: #{}, foot_r: #{}, wind: [4, 0, 0] })]
+}"#;
+    std::fs::write(&file, src).unwrap();
+    let (skin, clips, meta) = load_performance(&file).unwrap();
+    assert_eq!(meta.film.unwrap()["shots"][0]["clip"], "nod");
+    let at = |t: f64| skin.posed(&clips[0].sample(t, false).unwrap()).unwrap();
+    let (a, b) = (at(0.0), at(0.5));
+    let mesh = skin.mesh();
+    let span = |name: &str| {
+        let g = mesh.grp().into_iter().find(|g| g.name.starts_with(name)).unwrap();
+        mesh.f[g.start..g.end].iter().flatten().map(|&i| i as usize).collect::<Vec<_>>()
+    };
+    for i in span("rock") {
+        assert!((b[i] - a[i] - geomeshy_core::Vec3::new(0.0, 1.0, 0.0)).length() < 1e-6);
+    }
+    let low = span("tail").into_iter().min_by(|&i, &j| mesh.v[i].y.total_cmp(&mesh.v[j].y)).unwrap();
+    assert!(b[low].x > 0.005, "the wind pushes the tail: {:?}", b[low]);
+    let sole = span("body").into_iter().min_by(|&i, &j| mesh.v[i].y.total_cmp(&mesh.v[j].y)).unwrap();
+    assert!((b[sole] - a[sole]).length() < 0.004, "the feet stay planted");
+    let fails = |from: &str, to: &str| {
+        std::fs::write(&file, src.replace(from, to)).unwrap();
+        load_performance(&file).err().expect("must fail")
+    };
+    assert!(fails("hold: #{ staff", "hold: #{ stick").contains("no object named"));
+    assert!(fails("wind: [4", "gust: [4").contains("gust"));
+    std::fs::remove_dir_all(dir).unwrap();
 }

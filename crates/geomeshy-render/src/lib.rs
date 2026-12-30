@@ -11,6 +11,9 @@ use geomeshy_materials::{pick, Use};
 use geomeshy_mesh::{rot, Axis, Mesh};
 
 mod anime;
+pub use anime::Smooth;
+pub mod film;
+pub mod stage;
 pub mod beauty;
 pub mod image;
 pub mod photo;
@@ -256,6 +259,22 @@ fn basis(d: Vec3) -> Mat3 {
     let u = up.cross(d).normalize();
     let v = d.cross(u);
     Mat3([u.to_array(), v.to_array(), d.to_array()])
+}
+
+/// Runs `f` on every index, split over the processor's threads. Results keep their order.
+fn each<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let threads = std::thread::available_parallelism().map_or(1, |x| x.get());
+    let part = n.div_ceil(threads).max(1);
+    std::thread::scope(|s| {
+        let jobs: Vec<_> = (0..n)
+            .step_by(part)
+            .map(|a| {
+                let f = &f;
+                s.spawn(move || (a..(a + part).min(n)).map(f).collect::<Vec<T>>())
+            })
+            .collect();
+        jobs.into_iter().flat_map(|j| j.join().expect("stage worker")).collect()
+    })
 }
 
 fn layer_mask(m: &Mesh, set: &std::collections::BTreeSet<String>) -> Vec<bool> {

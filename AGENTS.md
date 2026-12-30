@@ -20,6 +20,7 @@ Before authoring any geometry, read the [task-to-tool routing index](docs/tool-d
 | Static prop, mechanical asset | [Geo language](docs/geo-language.md), examples/robot_arm/robot_detail.geo |
 | Procedural geometry, clothing, organic creature | [Tool map: Rhai](docs/agent-tools.md#rhai-tool-map), examples/paladin/, examples/guardian/ |
 | Human or stylized character, clothes, pose, concept sheet | [Human base](docs/human.md), [sewn clothes and method](docs/sewing.md), examples/ember_mage/ |
+| Finished anime picture or trailer: acting, camera, lights, night sky, wet floor | [Stage and film](docs/stage.md), examples/ember_mage/cinder_ring.rhai |
 | Procedural anatomy studies | [Anatomy and facial routing](docs/tool-discovery.md#task-to-tool-routing-works-without-a-binary-or-mcp), examples/skeleton/organic_humanoid.rhai, examples/mesh_modifiers/facial_surface_study.rhai |
 | Face, facial expression, eyes, mouth, nose | [Facial engine and editing](docs/mesh-modifiers.md#facial-surface-foundation), examples/mesh_modifiers/facial_surface_study.rhai |
 | Rough or pointed geometry, smoothing, local polish | [Surface refinement](docs/mesh-modifiers.md#surface-refinement-engine), examples/mesh_modifiers/surface_refinement_study.rhai |

@@ -3,10 +3,11 @@
 // draped. Trims are placed on the pattern. To dress another character keep the method: change
 // the body, then the outlines, the seams and the prints. See docs/sewing.md.
 const TITLE = "Ember Mage";
+const TWIST = 45;
 const STYLE = "anime";
 const VIEWS = ["front", "side", "back", "25,-6"];
 const EXPECT = #{ height: [1.6, 1.85] };
-const MATERIALS = #{
+export const MATERIALS = #{
     skin:    #{ color: 0xffdcc8, roughness: 0.6 },
     face:    #{ color: 0xffdcc8, roughness: 0.6, painted: true },
     hair:    #{ color: 0xffffff, roughness: 0.55 },
@@ -25,6 +26,8 @@ const MATERIALS = #{
     horn:    #{ color: 0x33222a, roughness: 0.4 },
     ember:   #{ color: 0xff7a26, glow: 1.0 },
     flame:   #{ color: 0xffffff, glow: 1.0 },
+    steel:   #{ color: 0x5b5564, metallic: 0.9, roughness: 0.3 },
+    copper:  #{ color: 0xc9783f, metallic: 0.8, roughness: 0.35 },
     ruby:    #{ color: 0xe03a2a, roughness: 0.2 },
 };
 const HIDE = [0.235, 0.215, 0.245];
@@ -33,19 +36,34 @@ const RED = [0.665, 0.190, 0.195];
 const FIRE = [1.0, 0.45, 0.12];
 const YELLOW = [1.0, 0.80, 0.32];
 
-fn body() {
+// Limbs of the sheet. The rest of the pose is the same everywhere: clothes are sewn on it.
+fn SHEET() { #{
+    aim: #{ thigh_l: [-0.015, -1, 0.02], thigh_r: [0.015, -1, 0.02], calf_l: [0.0, -1, -0.04], calf_r: [0.0, -1, -0.04],
+        upperarm_r: [-0.52, -0.85, -0.02], lowerarm_r: [-0.52, -0.84, 0.14], hand_r: [-0.50, -0.85, 0.12],
+        upperarm_l: [0.60, -0.80, 0.02], lowerarm_l: [0.72, 0.50, 0.46], hand_l: [0.90, 0.20, 0.34] },
+    twist: #{ upperarm_l: 25, lowerarm_l: 110 } } }
+// Her right hand closed on the staff, her left palm up under the flame.
+fn CASTING() {
+    let pose = SHEET(); let a = pose.aim; let grip = GRIP();
+    a.upperarm_r = [-0.50, -0.84, -0.12]; a.lowerarm_r = [-0.72, -0.22, 0.60]; a.hand_r = grip.along;
+    for q in [["index", 0.10], ["middle", 0.02], ["ring", -0.06], ["pinky", -0.14]] {
+        let d = grip.along; let p = grip.palm; let up = vec3(0, q[1], 0);
+        a[q[0] + "_01_r"] = d * 0.62 + p * 0.80 + up; a[q[0] + "_02_r"] = d * -0.72 + p * 0.72 + up; a[q[0] + "_03_r"] = d * -0.90 - p * 0.45 + up;
+    }
+    a.thumb_01_r = grip.along * 0.45 + grip.palm * 0.72 + vec3(0, 0.30, 0); a.thumb_02_r = grip.along * 0.75 + grip.palm * 0.62 + vec3(0, 0.05, 0); a.thumb_03_r = grip.along * 0.95 - grip.palm * 0.10;
+    pose.twist.lowerarm_r = global::TWIST; pose.aim = a; pose
+}
+// Along the fingers of the open hand and out of its palm.
+fn GRIP() { let along = normalize(vec3(-0.78, -0.10, 0.62)); #{ along: along, palm: normalize(cross(vec3(0, 1, 0), along)) } }
+fn body(pose) {
     human(#{
         height: 1.62, ideal: 1.0, weight: -0.8, bust: 0.55, waist: -1.0, shoulders: -0.9, neck: -0.6, upper_arms: -0.5, hands: -0.2, smooth: 150,
         // Heights and silhouette measured on the concept, in meters: [height, width, depth].
         levels: #{ knee: 0.500, crotch: 0.868, waist: 1.125, bust: 1.235, shoulders: 1.335, neck: 1.385 },
-        trunk: [[0.90, 0.278, 0.195], [0.96, 0.266, 0.190], [1.01, 0.244, 0.168], [1.06, 0.206, 0.145], [1.125, 0.160, 0.128], [1.18, 0.182, 0.142], [1.24, 0.206, 0.182], [1.31, 0.222, 0.140], [1.42, 0.068, 0.080]],
-        leg: [[0.10, 0.050, 0.064], [0.32, 0.086, 0.094], [0.48, 0.078, 0.088], [0.66, 0.104, 0.120], [0.80, 0.126, 0.152]],
-        aim: #{
-            thigh_l: [-0.015, -1, 0.02], thigh_r: [0.015, -1, 0.02], calf_l: [0.0, -1, -0.04], calf_r: [0.0, -1, -0.04],
-            upperarm_r: [-0.52, -0.85, -0.02], lowerarm_r: [-0.52, -0.84, 0.14], hand_r: [-0.50, -0.85, 0.12],
-            upperarm_l: [0.60, -0.80, 0.02], lowerarm_l: [0.72, 0.50, 0.46], hand_l: [0.90, 0.20, 0.34],
-        },
-        twist: #{ upperarm_l: 25, lowerarm_l: 110 },
+        // Then how far the center moves out and forward: hips back, thighs forward, calves back.
+        trunk: [[0.90, 0.306, 0.212, 0, -0.012], [0.96, 0.294, 0.206, 0, -0.012], [1.01, 0.260, 0.174, 0, -0.003], [1.06, 0.210, 0.146, 0, 0.007], [1.125, 0.162, 0.128, 0, 0.008], [1.18, 0.182, 0.142, 0, 0.004], [1.24, 0.206, 0.182], [1.31, 0.222, 0.140], [1.42, 0.068, 0.080]],
+        leg: [[0.10, 0.050, 0.064], [0.20, 0.062, 0.074, 0.002, -0.008], [0.34, 0.102, 0.110, 0.008, -0.018], [0.42, 0.092, 0.102, 0.004, -0.010], [0.49, 0.084, 0.094, -0.004, 0.004], [0.58, 0.110, 0.118, 0.002, 0.016], [0.68, 0.138, 0.142, 0.007, 0.020], [0.80, 0.160, 0.174, 0.004, 0.008]],
+        aim: pose.aim, twist: pose.twist,
     })
 }
 
@@ -231,12 +249,12 @@ fn boot_shafts(h, j) {
         let k = if s > 0 { "_l" } else { "_r" };
         for q in [["front", 0], ["back", 180]] {
             t.panel(q[0] + k, |u, v| { let a = q[1] - 90 + 180.0 * u; let hi = BOOT() - 0.012 + if q[1] == 0 { 0.022 * smoothstep(0.24, 0.0, abs(u - 0.5)) } else { 0.0 }; around_leg(h, j, s, a, lerp(hi, 0.095, v)) },
-                #{ grid: [11, 25], ease: [1.0, 1.04], lift: 0.01, room: |u, v| 0.012 + 0.008 * smoothstep(0.5, 0.0, v), taut: 2 });
+                #{ grid: [11, 25], ease: [1.0, 1.04], lift: 0.01, room: |u, v| 0.007 + 0.005 * smoothstep(0.35, 0.0, v), taut: 2 });
             t.pin(q[0] + k + ".top", #{}); t.pin(q[0] + k + ".bottom", #{});
         }
         t.sew("front" + k + ".left", "back" + k + ".right"); t.sew("front" + k + ".right", "back" + k + ".left");
     }
-    #{ table: t, worn: t.drape(#{ res: 0.011, sew: 40, settle: 40, bend: 0.6, gap: 0.009 }) }
+    #{ table: t, worn: t.drape(#{ res: 0.011, sew: 40, settle: 40, bend: 0.6, gap: 0.006 }) }
 }
 // Scarf: a flat ring cut like a poncho, wide over her left shoulder, and a loose strip that
 // hangs from shoulder to shoulder behind the neck.
@@ -290,7 +308,10 @@ fn tails(h, j, under) {
         t.piece(if s > 0 { "tail_l" } else { "tail_r" }, edges, #{ holes: [hole], pull: [s * 3.4, 0, -1.0], place: |x, y| vec3(back.x + x, back.y + y, back.z - 0.022 + 0.10 * y) });
         t.pin((if s > 0 { "tail_l" } else { "tail_r" }) + ".top", #{});
     }
-    #{ table: t, worn: t.drape(#{ res: 0.009, sew: 0, settle: 200, bend: 0.10, gap: 0.012, friction: 0.2 }) }
+    // Middle line of each tail, for its bones.
+    let worn = t.drape(#{ res: 0.009, sew: 0, settle: 200, bend: 0.10, gap: 0.012, friction: 0.2 }); let lines = [];
+    for s in [1, -1] { lines.push([[277, 219], [288, 280], [305, 330], [324, 376], [343, 412], [357, 450], [356, 515]].map(|q| { let r = m.call(q); worn.at(if s > 0 { "tail_l" } else { "tail_r" }, s * r[0], r[1], 0).point })); }
+    #{ table: t, worn: worn, lines: lines }
 }
 // Hip cloth, gathered under the belt on her right.
 fn sash(h, j) {
@@ -409,7 +430,8 @@ fn tail_band(x, y) {
 }
 fn wear_tails(o, w) {
     let paint = |p, x, y, b| { let t = -y / 0.75; if b == 0 { mix(global::WINE, [0.66, 0.18, 0.16], smoothstep(0.15, 0.62, t)) } else if b == 1 { mix([0.80, 0.24, 0.13], [0.90, 0.34, 0.14], smoothstep(0.5, 0.9, t)) } else if b == 2 { [0.97, 0.50, 0.17] } else { [1.0, 0.72, 0.30] } };
-    o.cloth(w, [], "wine", #{ thickness: 0.003, color: paint, band: |p, x, y| tail_band(if p == "tail_r" { -x } else { x }, y) });
+    // The printed fire shines; the cloth around it does not.
+    o.cloth(w, [], ["wine", "flame"], #{ thickness: 0.003, color: paint, band: |p, x, y| tail_band(if p == "tail_r" { -x } else { x }, y) });
 }
 fn wear_sash(o, w) {
     let paint = |p, x, y, b| if b == 0 { mix(shade(global::WINE, 0.92), [0.62, 0.17, 0.17], smoothstep(-0.16, -0.32, y)) } else { [[0.80, 0.27, 0.14], [0.96, 0.50, 0.18]][fmin(b - 1, 1).to_int()] };
@@ -431,19 +453,28 @@ fn wear_boots(o, w, h, j) {
         foot(o, h, s, side);
     }
 }
+// How far the block heel lifts her. Everything is built barefoot, then moved up by this.
+fn HEEL() { 0.052 }
 fn foot(o, h, s, side) {
-    let foot = object("foot");
-    foot.mesh(blob([[[0, 0.066, -0.028], [0.037, 0.052, 0.042]], [[0, 0.066, 0.020], [0.035, 0.050, 0.060]], [[0, 0.046, 0.090], [0.040, 0.032, 0.056]], [[0, 0.105, -0.010], [0.043, 0.050, 0.046]]], 0.006, #{ smooth: 4, triangles: 1200 }), "boot", #{ color: |p, n| shade([1, 1, 1], if p.z > 0.085 { 0.8 } else { 1.0 }) });
-    let half = [[0.026, -0.074], [0.036, -0.040], [0.033, 0.010], [0.041, 0.060], [0.043, 0.095], [0.032, 0.132], [0.012, 0.148]];
-    let outline = [[0, -0.078]] + half + reversed(half).map(|q| [-q[0], q[1]]);
-    foot.plate(outline, 0.012, "boot", #{ bevel: 0.003, at: [0, 0.026, 0], rot: [90, 0, 0], color: [0.6, 0.6, 0.65] });
-    foot.box([0, 0.011, -0.045], [0.060, 0.026, 0.058], "boot", #{ bevel: 0.004, color: [0.6, 0.6, 0.65] });
-    foot.box([0, 0.008, 0.080], [0.066, 0.018, 0.090], "boot", #{ bevel: 0.004, color: [0.6, 0.6, 0.65] });
-    foot.tube(half.extract(2).map(|q| [q[0] + 0.001, 0.034, q[1]]) + reversed(half).extract(0, 5).map(|q| [-q[0] - 0.001, 0.034, q[1]]), 0.0026, "ember", #{ segs: 5 });
-    let arc = linspace(-80, 80, 11); let arch = arc.map(|a| vec3(sin(radians(a)) * 0.043, 0.042 + cos(radians(a)) * 0.068, 0.030));
-    strap(foot, arch, arc.map(|a| vec3(sin(radians(a)), cos(radians(a)), 0.4)), 0.022, 0.005, "strap", #{});
-    buckle(foot, [s * 0.030, 0.094, 0.042], [s * 0.6, 0.7, 0.5], [0, 0.3, -1], 0.024, 0.026);
-    let a = h.joint("foot_" + side); o.add(foot, #{ at: [a.x, 0, a.z + 0.012], rot: rot(0, s * 9, 0) });
+    let foot = object("foot"); let up = HEEL();
+    // Height of the sole: flat under the toes, then up to the heel.
+    let sole = |z| 0.010 + (up + 0.006) * smoothstep(0.062, -0.030, z);
+    foot.mesh(blob([[[0, up + 0.058, -0.022], [0.034, 0.050, 0.038]], [[0, up + 0.040, 0.018], [0.031, 0.044, 0.050]], [[0, 0.062, 0.055], [0.034, 0.036, 0.046]], [[0, 0.042, 0.094], [0.037, 0.030, 0.044]], [[0, 0.036, 0.122], [0.029, 0.023, 0.028]], [[0, up + 0.105, -0.006], [0.036, 0.050, 0.040]]], 0.007, #{ smooth: 4, triangles: 1600 }), "boot", #{ color: |p, n| shade([1, 1, 1], if p.z > 0.092 { 0.8 } else { 1.0 }) });
+    // Sole: stations from heel to toe, [z, half width].
+    let rows = [[-0.064, 0.012], [-0.058, 0.024], [-0.040, 0.030], [-0.015, 0.029], [0.015, 0.028], [0.045, 0.034], [0.075, 0.040], [0.105, 0.039], [0.130, 0.029], [0.146, 0.016], [0.152, 0.004]];
+    let v = []; let f = []; for r in rows { let y = sole.call(r[0]); v += [vec3(-r[1], y - 0.010, r[0]), vec3(r[1], y - 0.010, r[0]), vec3(r[1], y + 0.012, r[0]), vec3(-r[1], y + 0.012, r[0])]; }
+    for k in 0..rows.len() - 1 { for i in 0..4 { let j = (i + 1) % 4; f.push([k * 4 + i, k * 4 + j, k * 4 + 4 + j, k * 4 + 4 + i]); } } f.push([3, 2, 1, 0]); let e = rows.len() * 4 - 4; f.push([e, e + 1, e + 2, e + 3]);
+    foot.raw(v, f, "boot", #{ color: [0.6, 0.6, 0.65] });
+    // Block heel, narrower at the ground.
+    let block = [[0.021, -0.058, -0.014, 0.0], [0.022, -0.060, -0.012, 0.030], [0.028, -0.064, -0.004, up + 0.004]].map(|q| [vec3(-q[0], q[3], q[1]), vec3(q[0], q[3], q[1]), vec3(q[0], q[3], q[2]), vec3(-q[0], q[3], q[2])]);
+    let v = block[0] + block[1] + block[2]; let f = [[0, 1, 2, 3], [11, 10, 9, 8]]; for k in 0..2 { for i in 0..4 { let j = (i + 1) % 4; f.push([k * 4 + j, k * 4 + i, k * 4 + 4 + i, k * 4 + 4 + j]); } }
+    foot.raw(v, f, "boot", #{ color: [0.6, 0.6, 0.65] });
+    let side_of = |d| rows.map(|r| vec3(d * (r[1] + 0.001), sole.call(r[0]) + 0.013, r[0]));
+    foot.tube(side_of.call(1) + reversed(side_of.call(-1)).extract(1), 0.0026, "ember", #{ segs: 5 });
+    let arc = linspace(-80, 80, 11); let arch = arc.map(|a| vec3(sin(radians(a)) * 0.038, up + 0.030 + cos(radians(a)) * 0.060, 0.030 - 0.014 * cos(radians(a))));
+    strap(foot, arch, arc.map(|a| vec3(sin(radians(a)), cos(radians(a)), 0.5)), 0.022, 0.005, "strap", #{});
+    buckle(foot, [s * 0.030, up + 0.074, 0.030], [s * 0.6, 0.6, 0.6], [0, 0.4, -1], 0.024, 0.026);
+    let a = h.joint("foot_" + side); o.add(foot, #{ at: [a.x, -up, a.z + 0.006], rot: rot(0, s * 9, 0) });
 }
 // Skin-tight gloves are the one garment cut straight from the body: fingers need no seams here.
 fn gloves(o, h, j) {
@@ -700,80 +731,119 @@ fn horns(o) {
 
 // ---------- Props ----------
 
+// Staff: steel shaft, ember chamber, wrapped grip and a forged head that holds a molten orb.
+// It stands on y = 0 and is 1.56 m tall.
 fn staff() {
-    let o = object("staff");
-    o.tube([[0, 0.10, 0], [0, 1.30, 0]], 0.0135, "horn", #{ segs: 14 });
-    o.lathe([[0, 0.0], [0.006, 0.03], [0.017, 0.085], [0.010, 0.105]], "horn", #{ segs: 6 });
-    o.box([0, 0.060, 0.012], [0.007, 0.028, 0.008], "ember", #{ rot: [0, 0, 45] });
-    for y in [0.115, 0.455, 0.645, 0.775, 1.315] {
-        o.lathe([[0.013, -0.024], [0.020, -0.020], [0.020, -0.010], [0.0165, -0.006], [0.0165, 0.006], [0.020, 0.010], [0.020, 0.020], [0.013, 0.024]].map(|q| [q[0], q[1] + y]), "gold", #{ segs: 16 });
+    let o = object("staff"); let rust = [0.95, 0.80, 0.72];
+    // Collar: stepped copper ring with a groove, at height y.
+    let ring = |y, r, h| o.lathe([[r * 0.80, y - h], [r * 1.02, y - h], [r * 1.12, y - h * 0.82], [r * 1.12, y - h * 0.42], [r * 0.98, y - h * 0.34], [r * 0.98, y + h * 0.34], [r * 1.12, y + h * 0.42], [r * 1.12, y + h * 0.82], [r * 1.02, y + h], [r * 0.80, y + h]], "copper", #{ segs: 24 });
+    o.lathe([[0.0, 0.0], [0.0085, 0.050], [0.0150, 0.092], [0.0110, 0.118]], "steel", #{ segs: 4 });
+    ring.call(0.130, 0.0165, 0.016);
+    o.lathe([[0.0125, 0.110], [0.0125, 0.470]], "steel", #{ segs: 8 });
+    o.lathe([[0.0125, 0.830], [0.0125, 1.250]], "steel", #{ segs: 8 });
+    // Molten inlay that winds up the shaft and breaks off.
+    for q in [[0.165, 0.445, 0.0], [0.165, 0.330, PI()], [0.850, 1.180, 0.6], [0.850, 1.040, 3.6]] {
+        let path = linspace(0, 1, 60).map(|t| { let a = q[2] + t * 5.0 + 0.30 * sin(t * 31.0); vec3(sin(a) * 0.0127, lerp(q[0], q[1], t), cos(a) * 0.0127) });
+        o.tube(path, linspace(0, 1, 60).map(|t| 0.0022 * (1.0 - t ** 3.0) * (0.75 + 0.35 * sin(t * 40.0)) + 0.0003), "ember", #{ segs: 5 });
     }
-    // Wrapped grip, and the chamber above it with crossed beams of light.
-    o.tube(linspace(0, 1, 90).map(|t| { let a = t * 9.0 * 2.0 * PI(); [cos(a) * 0.0145, lerp(0.485, 0.620, t), sin(a) * 0.0145] }), 0.0042, "strap", #{ segs: 5 });
-    o.lathe([[0.0, 0.660], [0.0215, 0.662], [0.0215, 0.758], [0.0, 0.760]], "horn", #{ segs: 24 });
-    for a in [0, 90, 180, 270] { for s in [-1, 1] {
-        let beam = linspace(-1, 1, 15).map(|t| { let q = radians(a + s * 34.0 * t); vec3(sin(q) * 0.0208, 0.710 + 0.046 * t, cos(q) * 0.0208) });
-wrap(o, beam, linspace(-1, 1, 15).map(|t| { let r = 0.0062 * (1.0 - abs(t)) + 0.0012; [r, r * 0.6] }), vec3(sin(radians(a)), 0, cos(radians(a))), "flame", #{ n: 8, colors: linspace(-1, 1, 15).map(|t| mix([1.0, 0.90, 0.55], [0.98, 0.42, 0.14], smoothstep(0.12, 0.85, abs(t)))) }); } }
-    // Lava veins.
-    for q in [[0.82, 1.00, 0.4], [1.02, 1.24, 2.0], [0.16, 0.40, 1.1], [0.88, 1.10, 3.4], [0.20, 0.36, 4.0]] {
-        let path = []; for k in 0..9 { let t = frac(k, 8); let a = q[2] + 0.55 * (if k % 2 == 0 { 1 } else { -1 }) * (0.4 + 0.6 * t) + 0.6; path.push([sin(a) * 0.0135, lerp(q[0], q[1], t), cos(a) * 0.0135]); }
-        o.tube(path, [0.0008, 0.002, 0.003, 0.0026, 0.0032, 0.0026, 0.003, 0.002, 0.0008], "ember", #{ segs: 5 });
+    // Grip: leather band wound over a core, between two collars.
+    ring.call(0.478, 0.0175, 0.014); ring.call(0.640, 0.0175, 0.014);
+    o.lathe([[0.0145, 0.480], [0.0145, 0.640]], "strap", #{ segs: 20, color: [0.55, 0.5, 0.5] });
+    let turns = 7.0; let path = linspace(0, 1, 140).map(|t| { let a = t * turns * 2.0 * PI(); vec3(cos(a) * 0.0155, lerp(0.497, 0.622, t), sin(a) * 0.0155) });
+    wrap(o, path, path.map(|p| [0.0020, 0.0078]), [0, 1, 0], "strap", #{ n: 8 });
+    // Ember chamber: a burning crystal inside a cage of four bars.
+    ring.call(0.668, 0.0215, 0.013); ring.call(0.812, 0.0215, 0.013);
+    o.lathe([[0.0, 0.676], [0.0100, 0.682], [0.0145, 0.720], [0.0110, 0.745], [0.0150, 0.772], [0.0090, 0.800], [0.0, 0.806]], "flame", #{ segs: 6, color: [1.0, 0.62, 0.22] });
+    for k in 0..4 { let a = PI() * (0.5 * k + 0.25); let q = |r, y| vec3(cos(a) * r, y, sin(a) * r);
+        o.tube([q.call(0.0205, 0.676), q.call(0.0245, 0.694), q.call(0.0245, 0.786), q.call(0.0205, 0.804)], 0.0034, "copper", #{ segs: 6 }); }
+    ring.call(1.110, 0.0160, 0.010);
+    // Head: hub with a star, six forged blades with a hot inner edge, the orb and its flame.
+    o.lathe([[0.0120, 1.225], [0.0210, 1.240], [0.0260, 1.268], [0.0200, 1.292], [0.0300, 1.306], [0.0330, 1.322], [0.0180, 1.334], [0.0, 1.336]], "steel", #{ segs: 24 });
+    ring.call(1.232, 0.0180, 0.010); ring.call(1.312, 0.0310, 0.008);
+    let star = []; for k in 0..8 { let r = if k % 2 == 1 { 0.0085 } else { 0.026 }; let a = PI() * k / 4.0; star.push([sin(a) * r, cos(a) * r]); }
+    for s in [0, 180] { o.plate(star, 0.007, "gold", #{ bevel: 0.0018, at: [0, 1.268, if s == 0 { 0.0270 } else { -0.0270 }], rot: [0, s, 0] }); }
+    let blade = [[0.022, 1.306], [0.052, 1.312], [0.086, 1.342], [0.128, 1.350], [0.097, 1.368], [0.106, 1.410], [0.098, 1.452], [0.070, 1.522], [0.076, 1.452], [0.078, 1.412], [0.066, 1.376], [0.044, 1.346], [0.020, 1.332]];
+    let heat = [[0.070, 1.520], [0.0755, 1.452], [0.0775, 1.412], [0.0655, 1.377], [0.0435, 1.347], [0.0400, 1.351], [0.0605, 1.382], [0.0715, 1.413], [0.0700, 1.452]];
+    let small = [[0.024, 1.312], [0.052, 1.318], [0.080, 1.340], [0.074, 1.384], [0.062, 1.356], [0.036, 1.338]];
+    for k in 0..6 { let turn = 60.0 * k;
+        o.plate(blade, 0.011, "steel", #{ bevel: 0.0035, rot: [0, turn, 0], color: rust }); o.plate(heat, 0.0065, "flame", #{ rot: [0, turn, 0], color: [1.0, 0.45, 0.14] });
+        o.plate(small, 0.007, "copper", #{ bevel: 0.0022, rot: [0, turn + 30.0, 0] }); }
+    // Molten orb under a broken crust: each plate of the shell floats a little off the core.
+    let c = vec3(0, 1.402, 0); o.mesh(icosphere(0.0340, 3, 0xffffff), "flame", #{ at: c, color: [1.0, 0.66, 0.24] });
+    let g = 2.39996; for k in 0..26 {
+        let y = 1.0 - (k + 0.5) / 13.0; let r = (1.0 - y * y) ** 0.5; let n = vec3(cos(g * k) * r, y, sin(g * k) * r); let e = [];
+        for q in 0..6 { let a = PI() * q / 3.0 + 0.5 * sin(k * 7.3 + q * 2.1); let d = 0.0098 + 0.0022 * sin(k * 3.1 + q * 4.7); e.push([cos(a) * d, sin(a) * d]); }
+        o.plate(e, 0.006, "horn", #{ bevel: 0.0018, at: c + n * 0.0350, rot: aim([0, 1, 0], n) });
     }
-    // Crown: four fins and a square ring hold the orb, four bent horns stand outside.
-    let bronze = |p, n| mix([0.34, 0.21, 0.22], [0.78, 0.45, 0.30], smoothstep(1.40, 1.450, p.y));
-    o.lathe([[0.013, 1.334], [0.020, 1.342], [0.026, 1.362], [0.017, 1.372], [0.0, 1.374]], "hide", #{ segs: 16, color: [0.30, 0.19, 0.20] });
-    o.mesh(icosphere(0.034, 3, 0xffffff), "flame", #{ at: [0, 1.408, 0], color: |p, n| mix([1, 0.66, 0.25], [1, 0.93, 0.62], smoothstep(1.375, 1.425, p.y)) });
-    for k in 0..4 {
-        let a = PI() * (0.5 * k + 0.25); let q = |r, y| vec3(cos(a) * r, y, sin(a) * r); let out = vec3(cos(a), 0, sin(a));
-        let fin = catmull_rom([q.call(0.016, 1.332), q.call(0.028, 1.362), q.call(0.044, 1.394), q.call(0.047, 1.408), q.call(0.040, 1.456)], 5);
-        wrap(o, fin, linspace(0, 1, fin.len()).map(|t| [0.0008 + interp(t, [0, 0.4, 0.72, 1], [0.0060, 0.0065, 0.0100, 0.0]), 0.0008 + 0.0048 * (1.0 - t ** 3.0)]), out, "hide", #{ n: 8, colors: fin.map(|p| bronze.call(p, ())) });
-        let b = a + 0.5 * PI(); o.tube([q.call(0.0455, 1.405), vec3(cos(b) * 0.0455, 1.405, sin(b) * 0.0455)], 0.0056, "hide", #{ segs: 6, color: [0.36, 0.22, 0.22] });
-        let c = PI() * 0.5 * k; let r = |d, y| vec3(cos(c) * d, y, sin(c) * d); let side = vec3(cos(c), 0, sin(c));
-        for path in [[r.call(0.024, 1.352), r.call(0.046, 1.368), r.call(0.072, 1.396), r.call(0.066, 1.418), r.call(0.075, 1.448)], [r.call(0.036, 1.408), r.call(0.054, 1.403), r.call(0.071, 1.396)], [r.call(0.040, 1.362), r.call(0.046, 1.350), r.call(0.043, 1.341), r.call(0.050, 1.330)]] {
-            let p = catmull_rom(path, 5); let big = if path.len() == 5 { 0.0062 } else { 0.0042 };
-            wrap(o, p, linspace(0, 1, p.len()).map(|t| [big * (1.0 - 0.95 * t ** 3.0), big * 0.8 * (1.0 - 0.95 * t ** 3.0)]), cross(side, vec3(0, 1, 0)), "hide", #{ n: 8, colors: p.map(|x| bronze.call(x, ())) }); }
-    }
-    o.finish(#{ ao: 0.4, ao_distance: 0.08, sharp_angle: 40 })
+    // Ring that floats around the orb, in three arcs.
+    for k in 0..3 { let arc = linspace(8, 104, 22).map(|d| { let a = radians(d + 120 * k); c + vec3(cos(a) * 0.056, sin(a) * 0.012, sin(a) * 0.056) });
+        o.tube(arc, linspace(-1, 1, 22).map(|t| 0.0030 * (1.0 - t ** 6.0) + 0.0004), "gold", #{ segs: 6 }); }
+    tongues(o, c + vec3(0, 0.026, 0), 0.105, 5);
+    o.finish(#{ ao: 0.35, ao_distance: 0.03, sharp_angle: 40 });
+    o
 }
-// Stylized flame: twisted teardrops, dark shell to bright heart.
-// Flame traced from the concept in pixels: three layers, each a run of curves between tips.
-fn fire(at, size) {
-    let o = object("fire");
-    let layers = [
-        [[[1110, 885], [1010, 850], [940, 770], [915, 670], [945, 590], [985, 500]], [[985, 500], [1015, 545], [1060, 530], [1068, 470], [1035, 420]], [[1035, 420], [1005, 385], [1020, 290], [1112, 200]], [[1112, 200], [1090, 280], [1125, 360], [1178, 402], [1212, 382]], [[1212, 382], [1252, 440], [1250, 520], [1212, 570], [1232, 632], [1275, 572]], [[1275, 572], [1302, 660], [1290, 750], [1225, 840], [1110, 885]]],
-        [[[1110, 872], [1015, 832], [970, 745], [985, 665], [1060, 590], [1118, 500], [1105, 400]], [[1105, 400], [1165, 470], [1172, 545], [1152, 610], [1195, 680], [1232, 655]], [[1232, 655], [1240, 760], [1200, 830], [1110, 872]]],
-        [[[1110, 850], [1040, 805], [1015, 705]], [[1015, 705], [1050, 740], [1080, 720], [1082, 650], [1125, 572]], [[1125, 572], [1150, 650], [1160, 705], [1185, 720], [1215, 688]], [[1215, 688], [1212, 780], [1170, 835], [1110, 850]]]];
-    let sparks = [[[[1140, 60], [1125, 130], [1160, 236]], [[1160, 236], [1200, 160], [1140, 60]]], [[[935, 425], [895, 470], [935, 532]], [[935, 532], [960, 480], [935, 425]]]];
-    let shape = |curves| { let r = []; for c in curves { let p = catmull_rom(c.map(|q| vec3((q[0] - 1110) / 685.0, (885 - q[1]) / 685.0, 0)), 5); for k in 0..p.len() - 1 { r.push([p[k].x, p[k].y]); } } r };
-    let paint = [[0.97, 0.36, 0.14], [1.0, 0.62, 0.22], [1.0, 0.90, 0.52]];
-    for k in 0..3 { o.plate(shape.call(layers[k]), 0.10 + 0.05 * k, "flame", #{ bevel: 0.02, color: paint[k] }); }
-    for q in sparks { o.plate(shape.call(q), 0.06, "flame", #{ bevel: 0.01, color: paint[0] }); }
-    let out = object("flame"); out.add(o, #{ at: at, scale: size }); out
+// One tongue of fire: a drop that starts thin, swells and trails off along a curve.
+fn tongue(o, path, width, low, high) {
+    let p = catmull_rom(path, 8); let n = p.len() - 1.0; let rows = []; let colors = [];
+    let r = []; for i in 0..p.len() { let t = i / n; r.push(width * (sin(PI() * t ** 0.62) ** 0.85) * (1.0 - 0.35 * t) + 0.0004); colors.push(mix(low, high, smoothstep(0.15, 0.95, t))); }
+    wrap(o, p, r.map(|w| [w, w * 0.85]), [0.3, 0, 1], "flame", #{ n: 12, colors: colors });
 }
+// Fire in the round: a pale heart, tongues that wind around it and drops that break away.
+fn tongues(o, at, h, count) {
+    let pale = [1.0, 0.90, 0.55]; let gold = [1.0, 0.60, 0.16]; let red = [0.95, 0.20, 0.07];
+    tongue(o, [at, at + vec3(0.02, 0.24, 0.05) * h, at + vec3(-0.06, 0.58, 0.03) * h, at + vec3(0.08, 1.02, 0) * h], h * 0.21, pale, gold);
+    for k in 0..count {
+        let a = 2.39996 * k + 0.7; let tall = 0.80 + 0.50 * abs(sin(k * 2.3 + 1.0)); let r = h * (0.15 + 0.05 * sin(k * 3.7));
+        let q = |t, d| { let b = a + t * 1.7; at + vec3(cos(b) * d, t * tall * h, sin(b) * d) };
+        // Tongues in front stay low, so the heart shows.
+        if sin(a) > 0.25 { tall *= 0.62; }
+        tongue(o, [at + vec3(0, -0.02, 0) * h, q.call(0.18, r * 1.25), q.call(0.48, r * 1.45), q.call(0.76, r * 0.80), q.call(1.0, r * 1.35)], h * (0.120 - 0.006 * k), gold, red);
+    }
+    for k in 0..count { let a = 1.9 * k + 0.4; let p = at + vec3(cos(a) * h * 0.24, h * (0.92 + 0.13 * k), sin(a) * h * 0.18); let d = h * (0.050 - 0.006 * k);
+        tongue(o, [p, p + vec3(0.3, 1.2, 0) * d, p + vec3(-0.2, 2.6, 0) * d], d * 0.75, [1.0, 0.55, 0.16], red); }
+}
+fn fire(at, size) { let o = object("fire"); tongues(o, at, size, 9); o }
 
-fn build() {
+fn build() { dressed(false).list }
+fn dressed(casting) {
     random_seed(11);
-    let h = body(); let j = limb(h);
+    let h = body(if casting { CASTING() } else { SHEET() }); let j = limb(h);
     let b = object("body"); skin(b, h, j);
     // Inner layers first: the ones above rest on them.
-    let c = object("outfit");
+    let c = object("outfit"); let t = object("tails");
     let w = corset(h, j).worn; wear_corset(c, w, j);
     let k = collar(h, j).worn; wear_collar(c, k, h, j);
-    let m = scarf(h, j, [w, k]).worn; let f = tails(h, j, []).worn; wear_tails(c, f); wear_scarf(c, m, swag(h, j, [k, m, f]).worn, h);
+    let m = scarf(h, j, [w, k]).worn; let cape = tails(h, j, []); let f = cape.worn; wear_tails(t, f); wear_scarf(c, m, swag(h, j, [k, m, f]).worn, h);
     wear_trousers(c, trousers(h, j).worn, h, j);
     wear_boots(c, boot_shafts(h, j).worn, h, j);
     wear_sleeves(c, sleeves(h, j).worn, j); wear_cuffs(c, cuffs(h, j).worn);
-    wear_sash(c, sash(h, j).worn);
+    let hip = object("sash"); let cloth = sash(h, j).worn; wear_sash(hip, cloth); hip.finish(#{ sharp_angle: 75 });
     gloves(c, h, j); belts(c, h, j);
-    let head = object("head"); face(head, head_shape()); hair(head); horns(head);
-    let at = h.joint("head");
-    at = vec3(0, 1.420 + 0.1085, at.z - 0.008);
-    b.add(head, #{ at: at }); neck(b, h, at);
-    b.finish(#{ ao: 0.25, ao_distance: 0.03, sharp_angle: 80 });
-    c.finish(#{ ao: 0.35, ao_distance: 0.06, sharp_angle: 75 });
-    let s = staff(); s.place([0.70, 0, 0.02]);
-    let palm = h.joint("middle_01_l");
-    [b, c, s, fire(palm + vec3(0.0, 0.050, 0.02), 0.165)]
+    let head = object("head"); face(head, head_shape()); horns(head); let locks = object("hair"); hair(locks);
+    let at = h.joint("head"); at = vec3(0, 1.420 + 0.1085, at.z - 0.008); neck(b, h, at);
+    b.finish(#{ ao: 0.25, ao_distance: 0.03, sharp_angle: 80 }); c.finish(#{ ao: 0.35, ao_distance: 0.06, sharp_angle: 75 }); t.finish(#{ sharp_angle: 75 });
+    head.finish(#{ ao: 0.25, ao_distance: 0.03, sharp_angle: 80 }); locks.finish(#{ ao: 0.25, ao_distance: 0.03, sharp_angle: 80 });
+    let up = vec3(0, HEEL(), 0); for o in [b, c, t, hip] { o.place(up); } head.place(at + up); locks.place(at + up);
+    let s = object("staff"); if casting { let g = grip_point(h); s.add(staff(), #{ at: g.at - g.up * 0.560 + up, rot: aim(g.up, [0, 0, 1]) }); } else { s.add(staff(), #{ at: [0.70, 0, 0.02] }); }
+    let palm = h.joint("middle_01_l") + vec3(0.0, 0.055, 0.02) + up;
+    #{ body: h, list: [b, c, t, hip, head, locks, s, fire(palm, 0.170)], palm: palm, head: at + up, tails: cape.lines.map(|l| l.map(|p| p + up)), sash: [-0.01, -0.10, -0.19, -0.28, -0.35].map(|y| cloth.at("sash", 0.09, y, 0).point + up) }
+}
+// Middle of the closed right hand and the direction of what it holds.
+fn grip_point(h) {
+    let g = GRIP(); let w = h.joint("hand_r"); let k = h.joint("middle_01_r");
+    #{ at: lerp(w, k, 0.96) + g.palm * 0.030, up: normalize(vec3(0.03, 1, 0.05)) }
+}
+
+// The dressed mage on bones: hair, tails, sash and flame swing. `more` adds things of a scene,
+// `hold`, `free` and `loose` say how those move (docs/stage.md).
+fn puppet_of(m, more, hold, free, loose, materials) {
+    let lock = |name, points, stiff| #{ name: name, from: "head", path: points.map(|p| m.head + vec3(p[0], p[1], p[2])), stiff: stiff, drag: 5, hang: 0.25, wind: 0.8 };
+    let hair = [lock.call("lock_l", [[0.080, 0.045, 0.015], [0.108, -0.020, 0.015], [0.120, -0.085, 0.015], [0.118, -0.150, 0.015]], 150), lock.call("lock_r", [[-0.080, 0.045, 0.015], [-0.108, -0.020, 0.015], [-0.120, -0.085, 0.015], [-0.118, -0.150, 0.015]], 150),
+        lock.call("lock_b", [[0, 0.050, -0.085], [0, -0.020, -0.120], [0, -0.085, -0.125], [0, -0.150, -0.110]], 130), lock.call("fringe", [[0, 0.085, 0.075], [0, 0.040, 0.100], [0, -0.010, 0.105]], 420)];
+    let tails = [["tail_l", 0], ["tail_r", 1]].map(|q| #{ name: q[0], from: "spine_03", path: m.tails[q[1]], stiff: 60, drag: 6.5, hang: 0.85, wind: 1.0 });
+    m.body.puppet(m.list + more, #{ materials: materials, lift: [0, HEEL(), 0], hold: #{ staff: "hand_r", head: "head" } + hold, free: free,
+        loose: #{ hair: hair, tails: tails, sash: [#{ name: "sash", from: "pelvis", path: m.sash, stiff: 80, drag: 6, hang: 0.9, wind: 0.6 }],
+            fire: [#{ name: "fire", from: "hand_l", path: [0.0, 0.05, 0.10, 0.16, 0.22].map(|y| m.palm + vec3(0, y, 0)), stiff: 150, drag: 6, hang: 1.0, wind: 0.8 }] } + loose })
 }
 
 // ---------- Shared geometry helpers ----------

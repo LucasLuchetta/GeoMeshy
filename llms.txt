@@ -28,6 +28,7 @@ and JSON measurements, critique the result, then fix one issue at a time.
 - [Surface refinement](docs/mesh-modifiers.md#surface-refinement-engine): refine_surface, remove_spikes, normal_polish, adaptive_polish, multiscale_polish
 - [Mesh repair](docs/mesh-modifiers.md#mesh-repair-engine): repair_audit, sanitize_mesh, self_intersections, fill_small_holes
 - [Human base](docs/human.md): posed adult body and clothes cut to fit it
+- [Stage](docs/stage.md): finished anime pictures and trailers with `geomeshy stage` and `geomeshy film`
 - [Sewing](docs/sewing.md): clothes from flat patterns, and the method from concept sheet to character
 - [Anatomical skeleton graph](docs/skeleton-graph.md): continuous body and hand geometry
 - [Cloth and strands](docs/mesh-modifiers.md#position-based-cloth-draping), [animation](docs/mesh-modifiers.md#procedural-animation-and-inverse-kinematics), [volumetric CSG](docs/mesh-modifiers.md#approximate-mesh-csg-and-volumetric-reconstruction)

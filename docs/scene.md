@@ -1,5 +1,7 @@
 # Scenes: `const SCENE`
 
+For an anime character at night with reflections and glow, see [`STAGE`](stage.md).
+
 `geomeshy beauty model.rhai -o out.png` draws a finished picture when the model
 declares `SCENE`. It needs Chrome or Edge, not Blender. `--device gpu` uses the
 graphics card; the default `cpu` is slower and does not depend on it.

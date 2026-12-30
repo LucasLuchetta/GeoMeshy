@@ -1,6 +1,8 @@
 //! Anatomy-independent rigid bone hierarchy and four-influence skinning.
 //! Rest axes are world-aligned; pose rotations are local relative to the parent.
 mod animation;
+mod motion;
+pub use motion::{Chain,Foot,Moment};
 pub use animation::{AnimationClip,Interpolation,IkResult};
 use std::collections::{BTreeMap,BTreeSet};
 use std::sync::Arc;
@@ -121,10 +123,11 @@ impl Influence{
 }
 #[derive(Clone,Debug)]
 pub struct Skin{
-    mesh:Arc<Mesh>,rig:Arc<Rig>,weights:Arc<Vec<Influence>>,
+    mesh:Arc<Mesh>,rig:Arc<Rig>,weights:Arc<Vec<Influence>>,chains:Arc<Vec<Chain>>,
 }
 fn validate_mesh(m:&Mesh)->Result<(),String>{
-    crate::deform::check_input(m)?;
+    // Whole dressed characters with their place, not only bodies.
+    crate::deform::check_sized(m,1_000_000)?;
     if m.v.iter().any(|&p|!finite(p)){return Err("skin: invalid vertex position".into());}
     Ok(())
 }
@@ -137,12 +140,29 @@ impl Skin{
     pub fn mesh(&self)->&Mesh{&self.mesh}
     pub fn rig(&self)->&Rig{&self.rig}
     pub fn weights(&self)->&[Influence]{&self.weights}
+    /// Loose parts that `perform` swings.
+    pub fn with_chains(mut self,chains:Vec<Chain>)->Self{self.chains=Arc::new(chains);self}
+    /// Posed vertices only, for pictures: linear, split over threads, without mesh checks.
+    pub fn posed(&self,pose:&Pose)->Result<Vec<Vec3>,String>{
+        if *self.rig!=pose.rig{return Err("skin: pose hierarchy differs from binding".into());}
+        let transforms=pose.skin_transforms();
+        let threads=std::thread::available_parallelism().map_or(1,|x|x.get());
+        let part=self.mesh.v.len().div_ceil(threads).max(1);
+        let mut out=self.mesh.v.clone();
+        std::thread::scope(|s|for (v,w) in out.chunks_mut(part).zip(self.weights.chunks(part)){
+            let transforms=&transforms;
+            s.spawn(move||for (p,w) in v.iter_mut().zip(w){
+                *p=w.iter().fold(Vec3::ZERO,|sum,(j,k)|sum+transforms[j].apply(*p)*k);
+            });
+        });
+        Ok(out)
+    }
     pub fn new(mesh:&Mesh,rig:&Rig,weights:&[Influence])->Result<Self,String>{
         validate_mesh(mesh)?;
         if rig.bones.is_empty()||weights.len()!=mesh.v.len(){return Err("skin: empty rig or mismatched vertex weights".into());}
         let weights=weights.iter().map(|w|Influence::normalized(
             w.joints.iter().zip(&w.weights).map(|(&j,&w)|(j as usize,w)),rig.bones.len())).collect::<Result<Vec<_>,_>>()?;
-        Ok(Self{mesh:Arc::new(mesh.clone()),rig:Arc::new(rig.clone()),weights:Arc::new(weights)})
+        Ok(Self{mesh:Arc::new(mesh.clone()),rig:Arc::new(rig.clone()),weights:Arc::new(weights),chains:Default::default()})
     }
     /// Inverse-distance-to-segment weights. Radius regularizes the distance,
     /// power controls localization. No visibility or inside/outside test.
@@ -188,7 +208,7 @@ impl Skin{
             }
             w=next;
         }
-        Ok(Self{mesh:self.mesh.clone(),rig:self.rig.clone(),weights:Arc::new(w)})
+        Ok(Self{mesh:self.mesh.clone(),rig:self.rig.clone(),weights:Arc::new(w),chains:Default::default()})
     }
     /// Transfer weights from this rest mesh onto another rest mesh using
     /// nearest triangle and its barycentric coordinates.

@@ -48,10 +48,12 @@ pub struct Options {
     /// stretches between them; feet, hands and head keep their size.
     pub levels: BTreeMap<String, f64>,
     /// Silhouette of the trunk as measured on a drawing: height, width and depth in meters,
-    /// 0 to keep one. Applied after `height`; arms and legs follow.
-    pub trunk: Vec<[f64; 3]>,
-    /// The same for one leg.
-    pub leg: Vec<[f64; 3]>,
+    /// 0 to keep one, then how far the center moves out (legs only) and forward. Applied after
+    /// `height`; arms and legs follow.
+    pub trunk: Vec<[f64; 5]>,
+    /// The same for one leg. Moving the center makes the line of the leg: thigh forward and
+    /// calf back give the S of a leg seen from the side.
+    pub leg: Vec<[f64; 5]>,
     /// Applied in order; several turns of one bone add up.
     pub pose: Vec<(String, Turn)>,
 }
@@ -202,21 +204,24 @@ fn monotone(rows: &[(f64, f64)]) -> impl Fn(f64) -> f64 + '_ {
     }
 }
 
-/// Scale of a silhouette at each height, from the measured body to the asked widths.
-struct Fit(Vec<(f64, f64, f64, f64)>);
+/// Change of a silhouette at each height: width and depth scale, middle depth, center moves.
+struct Fit(Vec<(f64, [f64; 5])>);
 
 impl Fit {
     fn new(
         name: &str,
-        rows: &[[f64; 3]],
+        rows: &[[f64; 5]],
         p: &[Vec3],
         inside: impl Fn(usize) -> bool,
         axis: impl Fn(f64) -> Vec3,
     ) -> Result<Fit> {
         let mut out = Vec::new();
-        for &[y, width, depth] in rows {
+        for &[y, width, depth, side, front] in rows {
             if ![y, width, depth].iter().all(|x| x.is_finite() && *x >= 0.0) {
-                return Err(format!("human: {name} rows are [height, width, depth] in meters"));
+                return Err(format!("human: {name} rows are [height, width, depth, out, forward] in meters"));
+            }
+            if ![side, front].iter().all(|x| x.abs() <= 0.1) {
+                return Err(format!("human: {name} can move its center up to 0.1 m"));
             }
             let (mut half, mut z) = (0.0f64, (f64::MAX, f64::MIN));
             for t in Body::skin_faces().iter().filter(|t| t.iter().all(|&i| inside(i as usize))) {
@@ -241,7 +246,7 @@ impl Fit {
                     z.1 - z.0
                 ));
             }
-            out.push((y, sx, sz, 0.5 * (z.0 + z.1)));
+            out.push((y, [sx, sz, 0.5 * (z.0 + z.1), side, front]));
         }
         out.sort_by(|a, b| a.0.total_cmp(&b.0));
         if out.windows(2).any(|w| w[1].0 - w[0].0 < 1e-6) {
@@ -250,31 +255,36 @@ impl Fit {
         Ok(Fit(out))
     }
 
-    fn apply(&self, q: Vec3, axis: Vec3) -> Vec3 {
+    /// Values at a height, on a cubic through the rows, so the outline has no corners.
+    fn at(&self, y: f64) -> [f64; 5] {
         let r = &self.0;
-        let i = r.partition_point(|x| x.0 <= q.y);
-        let (sx, sz, mid) = if i == 0 {
-            (r[0].1, r[0].2, r[0].3)
-        } else if i == r.len() {
-            (r[i - 1].1, r[i - 1].2, r[i - 1].3)
-        } else {
-            // Cubic through the rows, so the outline has no corners.
-            let at = |k: isize| r[(i as isize + k).clamp(0, r.len() as isize - 1) as usize];
-            let (a, b, c, d) = (at(-2), at(-1), at(0), at(1));
-            let h = c.0 - b.0;
-            let t = (q.y - b.0) / h;
-            let blend = |f: fn(&(f64, f64, f64, f64)) -> f64| {
-                let slope = |lo: &(f64, f64, f64, f64), hi: &(f64, f64, f64, f64)| {
-                    if hi.0 > lo.0 { (f(hi) - f(lo)) / (hi.0 - lo.0) * h } else { 0.0 }
-                };
-                let (m0, m1) = (slope(&a, &c), slope(&b, &d));
-                let (t2, t3) = (t * t, t * t * t);
-                f(&b) * (2.0 * t3 - 3.0 * t2 + 1.0) + m0 * (t3 - 2.0 * t2 + t)
-                    + f(&c) * (3.0 * t2 - 2.0 * t3) + m1 * (t3 - t2)
+        let i = r.partition_point(|x| x.0 <= y);
+        if i == 0 || i == r.len() {
+            return r[i.saturating_sub(1)].1;
+        }
+        let row = |k: isize| r[(i as isize + k).clamp(0, r.len() as isize - 1) as usize];
+        let (a, b, c, d) = (row(-2), row(-1), row(0), row(1));
+        let h = c.0 - b.0;
+        let t = (y - b.0) / h;
+        let (t2, t3) = (t * t, t * t * t);
+        std::array::from_fn(|k| {
+            let slope = |lo: &(f64, [f64; 5]), hi: &(f64, [f64; 5])| {
+                if hi.0 > lo.0 { (hi.1[k] - lo.1[k]) / (hi.0 - lo.0) * h } else { 0.0 }
             };
-            (blend(|x| x.1), blend(|x| x.2), blend(|x| x.3))
-        };
-        Vec3::new(axis.x + (q.x - axis.x) * sx, q.y, mid + (q.z - mid) * sz)
+            b.1[k] * (2.0 * t3 - 3.0 * t2 + 1.0) + slope(&a, &c) * (t3 - 2.0 * t2 + t)
+                + c.1[k] * (3.0 * t2 - 2.0 * t3) + slope(&b, &d) * (t3 - t2)
+        })
+    }
+
+    /// Move of the center at a height; `side` is 1 on the left, -1 on the right, 0 on the trunk.
+    fn shift(&self, y: f64, side: f64) -> Vec3 {
+        let f = self.at(y);
+        Vec3::new(side * f[3], 0.0, f[4])
+    }
+
+    fn apply(&self, q: Vec3, axis: Vec3, side: f64) -> Vec3 {
+        let [sx, sz, mid, _, _] = self.at(q.y);
+        Vec3::new(axis.x + (q.x - axis.x) * sx, q.y, mid + (q.z - mid) * sz) + self.shift(q.y, side)
     }
 }
 
@@ -441,11 +451,11 @@ impl Human {
             }
             let fit = Fit::new("trunk", &o.trunk, &p[..n], |i| arm(i) < 0.5, |_| Vec3::ZERO)?;
             // Arms move with the shoulder and legs with the hip; both keep their size.
-            let shift = |b: &str| Ok::<_, String>(p[n + 2 * bone(b)?]).map(|q| fit.apply(q, Vec3::ZERO) - q);
+            let shift = |b: &str| Ok::<_, String>(p[n + 2 * bone(b)?]).map(|q| fit.apply(q, Vec3::ZERO, 0.0) - q);
             let (arm_moves, leg_moves) = ([shift("upperarm_l")?, shift("upperarm_r")?], [shift("thigh_l")?, shift("thigh_r")?]);
             for (i, q) in p.iter_mut().enumerate() {
                 let below = leg_moves[(q.x < 0.0) as usize];
-                let own = below + (fit.apply(*q, Vec3::ZERO) - *q - below) * above(q.y);
+                let own = below + (fit.apply(*q, Vec3::ZERO, 0.0) - *q - below) * above(q.y);
                 let mut d = own * (1.0 - arms.iter().map(|s| share(s, i)).sum::<f64>()).max(0.0);
                 for (set, m) in arms.iter().zip(&arm_moves) {
                     d += *m * share(set, i);
@@ -454,7 +464,7 @@ impl Human {
             }
         }
         if !o.leg.is_empty() {
-            for (set, side) in limbs.iter().zip(["l", "r"]) {
+            for (set, (side, sign)) in limbs.iter().zip([("l", 1.0), ("r", -1.0)]) {
                 let at = |b: &str| Ok::<_, String>(p[n + 2 * bone(&format!("{b}_{side}"))?]);
                 let (hip, knee, ankle) = (at("thigh")?, at("calf")?, at("foot")?);
                 let axis = move |y: f64| {
@@ -463,9 +473,10 @@ impl Human {
                     a + (b - a) * t
                 };
                 let fit = Fit::new("leg", &o.leg, &p[..n], |i| share(set, i) > 0.5, axis)?;
-                for (i, q) in p.iter_mut().enumerate().take(n) {
-                    let c = axis(q.y);
-                    *q += (fit.apply(*q, c) - *q) * share(set, i) * (1.0 - above(q.y));
+                for (i, q) in p.iter_mut().enumerate() {
+                    // Bones follow the center line and keep to it.
+                    let d = if i < n { fit.apply(*q, axis(q.y), sign) - *q } else { fit.shift(q.y, sign) };
+                    *q += d * share(set, i) * (1.0 - above(q.y));
                 }
             }
         }
@@ -883,6 +894,47 @@ impl Body {
             });
         }
         Ok(out)
+    }
+
+    /// Skeleton of the posed body under a `root` bone on the floor, moved up by `lift`.
+    pub fn posed_rig(&self, lift: Vec3) -> Result<Rig> {
+        let b = base();
+        let mut rig = Rig::new();
+        rig.add("root", None, Vec3::ZERO, Vec3::Y * 0.1)?;
+        for (i, bone) in b.bones.iter().enumerate() {
+            let parent = bone.parent.map_or("root", |q| b.bones[q].name.as_str());
+            rig.add(&bone.name, Some(parent), self.bones[i].0 + lift, self.bones[i].1 + lift)?;
+        }
+        Ok(rig)
+    }
+
+    /// Bones of the closest skin for points around the posed body, for a rig of `posed_rig`.
+    pub fn follow(&self, points: &[Vec3]) -> Result<Vec<Vec<(usize, f64)>>> {
+        let skin = Mesh::new(self.posed.clone(), Self::skin_faces().to_vec(), [1.0; 3]);
+        let index = Bvh::new(&skin)?;
+        let threads = std::thread::available_parallelism().map_or(1, |x| x.get());
+        let one = |p: &Vec3| -> Result<Vec<(usize, f64)>> {
+            let hit = index.nearest(*p, 10.0)?.ok_or("human: the point is too far from the body")?;
+            let t = Self::skin_faces()[hit.face].map(|i| i as usize);
+            let [a, b, c] = t.map(|i| self.posed[i]);
+            let n = (b - a).cross(c - a);
+            let area = n.dot(n).max(1e-30);
+            let u = ((c - b).cross(hit.point - b).dot(n) / area).clamp(0.0, 1.0);
+            let v = ((a - c).cross(hit.point - c).dot(n) / area).clamp(0.0, 1.0);
+            let w = [u, v, (1.0 - u - v).max(0.0)];
+            Ok(t.iter().zip(w).flat_map(|(&i, k)| base().weights[i].iter().map(move |x| (x.0 + 1, x.1 * k))).collect())
+        };
+        std::thread::scope(|s| {
+            let jobs: Vec<_> = points
+                .chunks(points.len().div_ceil(threads).max(1))
+                .map(|part| s.spawn(move || part.iter().map(one).collect::<Result<Vec<_>>>()))
+                .collect();
+            let mut out = Vec::with_capacity(points.len());
+            for j in jobs {
+                out.extend(j.join().expect("follow worker")?);
+            }
+            Ok(out)
+        })
     }
 
     /// Rest skin bound to its 52 bones, ready for poses, clips and `geomeshy skin`.
