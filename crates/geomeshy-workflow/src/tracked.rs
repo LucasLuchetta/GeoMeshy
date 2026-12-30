@@ -447,7 +447,7 @@ fn build() {
         let paths: Vec<_> = version["imports"].as_array().unwrap().iter().map(|i| i["path"].as_str().unwrap()).collect();
         assert_eq!(paths, ["models/base.rhai", "models/deep.rhai", "models/shape.rhai"]);
         for (mode, width) in [(0.0, 1.0), (1.0, 2.0), (-1.0, 3.0)] {
-            let s = unpack(&store, &version, &[("MODE".into(), mode)], None, &at.0.join("replay")).unwrap();
+            let s = unpack(&store, &version, Edits { values: &[("MODE".into(), mode)], ..Default::default() }, &at.0.join("replay")).unwrap();
             let size = check::report(&geometry(&s).unwrap().mesh, None).unwrap()["size_m"].clone();
             assert!((size["width"].as_f64().unwrap() - width).abs() < 1e-4, "MODE {mode}: {size}");
         }
