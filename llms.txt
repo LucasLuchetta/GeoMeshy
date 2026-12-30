@@ -45,8 +45,7 @@ Read the tool map to distinguish main features from unmerged PRs. Never assume p
 - [examples/from_reference/lesson.rhai](examples/from_reference/lesson.rhai): small complete character, one part for each technique
 - [examples/ember_mage/](examples/ember_mage/): the same method taken to the end, with a trailer
 - [examples/game_assets/](examples/game_assets/): airship, rock and baked shield with named materials ([guide](docs/game-assets.md))
-- [examples/paladin/paladin.rhai](examples/paladin/paladin.rhai): armored hero
-- [examples/paladin/equipment.rhai](examples/paladin/equipment.rhai): sword, shield, banner
+- [examples/paladin/iter_02_paladin.rhai](examples/paladin/iter_02_paladin.rhai): armored knight with sword, shield and banner
 - [examples/crab/](examples/crab/): four iterative mechanical-creature models
 - [examples/animals/](examples/animals/): fox, owl, turtle and frog
 - [examples/guardian/guardiao.rhai](examples/guardian/guardiao.rhai): organic creature

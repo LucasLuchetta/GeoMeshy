@@ -35,8 +35,6 @@ g.build(#{ sides: 14, samples: 6, interpolation: "catmull_rom", joints: true, co
 
 The graph is split into limbs at endpoints and branch points (degree != 2). Each limb is swept with an elliptical section whose radius, width and depth are interpolated between nodes. Limbs are named `limb:<first>-<last>`, joint blobs `joint:<node>`, so `layer()` and `paint` can address them. Validation errors name the node (unknown node, duplicate name, radius <= 0, coincident nodes).
 
-Example: [examples/skeleton/arm_and_hand.rhai](../examples/skeleton/arm_and_hand.rhai).
-
 ## Known limits (next PRs)
 
 - The original `build()` limbs overlap at branch points (hidden by joint blobs); there is no automatic seam reconstruction at graph junctions. Generic equal-size boundary bridging is available separately. `loft` already returns per-ring vertex indices in Rust (`Lofted.rings`) for that stage.
@@ -74,14 +72,12 @@ g.skin_wrap(#{resolution: 0.025, smoothness: 0.025, samples: 3,
 - `g.skin_field(options)`: returns the reusable SDF for subsequent SDF operations;
   mesh-only options are ignored by this method.
 
-An opt-in high-quality example is [organic_humanoid_hq.rhai](../examples/skeleton/organic_humanoid_hq.rhai).
-
-Example: [organic_humanoid.rhai](../examples/skeleton/organic_humanoid.rhai).
-This is an anatomy blockout, not a finished character. Features smaller than
+Use it for branching organic shapes: roots, coral, antlers, simple creatures. For a person start from
+the [human base](human.md). Features smaller than
 the grid spacing may disappear, nearby limbs can fuse, orientation uses a
 front-axis reference (not a fully transported cross-section), and the approximate
 field does not guarantee manifoldness for arbitrary inputs. No quad remeshing, automatic graph-junction stitching, skin weights, UVs or rig export are provided yet.
 
 ## Low-poly budget experiment
 
-[organic_humanoid_lowpoly.rhai](../examples/skeleton/organic_humanoid_lowpoly.rhai) applies `.decimate_qem(2000)` to the existing graph skin. It either returns at most 2000 triangles or errors if constraints prevent the target. It is not a guarantee of facial or hand detail. See [mesh modifiers](mesh-modifiers.md#explicit-stitching-and-triangle-reduction).
+`.decimate_qem(2000)` reduces a graph skin. It either returns at most 2000 triangles or errors if constraints prevent the target. It is not a guarantee of facial or hand detail. See [mesh modifiers](mesh-modifiers.md#explicit-stitching-and-triangle-reduction).

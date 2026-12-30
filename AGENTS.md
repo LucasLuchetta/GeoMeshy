@@ -22,12 +22,12 @@ Before authoring any geometry, read the [task-to-tool routing index](docs/tool-d
 | Game prop, ship, building, rock; materials bound by name in an engine | [Game assets](docs/game-assets.md), examples/game_assets/ |
 | Textures, UVs, normal map, hidden faces | [Texture baking](docs/texture-baking.md), examples/game_assets/baked_shield.rhai |
 | Static prop, mechanical asset | [Geo language](docs/geo-language.md), examples/robot_arm/robot_detail.geo |
-| Procedural geometry, clothing, organic creature | [Tool map: Rhai](docs/agent-tools.md#rhai-tool-map), examples/paladin/, examples/guardian/ |
+| Procedural geometry, clothing, organic creature | [Tool map: Rhai](docs/agent-tools.md#rhai-tool-map), examples/paladin/iter_02_paladin.rhai, examples/guardian/ |
 | Any character, with or without a concept sheet | [Character from a reference](docs/character-from-reference.md), examples/from_reference/lesson.rhai; then [human base](docs/human.md), [sewn clothes](docs/sewing.md), examples/ember_mage/ |
 | Compare a model with its reference | [Likeness](docs/likeness.md): `geomeshy likeness`, MCP `compare_reference` |
 | Finished anime picture or trailer: acting, camera, lights, night sky, wet floor | [Stage and film](docs/stage.md), examples/ember_mage/cinder_ring.rhai |
-| Procedural anatomy studies | [Anatomy and facial routing](docs/tool-discovery.md#task-to-tool-routing-works-without-a-binary-or-mcp), examples/skeleton/organic_humanoid.rhai, examples/mesh_modifiers/facial_surface_study.rhai |
-| Face, facial expression, eyes, mouth, nose | [Facial engine and editing](docs/mesh-modifiers.md#facial-surface-foundation), examples/mesh_modifiers/facial_surface_study.rhai |
+| Procedural anatomy studies | [Anatomy and facial routing](docs/tool-discovery.md#task-to-tool-routing-works-without-a-binary-or-mcp), not a start for a character |
+| Face, facial expression, eyes, mouth, nose | [Face of the human base](docs/human.md#face), or a drawn head as in [the guide](docs/character-from-reference.md#4-face) |
 | Rough or pointed geometry, smoothing, local polish | [Surface refinement](docs/mesh-modifiers.md#surface-refinement-engine), examples/mesh_modifiers/surface_refinement_study.rhai |
 | Holes, intersections, invalid topology | [Mesh repair](docs/mesh-modifiers.md#mesh-repair-engine), examples/mesh_modifiers/mesh_repair_study.rhai |
 | Hair, cloth, animation, CSG | [Native engine routing](docs/tool-discovery.md), examples/mesh_modifiers/ |

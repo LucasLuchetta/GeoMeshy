@@ -13,7 +13,7 @@ import validator from "gltf-validator";
 const engine = path.resolve(process.argv[2]);
 const examples = path.resolve(import.meta.dirname, "../../examples");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gm-exports-"));
-const MODELS = ["robot_arm/robot.rhai", "warrior/warrior.rhai", "game_assets/baked_shield.rhai", "game_assets/supply_airship.rhai", "materials/cottage.rhai"];
+const MODELS = ["robot_arm/robot.rhai", "game_assets/baked_shield.rhai", "game_assets/supply_airship.rhai", "materials/cottage.rhai"];
 const PROFILES = ["glb", "gltf", "obj", "stl", "godot", "unity", "unreal"];
 
 const p = spawn(engine, ["mcp", "--workspace", dir, "--allow-build"]);

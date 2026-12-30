@@ -145,7 +145,7 @@ Recipe selection:
 | Compact mechanical parts | [robot_detail.geo](../examples/robot_arm/robot_detail.geo) |
 | Rhai equivalent | [robot_detail.rhai](../examples/robot_arm/robot_detail.rhai) |
 | Revisions and imported modules | [crab iteration 03](../examples/crab/iter_03_claws.rhai) |
-| Armor and separate equipment | [paladin](../examples/paladin/paladin.rhai), [equipment](../examples/paladin/equipment.rhai) |
+| Armor and separate equipment | [paladin](../examples/paladin/iter_02_paladin.rhai) |
 | Organic creature | [guardian](../examples/guardian/guardiao.rhai), [animals](../examples/animals/) |
 | Baked textures from a detailed version | [baked shield](../examples/game_assets/baked_shield.rhai) |
 | Modifier demos | [showcase](../examples/mesh_modifiers/showcase.rhai), [topology](../examples/mesh_modifiers/topology.rhai) |

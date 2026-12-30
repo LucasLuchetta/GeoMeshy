@@ -69,7 +69,7 @@ make a model shorter and clearer.
 
 ```bash
 cargo build --locked -p geomeshy-cli --bin geomeshy
-cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/paladin/paladin.rhai
+cargo run --locked -p geomeshy-cli --bin geomeshy -- build examples/from_reference/lesson.rhai
 ```
 
 The CLI writes PNG, JSON checks, GLB, OBJ, STL and an HTML viewer under the model's parent directory/out unless --out is supplied. Add --offline to Cargo only after dependencies are cached.

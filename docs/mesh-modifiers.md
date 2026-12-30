@@ -115,10 +115,6 @@ nearby surfaces. Patch winding is increasing u cross increasing v; use
 explicit boundary stitching for joining appropriate patches. There is no
 automatic facial topology or patch C1 continuity enforcement.
 
-See [face_volume_study.rhai](../examples/skeleton/face_volume_study.rhai)
-for a procedural cheek, orbit, nose and chin blockout. It is a geometry
-experiment, not a validated finished face, rig or expression system.
-
 ## Implicit anatomical volumes
 
 - `sdf::muscle_volume(a,b,[tendon_a,tendon_b],[belly_width,belly_depth],peak,width_reference)`
@@ -131,7 +127,6 @@ experiment, not a validated finished face, rig or expression system.
   or apply it before building a colored scene.
 
 Both compose with `sdf::smooth`, `sdf::cut`, and the graph's `skin_field`.
-See [arm_anatomy_study.rhai](../examples/skeleton/arm_anatomy_study.rhai).
 This is a static geometry experiment, not anatomically validated muscle
 simulation, contraction, or skinning.
 
@@ -588,7 +583,7 @@ Nostrils are analytic indentations, not through-holes; ears are simplified
 helix/concha shapes; iris/pupil use per-face color. Topology is structured
 triangular feature loops, not a general quad retopology algorithm.
 No intersection guarantees, eye closure, teeth/tongue, facial rig or
-automatic fit to a foreign head. Example: [facial_surface_study.rhai](../examples/mesh_modifiers/facial_surface_study.rhai).
+automatic fit to a foreign head.
 
 ### Facial editing
 
@@ -848,6 +843,10 @@ scoring are follow-up work, not provided by this API.
 
 ## Mathematical craniofacial V2
 
+> **Research on formula-made anatomy.** The operators in the sections from here to the end build heads and
+> bodies from formulas. They are not a start for a character: use the [human base](human.md) and the
+> [character guide](character-from-reference.md). Their old example scripts were removed.
+
 The existing facial_surface, facial_skin, cranial_surface and facial_landmarks
 accept an opt-in mathematical:true option. Legacy behavior remains the
 default. Geometry is authored procedurally, not imported.
@@ -876,14 +875,6 @@ and jaw_landmark_width_ratio. Head width/depth ratios use reference
 dimensions, not measured mesh bounding boxes. The extended landmark set
 includes sampled eyelid/lip loops, jawline, lateral head and cranial anchors;
 they are not detected mesh vertices or medical landmarks.
-
-Example:
-[mathematical_face_v2.rhai](../examples/mesh_modifiers/mathematical_face_v2.rhai).
-
-From a Windows PowerShell session at the repository root:
-```powershell
-cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/mathematical_face_v2.rhai --out out/face_v2
-```
 
 This is an artistic starting point, not an objective attractiveness score.
 Extreme combinations can require adjustment; inspect front/profile/three-
@@ -949,11 +940,6 @@ reconstruction of the HQ sampled field produced 205752 fallback triangles
 and zero indexed edges with incidence other than two; this is not a
 substitute for the Rust tests or rendering the actual result.
 
-From the repository root in PowerShell:
-```powershell
-cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/anatomical_face_v3.rhai --out out/face_v3
-```
-
 Use neutral material and inspect front, profile and three-quarter views.
 The preset is an experimental artistic approximation, not a claim of
 perfect anatomy. Do not infer artistic quality from manifoldness alone.
@@ -995,10 +981,6 @@ triangles. It found no negative samples on the domain boundary and one
 6-connected negative lattice component. These are proxy observations,
 not execution of the Rust implementation or artistic approval.
 
-Run from the repository root in PowerShell:
-```powershell
-cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/anatomical_face_v4.rhai --out out/face_v4
-```
 Inspect front, profile and three-quarter views. Nose/lip reconstruction,
 cornea/tear duct geometry, independent animated lids and rigging are
 subsequent work.
@@ -1057,14 +1039,6 @@ fit pose, or prove the resulting mesh is valid. Passes: 1..12; at most
 Candidate failures do not replace a valid best candidate. Inspect the
 final mesh after fitting. Dimensions, grid resolution and triangle budget
 remain fixed.
-
-### Example commands (PowerShell, repository root)
-
-```powershell
-cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/anatomical_face_v5.rhai --out out/face_v5
-cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/anatomical_face_v5_anime.rhai --out out/face_v5_anime
-cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/facial_fit_v5_study.rhai --out out/face_v5_fit
-```
 
 The initial V5 angular example uses 3.2 mm sampling and an explicit total
 250k triangle cap, compared with the V4 HQ example at 2.8 mm. This is an
@@ -1131,10 +1105,9 @@ does not automatically detect landmarks. Use aligned references of the
 same identity/pose. Build the script with the normal CLI and inspect the
 actual mesh in multiple views.
 
-Synthetic example (PowerShell):
+Open the annotator (PowerShell):
 
 ```powershell
-cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/facial_multiview_study.rhai --out out/face_multiview
 Start-Process .\tools\facial-reference-annotator.html
 ```
 
@@ -1203,9 +1176,8 @@ camera data from the previous landmark annotator. Remove hair/neck and
 accessories from reference masks. The tool does not segment images or
 validate every possible self-crossing outline.
 
-PowerShell synthetic study:
+Open the annotator (PowerShell):
 ```powershell
-cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/facial_contour_fit_study.rhai --out out/face_contours
 Start-Process .\tools\facial-silhouette-annotator.html
 ```
 
@@ -1273,13 +1245,6 @@ do not establish global collision freedom. The source mesh remains
 unchanged. QEM can fail under protected seam/topology constraints.
 No UV, rig or morph transfer, quad layout or microdetail baking.
 
-Examples (PowerShell):
-```powershell
-cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/level_zero_face.rhai --out out/level_zero_face
-cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/level_zero_shape_study.rhai --out out/level_zero_shape
-```
-
-The face example is a 2000-triangle target, not a measured result.
 Inspect front/profile/three-quarter renders and the actual wireframe.
 If constraints reject a model, correct the underlying primary form or
 explicitly reconsider the budget/tolerances; do not silently relax them.
@@ -1304,10 +1269,6 @@ V3/V5. Topology and positive volume are checked at generation; visual
 quality, global self-intersection and anatomical accuracy are not guaranteed.
 Inspect front, profile and three-quarter views and wireframe before
 building secondary features.
-
-```powershell
-cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/primary_face_cage.rhai --out out/primary_face_cage
-```
 
 ## Topographic face research study
 
@@ -1345,10 +1306,6 @@ target measurements and plane normals, implement reference-relative
 bending/stretching regularization, then fit against calibrated front
 and profile references while keeping the primary geometry clean.
 
-```powershell
-cargo run --locked --release -p geomeshy-cli --bin geomeshy -- build examples/mesh_modifiers/topographic_face_study.rhai --out out/topographic_face
-```
-
 ## Topographic human body study
 
 `topographic_human_body(height, build, color, smooth)` generates an
@@ -1379,14 +1336,6 @@ deliberately primary-form placeholders. The reference head is retained,
 not an idealized replacement. Coordinates are authored geometric
 hypotheses, not population measurements. Do not claim animation-ready
 edge loops or exact symmetry of triangulation.
-
-PowerShell from repository root:
-
-```powershell
-cargo build --locked --release -p geomeshy-cli --bin geomeshy
-.\target\release\geomeshy.exe build examples/skeleton/topographic_human_body.rhai --out out/topographic_body
-.\target\release\geomeshy.exe build examples/skeleton/topographic_human_body_smooth.rhai --out out/topographic_body_smooth
-```
 
 Inspect front, side and rear anatomy before adding secondary features.
 
@@ -1445,14 +1394,6 @@ are not ruled out by this check. The selected face diagonals can vary
 with shape parameters; this is not a fixed-topology morph or certified
 anatomical retopology system. No finger articulation, ears, UV or rig.
 
-Examples:
-```powershell
-cargo build --locked --release -p geomeshy-cli --bin geomeshy
-.\target\release\geomeshy.exe build examples/skeleton/topographic_human_body_v2.rhai --out out/body_v2
-.\target\release\geomeshy.exe build examples/skeleton/topographic_human_body_v2_smooth.rhai --out out/body_v2_smooth
-.\target\release\geomeshy.exe build examples/skeleton/topographic_human_body_v2_athletic.rhai --out out/body_v2_athletic
-```
-
 Compare fixed front, side and rear views against V1 and inspect shoulder,
 neck and hip junctions before judging the anatomy or adding secondary detail.
 
@@ -1508,12 +1449,6 @@ zero leaves V2 positions unchanged (the contact audit still runs).
 The defaults allow changes across sharp joint edges; the outside-mask
 vertices are unchanged. Hands and feet are not reconstructed.
 
-Examples:
-```powershell
-cargo build --locked --release -p geomeshy-cli --bin geomeshy
-.\target\release\geomeshy.exe build examples/skeleton/topographic_human_body_v3.rhai --out out/body_v3
-.\target\release\geomeshy.exe build examples/skeleton/topographic_human_body_v3_comparison.rhai --out out/body_v3_comparison
-```
 Inspect original, refined and blue/orange mask preview in the comparison.
 If no steps were accepted, or contacts persist, diagnose the original
 shoulder/pelvis connectivity before increasing the intensity.

@@ -563,19 +563,6 @@ fn facial_editing_is_registered(){
 }
 
 #[test]
-fn facial_examples_execute_as_models(){
-    for src in [
-        include_str!("../../../examples/mesh_modifiers/facial_surface_study.rhai"),
-        include_str!("../../../examples/mesh_modifiers/facial_resolution_study.rhai"),
-    ]{
-        let m=run_model(src,None).unwrap().mesh;
-        assert!(!m.f.is_empty());
-        assert!(m.v.iter().all(|p|p.to_array().iter().all(|x|x.is_finite())));
-        assert!(m.grp().iter().any(|g|g.name=="lips"));
-    }
-}
-
-#[test]
 fn surface_refinement_is_registered(){
     let a=mesh("icosphere(1,2,0xaaaaaa)");
     let b=mesh(r#"icosphere(1,2,0xaaaaaa).refine_surface("bilateral",#{strength:0.4,iterations:2}).taubin_smooth(0.4,-0.42,2).smooth_colors(0.25,2)"#);
@@ -702,18 +689,6 @@ fn artistic_refinement_study_executes(){
 }
 
 #[test]
-fn mathematical_face_v2_is_registered(){
-    let mut e=rhai::Engine::new();crate::api::register(&mut e);
-    assert!(e.eval::<bool>(r#"
-        let p=facial_proportions(#{mathematical:true,eye_gap_ratio:1.0,mouth_width_ratio:0.36});
-        (p.eye_gap_ratio-1.0).abs()<0.000001 && (p.mouth_width_ratio-0.36).abs()<0.000001
-    "#).unwrap());
-    let m=run_model(include_str!("../../../examples/mesh_modifiers/mathematical_face_v2.rhai"),None).unwrap().mesh;
-    assert!(m.grp().iter().any(|g|g.name=="eyelid_L"));
-    assert!(m.boundary_loops().unwrap().is_empty());
-}
-
-#[test]
 fn anatomical_face_v3_is_registered(){
     let m=mesh(r#"anatomical_face_v3(#{res:0.0045, max_triangles:100000})"#);
     assert!(m.f.len()>1000 && m.f.len()<=100000);
@@ -729,14 +704,6 @@ fn anatomical_face_v3_is_registered(){
     "#).unwrap());
 }
 #[test]
-fn anatomical_face_v3_example_executes(){
-    let m=run_model(include_str!("../../../examples/mesh_modifiers/anatomical_face_v3.rhai"),None).unwrap().mesh;
-    assert!(!m.f.is_empty());
-    assert!(m.boundary_loops().unwrap().is_empty());
-    assert!(m.f.len()<=250000);
-}
-
-#[test]
 fn anatomical_face_v4_and_polish_are_registered(){
     let m=mesh(r#"anatomical_face_v4(#{res:0.0038,max_triangles:250000},1)"#);
     assert!(m.boundary_loops().unwrap().is_empty());
@@ -747,13 +714,6 @@ fn anatomical_face_v4_and_polish_are_registered(){
     let m=mesh(r#"icosphere(1.02,2,0x999999).implicit_surface_polish(sdf::sphere([0,0,0],1),0.1,2,0.25)"#);
     assert_eq!(m.f.len(),320);
 }
-#[test]
-fn anatomical_face_v4_hq_example_executes(){
-    let m=run_model(include_str!("../../../examples/mesh_modifiers/anatomical_face_v4.rhai"),None).unwrap().mesh;
-    assert!(m.f.len()<=250000);
-    assert!(m.boundary_loops().unwrap().is_empty());
-}
-
 #[test]
 fn anatomical_face_v5_rhai_presets_and_fitting(){
     let mut e=rhai::Engine::new();crate::api::register(&mut e);
@@ -767,14 +727,6 @@ fn anatomical_face_v5_rhai_presets_and_fitting(){
     "#).unwrap());
     assert!(eval_mesh(r#"let p=facial_preset_v5("unknown"); anatomical_face_v5(p.face,p.detail,0)"#).is_err());
 }
-#[test]
-fn anatomical_face_v5_example_executes(){
-    let m=run_model(include_str!("../../../examples/mesh_modifiers/anatomical_face_v5.rhai"),None).unwrap().mesh;
-    assert!(m.f.len()<=250000);
-    assert!(m.boundary_loops().unwrap().is_empty());
-    assert!(m.grp().iter().any(|g|g.name=="anatomical_face_v5_skin"));
-}
-
 #[test]
 fn facial_multiview_rhai_projection_and_fit(){
     let mut e=rhai::Engine::new();crate::api::register(&mut e);
@@ -796,14 +748,6 @@ fn facial_multiview_rhai_projection_and_fit(){
         (q.z-l.nose_tip.z).abs()<0.000001 && fit.final_loss<fit.initial_loss
     "#).unwrap());
 }
-#[test]
-fn facial_multiview_study_executes(){
-    let m=run_model(include_str!("../../../examples/mesh_modifiers/facial_multiview_study.rhai"),None).unwrap().mesh;
-    assert!(m.f.len()<=250000);
-    assert!(m.boundary_loops().unwrap().is_empty());
-    assert!(m.grp().iter().any(|g|g.name=="anatomical_face_v5_skin"));
-}
-
 #[test]
 fn facial_contour_rhai_calibration_and_masks(){
     let mut e=rhai::Engine::new();crate::api::register(&mut e);
@@ -855,64 +799,6 @@ fn level_zero_curvature_and_base_mesh_rhai(){
         r.reliable>0 && r.mean_signed_curvature>0.0 && mask.mask_stats().affected>0
     "#).unwrap());
     assert!(eval_mesh("icosphere(1,2,0x999999).build_base_mesh(#{target_triangles:0}).mesh").is_err());
-}
-
-#[test]
-fn primary_face_cage_example_is_direct_and_closed(){
-    let m=run_model(include_str!("../../../examples/mesh_modifiers/primary_face_cage.rhai"),None).unwrap().mesh;
-    assert_eq!(m.f.len(),1920);
-    assert_eq!(m.v.len(),962);
-    assert!(m.boundary_loops().unwrap().is_empty());
-    assert!(m.volume()>0.);
-    assert!(eval_mesh("primary_face_cage(#{max_triangles:1900})").is_err());
-}
-
-#[test]
-fn topographic_face_study_example(){
-    let m=run_model(include_str!("../../../examples/mesh_modifiers/topographic_face_study.rhai"),None).unwrap().mesh;
-    assert_eq!(m.f.len(),544);
-    assert_eq!(m.v.len(),274);
-    assert!(m.boundary_loops().unwrap().is_empty());
-}
-
-#[test]
-fn topographic_human_body_example_is_closed_and_budgeted(){
-    let m=run_model(include_str!("../../../examples/skeleton/topographic_human_body.rhai"),None).unwrap().mesh;
-    let s=run_model(include_str!("../../../examples/skeleton/topographic_human_body_smooth.rhai"),None).unwrap().mesh;
-    assert_eq!(m.f.len(),1728);
-    assert_eq!(m.v.len(),866);
-    assert_eq!(m.v,s.v);assert_eq!(m.f,s.f);
-    assert!(m.boundary_loops().unwrap().is_empty());
-    assert!(m.volume()>0.);
-}
-
-#[test]
-fn topographic_body_v2_rhai_examples_and_guides(){
-    let m=run_model(include_str!("../../../examples/skeleton/topographic_human_body_v2.rhai"),None).unwrap().mesh;
-    let s=run_model(include_str!("../../../examples/skeleton/topographic_human_body_v2_smooth.rhai"),None).unwrap().mesh;
-    let a=run_model(include_str!("../../../examples/skeleton/topographic_human_body_v2_athletic.rhai"),None).unwrap().mesh;
-    assert_eq!(m.f.len(),1936);
-    assert_eq!(m.v.len(),970);
-    assert_eq!(m.f,s.f);assert_eq!(m.v,s.v);
-    assert_eq!(a.f.len(),1936);
-    assert!(a.boundary_loops().unwrap().is_empty());
-    assert_ne!(a.v,m.v);
-    let e=engine(None);
-    assert!(e.eval::<bool>(r#"let p=topographic_body_landmarks(#{height:1.8}); p.len()==17"#).unwrap());
-    assert!(eval_mesh("topographic_human_body_v2(#{definition:2.0})").is_err());
-}
-
-#[test]
-fn body_v3_continuity_api_preserves_topology_and_budget(){
-    let m=run_model(include_str!("../../../examples/skeleton/topographic_human_body_v3.rhai"),None).unwrap().mesh;
-    assert_eq!(m.f.len(),1936);
-    assert_eq!(m.v.len(),970);
-    assert!(m.boundary_loops().unwrap().is_empty());
-    let e=engine(None);
-    assert!(e.eval::<bool>(r#"let r=topographic_body_continuity(#{},0.8);
-        r.energy_after<=r.energy_before+0.000000000001 &&
-        r.contacts_after<=r.contacts_before"#).unwrap());
-    assert!(eval_mesh("topographic_human_body_v3(#{},2.0)").is_err());
 }
 
 #[test]
