@@ -17,7 +17,8 @@ and JSON measurements, critique the result, then fix one issue at a time.
 
 - [SKILL.md](SKILL.md): model-writing and visual-review checklist
 - [METHOD.md](METHOD.md): why the iterative loop works
-- [README.md](README.md): CLI, gallery and example map
+- [README.md](README.md): overview, gallery and setup
+- [docs/cli.md](docs/cli.md): every command
 - [docs/geo-language.md](docs/geo-language.md): compact declarative syntax
 - [docs/agent-pipeline.md](docs/agent-pipeline.md): guarded runs and MCP
 - [docs/studio.md](docs/studio.md): GeoMeshy Studio, the local viewer that follows agents; [protocol](docs/studio-protocol.md)
