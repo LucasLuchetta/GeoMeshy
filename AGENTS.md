@@ -2,6 +2,10 @@
 
 GeoMeshy is a local, code-driven 3D asset toolkit. The Rust workspace is the geometry engine, and every model, characters included, is generated procedurally from code. Choose the smallest suitable workflow, not a new engine.
 
+## Asked for a character, or for anything from a reference picture?
+
+Read [docs/character-from-reference.md](docs/character-from-reference.md) (`geomeshy guide character`, MCP `read_guide`) **before writing the first line**. It says what to measure, which technique to choose for each part and why, and how to check it. Then work in its [cycle](docs/character-from-reference.md#the-cycle): build one part, render, `geomeshy likeness`, name the three largest differences, correct, repeat. A first draft is never the answer.
+
 ## Discover existing geometry engines first
 
 Before authoring any geometry, read the [task-to-tool routing index](docs/tool-discovery.md). Prefer native engines over recreating them from primitives. Use `geomeshy tools --query "your task"` (or MCP `discover_tools`) to locate current registrations, examples and documentation. If execution is unavailable, use the linked static table and API source directly. Results include the exact signatures (`geomeshy api TEXT` prints only those); discovery does not execute a model.
@@ -19,7 +23,8 @@ Before authoring any geometry, read the [task-to-tool routing index](docs/tool-d
 | Textures, UVs, normal map, hidden faces | [Texture baking](docs/texture-baking.md), examples/game_assets/baked_shield.rhai |
 | Static prop, mechanical asset | [Geo language](docs/geo-language.md), examples/robot_arm/robot_detail.geo |
 | Procedural geometry, clothing, organic creature | [Tool map: Rhai](docs/agent-tools.md#rhai-tool-map), examples/paladin/, examples/guardian/ |
-| Human or stylized character, clothes, pose, concept sheet | [Human base](docs/human.md), [sewn clothes and method](docs/sewing.md), examples/ember_mage/ |
+| Any character, with or without a concept sheet | [Character from a reference](docs/character-from-reference.md), examples/from_reference/lesson.rhai; then [human base](docs/human.md), [sewn clothes](docs/sewing.md), examples/ember_mage/ |
+| Compare a model with its reference | [Likeness](docs/likeness.md): `geomeshy likeness`, MCP `compare_reference` |
 | Finished anime picture or trailer: acting, camera, lights, night sky, wet floor | [Stage and film](docs/stage.md), examples/ember_mage/cinder_ring.rhai |
 | Procedural anatomy studies | [Anatomy and facial routing](docs/tool-discovery.md#task-to-tool-routing-works-without-a-binary-or-mcp), examples/skeleton/organic_humanoid.rhai, examples/mesh_modifiers/facial_surface_study.rhai |
 | Face, facial expression, eyes, mouth, nose | [Facial engine and editing](docs/mesh-modifiers.md#facial-surface-foundation), examples/mesh_modifiers/facial_surface_study.rhai |

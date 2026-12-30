@@ -95,7 +95,9 @@ Worst problem first. Each line names what is wrong **and** where it shows
 
 Humanoids start from the built-in [human base](docs/human.md); everything worn or stylized on top follows the same procedural methods as any other model.
 
-Characters and faces are where code-built models usually fail. What helps:
+Characters and faces are where code-built models usually fail. The method that works is in
+[character from a reference](docs/character-from-reference.md). The notes below are for simple creatures and
+mascots built from volumes:
 
 1. **Signed distance fields with smooth blends.** A body is a handful of
    capsules and ellipsoids joined with `smooth(k=...)`; joints stay round.

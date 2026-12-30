@@ -79,6 +79,7 @@ MCP: initialize, call tools/list and use the advertised schemas. All file argume
 | Tool | Arguments | Access |
 | --- | --- | --- |
 | discover_tools | (query: string) | Read |
+| read_guide | (name: string): `character` before any character; also likeness, human, sewing, stage | Read |
 | api_reference | (query: string): exact signatures and options | Read |
 | compare_reference | model against the pictures of its `const REFERENCE`: [likeness](likeness.md) | `--allow-build` |
 | preview_model | inline source or path; returns a PNG and the report, exports nothing | `--allow-build` |

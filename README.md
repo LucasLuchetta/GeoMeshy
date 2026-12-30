@@ -179,6 +179,7 @@ one to try is [`supply_airship.rhai`](examples/game_assets/supply_airship.rhai).
 | full scene from a picture, with ground and lights | [`examples/castle/castle.rhai`](examples/castle/castle.rhai) |
 | four biome diorama | [`examples/diorama/`](examples/diorama/) |
 | dark fantasy isometric RPG | [`examples/dark_fantasy/`](examples/dark_fantasy/) |
+| small complete character, one part for each technique | [`examples/from_reference/`](examples/from_reference/) |
 | stylized character with face and hair | [`examples/ember_scout/`](examples/ember_scout/) |
 | stylized hero and swappable gear | [`examples/paladin/`](examples/paladin/) |
 | building | [`examples/pagoda/pagoda.rhai`](examples/pagoda/pagoda.rhai) |
@@ -192,6 +193,7 @@ A passing check does not prove visual quality; the [modeling method](METHOD.md) 
 
 | I want to | Read |
 | --- | --- |
+| Make a character from a reference picture | [Character from a reference](docs/character-from-reference.md) |
 | Make a game prop, ship or building | [Game assets](docs/game-assets.md) |
 | Add textures and UVs | [Texture baking](docs/texture-baking.md) |
 | Render a full lit scene | [Scenes](docs/scene.md) |
@@ -215,6 +217,8 @@ geomeshy beauty <model.geo|model.rhai|model.glb> -o <file.png>
 geomeshy eval <expression> -o <file.glb|obj|stl>
 geomeshy run <dir> init|candidate|accept|reject|finish|studio ...
 geomeshy compare <before.json> <after.json> [--allow-change PART]
+geomeshy likeness <model.rhai> -o <DIR> [--view NAME]
+geomeshy guide [NAME]
 geomeshy critic <reference.png> <candidate.png> [--view NAME]
 geomeshy look <model> -o <file.png> [--views A,B] [--focus PART] [--angle YAW,PITCH]
 geomeshy photo <model> -o <file.png> [--yaw D] [--pitch D] [--size WxH] [--samples N]

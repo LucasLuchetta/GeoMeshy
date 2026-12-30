@@ -41,6 +41,7 @@ mod puppet;
 mod asset;
 mod declarative;
 pub mod discovery;
+pub mod guides;
 pub mod help;
 
 pub use api::register;

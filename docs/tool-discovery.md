@@ -8,6 +8,9 @@ For illustrated characters, cel shading, cartoon outlines and ink, use the CPU
 renderer `render --style toon-advanced` and `--style anime` (see [Toon Advanced](toon-advanced.md)).
 This is a presentation pass, not a geometry operator or a shader export.
 
+**A character, or anything from a reference picture / um personagem a partir de uma referência:** read
+[character from a reference](character-from-reference.md) first. The tools below are for its single parts.
+
 ## Search by intent
 
 CLI (from the repository root):
@@ -40,6 +43,7 @@ result carries its `signatures`; read the linked example for constraints.
 | Finished anime picture, night scene, reflection, aurora, eclipse / cena, cenário | `const STAGE`, `geomeshy stage` | [cinder ring](../examples/ember_mage/cinder_ring.rhai), [stage](stage.md) |
 | Trailer, walk, acting, hair and cloth that swing / vídeo, movimentação, trailer | `puppet`, `perform`, `const FILM`, `geomeshy film` | [cinder ring](../examples/ember_mage/cinder_ring.rhai), [film](stage.md#film) |
 | Clothes from flat patterns, scarf, cape, corset, sleeves / costura, molde, roupa | `sewing`, `panel`, `piece`, `sew`, `pin`, `drape`, `cloth` | [ember mage](../examples/ember_mage/ember_mage.rhai), [sewing](sewing.md) |
+| Any whole character: person, warrior, mage, robot suit, chibi / personagem, avatar, ficha de conceito | `human`, `sewing`, `rings`, `sweep`, `strap`, `const REFERENCE`, `geomeshy likeness` | [the guide](character-from-reference.md), [lesson](../examples/from_reference/lesson.rhai) |
 | Read positions from a picture in pixels / medir a referência | `drawing`, `size`, `human` `levels`, `trunk`, `leg` | [character from a reference](character-from-reference.md) |
 | Compare model and picture at the same scale: overlay, silhouette, close-ups / comparar com a referência | CLI `geomeshy likeness`, MCP `compare_reference`, `const REFERENCE` | [likeness](likeness.md) |
 | Human character, pose, hands, clothes fitted to the body, belts / personagem, roupa | `human`, `grip`, `garment`, `section`, `rest_leg`, `skin_point`, `skin_cast`, `human_skin` | [ember mage](../examples/ember_mage/ember_mage.rhai), [body study](../examples/ember_mage/body_study.rhai), [human base](human.md) |

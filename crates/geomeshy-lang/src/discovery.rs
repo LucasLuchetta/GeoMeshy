@@ -72,6 +72,9 @@ fn score(tokens: &[&str], text: &str) -> usize {
     tokens.iter().filter(|t| n.split_whitespace().any(|w| w == **t)).count()
 }
 
+/// Words of a request for a whole character, in any of the languages of the index.
+const CHARACTER: &str = "character characters personagem personagens humanoid humanoide human humano humana person pessoa mulher woman homem man menina menino girl boy hero heroi heroina warrior guerreiro guerreira mage maga mago knight cavaleiro elf elfo anime chibi concept conceito ficha reference referencia likeness semelhanca avatar boneco npc";
+
 /// Return a compact category index, or ranked categories and literal registration
 /// locations for a query. No scripts run and no workspace files are read.
 pub fn discover(query: &str) -> Value {
@@ -116,16 +119,25 @@ pub fn discover(query: &str) -> Value {
     matches.sort_by(|a,b| b.0.cmp(&a.0));
     let category_total = categories.len();
     let match_total = matches.len();
+    // A whole character starts with the method, not with an operator.
+    let start = (query.is_empty() || score(&tokens, CHARACTER) > 0).then(|| json!({
+        "task": "a character, or anything rebuilt from a reference picture",
+        "read_first": "docs/character-from-reference.md",
+        "without_the_repository": "CLI `geomeshy guide character`, MCP read_guide with name \"character\"",
+        "example": "examples/from_reference/lesson.rhai",
+        "then": "compare after every part: CLI `geomeshy likeness`, MCP compare_reference"
+    }));
     let category_limit = if query.is_empty() { usize::MAX } else { 6 };
     json!({
+        "start_here": start,
         "query": query, "kind": "rhai_registration_source_index",
         "note": "Signatures come from the registration source of this build. Parameters without a type accept numbers, points or colors as named; see the linked docs and example for limits.",
         "categories": categories.into_iter().take(category_limit).map(|(_,v)|v).collect::<Vec<_>>(),
         "matches": matches.into_iter().take(24).map(|(_,v)|v).collect::<Vec<_>>(),
         "category_total": category_total, "match_total": match_total,
         "truncated": category_total > category_limit || match_total > 24,
-        "guides": ["docs/tool-discovery.md", "docs/agent-tools.md", "docs/mesh-modifiers.md"],
-        "cli": ["geomeshy --help", "geomeshy tools", "geomeshy tools --query facial_surface", "geomeshy api"]
+        "guides": ["docs/character-from-reference.md", "docs/tool-discovery.md", "docs/agent-tools.md", "docs/mesh-modifiers.md"],
+        "cli": ["geomeshy --help", "geomeshy tools", "geomeshy tools --query facial_surface", "geomeshy guide", "geomeshy api"]
     })
 }
 
@@ -149,6 +161,11 @@ mod tests {
             let result = discover(name);
             assert!(result["matches"].as_array().unwrap().iter().any(|v| v["name"] == name && !v["lines"].as_array().unwrap().is_empty()), "{name}: {result}");
         }
+        for query in ["personagem", "criar um personagem a partir de uma referência", "anime girl from concept art", "guerreira", ""] {
+            assert_eq!(discover(query)["start_here"]["read_first"], "docs/character-from-reference.md", "{query}");
+        }
+        assert_eq!(discover("normal map")["start_here"], Value::Null);
+        assert!(crate::guides::guide("character").unwrap().contains("The cycle") && crate::guides::guide("x").unwrap_err().contains("likeness"));
         assert_eq!(discover("zzzznotatool")["category_total"], json!(0));
         assert_eq!(discover("normal_polish")["matches"][0]["lines"].as_array().unwrap().len(), 2);
     }

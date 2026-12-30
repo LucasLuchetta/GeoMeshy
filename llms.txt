@@ -10,6 +10,7 @@ and JSON measurements, critique the result, then fix one issue at a time.
 
 ## Start here
 
+- [docs/character-from-reference.md](docs/character-from-reference.md): **first stop for any character or reference picture**: measure, choose a technique, check, correct; `geomeshy guide character`, MCP `read_guide`
 - [docs/tool-discovery.md](docs/tool-discovery.md): **first stop for advanced native tools**, intent-to-tool routes and examples; CLI `geomeshy tools --query "face"`, MCP `discover_tools`
 - [AGENTS.md](AGENTS.md): shortest routing and contributor instructions
 - [docs/agent-tools.md](docs/agent-tools.md): crate map, CLI/MCP, Rhai tools, character workflows, branch status
@@ -41,6 +42,8 @@ Read the tool map to distinguish main features from unmerged PRs. Never assume p
 
 ## Examples
 
+- [examples/from_reference/lesson.rhai](examples/from_reference/lesson.rhai): small complete character, one part for each technique
+- [examples/ember_mage/](examples/ember_mage/): the same method taken to the end, with a trailer
 - [examples/game_assets/](examples/game_assets/): airship, rock and baked shield with named materials ([guide](docs/game-assets.md))
 - [examples/paladin/paladin.rhai](examples/paladin/paladin.rhai): armored hero
 - [examples/paladin/equipment.rhai](examples/paladin/equipment.rhai): sword, shield, banner
@@ -58,6 +61,7 @@ Read the tool map to distinguish main features from unmerged PRs. Never assume p
 - `cargo run --locked -p geomeshy-cli --bin geomeshy -- render path/to/model.geo -o preview.png`
 - `geomeshy look model.rhai -o look.png`, `geomeshy photo model.rhai -o photo.png`, `geomeshy turntable model.rhai -o spin.gif`
 - `geomeshy bake model.rhai --out out`: textured GLB and maps; `geomeshy uv model.rhai -o layout.png`: UV report
+- `geomeshy likeness model.rhai -o out/likeness`: model against its reference; `geomeshy guide character`: the method
 - `geomeshy api box`: exact signatures
 - `cargo test --locked --workspace`
 

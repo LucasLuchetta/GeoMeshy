@@ -118,6 +118,8 @@ impl Server {
         let list = json!({"type": "array", "items": {"type": "string"}});
         let mut t = vec![
             tool("discover_tools", "Discover native Rhai geometry capabilities before writing a model. Search by intent (face, smoothing, repair, hair, cloth, animation) or exact function name; returns documentation, examples and registration lines. Empty query lists categories. Read-only; does not execute geometry.", json!({"query": {"type":"string"}}), &[]),
+            tool("read_guide", "Read a guide. For a character, or anything made from a reference picture, read `character` before writing the first line: how to measure, which technique to choose for each part, how to check it and the mistakes to avoid. Others: lesson, likeness, human, sewing, stage, scene, assets. Without a name it lists them.",
+                json!({"name": s}), &[]),
             tool("search_materials", "Find native PBR materials (brick, stone, wood, metal, fabric, scales, lava, sci-fi panels...; about 1200) and see them: returns ids and one picture with the materials in the same order, row by row. Put them on parts in the model with const TEXTURES = #{ wall: \"red-brick\", floor: #{ material: \"oak-planks\", scale: 2.0, turned: true, tint: 0xD8D0C0 } }; keys are part names, or object/material for asset models. No UVs are needed. Empty query lists the categories. Materials the user saved come first, and category Mine holds only those; their id is a whole recipe, to be copied exactly. Read-only.",
                 json!({"query": s, "category": s, "finish": {"type": "string", "description": "plain, or a finish such as mossy, wet, rusty"}, "limit": {"type": "integer", "minimum": 1, "maximum": 48}}), &[]),
             tool("create_material", "Design a new PBR material when search_materials has nothing that fits, and see it. Call it with nothing to get the patterns, their number of colors and the range of their values. Returns `material`, a text to put in const TEXTURES = #{ part: #{ material: \"...\" } } exactly as it is. It writes no file. Give it a clear name in the user's language: in GeoMeshy Studio the user can save it to their own library from the part that wears it.",
@@ -258,6 +260,7 @@ impl Server {
                 ))?;
                 Ok(json!({"material": m.key(), "tile_meters": m.meters, IMAGE: geomeshy_export::base64(&m.thumbnail(384))}))
             }
+            "read_guide" => Ok(json!(geomeshy_lang::guides::guide(a.get("name").and_then(Value::as_str).unwrap_or(""))?)),
             "discover_tools" => {
                 let query = match a.get("query") {
                     None => "",
@@ -494,7 +497,7 @@ impl Server {
                 Ok(
                     json!({"protocolVersion": version, "capabilities": {"tools": {"listChanged": false}},
                           "serverInfo": {"name": "GeoMeshy", "version": env!("CARGO_PKG_VERSION")},
-                          "instructions": "Read api_reference once, write a complete .rhai model, look at it with preview_model, zoom with focus, fix what you see, then build_model. discover_tools finds examples for faces, bodies, cloth, hair and scenery; search_materials finds textures for the parts and create_material designs new ones. Paths are workspace-relative. Write the few numbers and colors a person may want to adjust as top-level constants (const HEIGHT = 1.8; const CLOTH = 0x316C71;) or vary(\"height\", 1.8), and give each part a clear name: GeoMeshy Studio lets the user select parts and change those values. next_request returns what the user asked for there."}),
+                          "instructions": "For a character or a reference picture read_guide `character` first, build one part at a time and call compare_reference after each. Otherwise read api_reference once, write a complete .rhai model, look at it with preview_model, zoom with focus, fix what you see, then build_model. discover_tools finds examples for faces, bodies, cloth, hair and scenery; search_materials finds textures for the parts and create_material designs new ones. Paths are workspace-relative. Write the few numbers and colors a person may want to adjust as top-level constants (const HEIGHT = 1.8; const CLOTH = 0x316C71;) or vary(\"height\", 1.8), and give each part a clear name: GeoMeshy Studio lets the user select parts and change those values. next_request returns what the user asked for there."}),
                 )
             }
             "ping" => Ok(json!({})),
@@ -591,7 +594,7 @@ mod tests {
         let tools = ro
             .handle(&json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}))
             .unwrap();
-        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 9);
+        assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 10);
         let found = ro.handle(&json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"discover_tools","arguments":{"query":"rosto"}}})).unwrap();
         assert_eq!(found["result"]["isError"], json!(false));
         assert!(found["result"]["structuredContent"]["categories"].as_array().unwrap().iter().any(|v|v["id"]=="facial"));

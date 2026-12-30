@@ -12,6 +12,8 @@ reasoning behind the loop.
 
 ## Choose a workflow first
 
+For a character or a reference picture read [character from a reference](docs/character-from-reference.md) first and work in its cycle.
+
 Read [AGENTS.md](AGENTS.md) and [task-to-tool routing](docs/tool-discovery.md) before writing geometry. Search `geomeshy tools --query "your task"` or MCP `discover_tools` for existing native engines; read the relevant example and exact API registration. Do not recreate a face from primitive parts when the native facial engine fits, or invent a smoothing algorithm when native refinement covers the task. Start human and stylized characters from the built-in `human` base ([guide](docs/human.md)) and dress them with [sewn patterns](docs/sewing.md); import no other base mesh.
 
 ## Game assets with named materials

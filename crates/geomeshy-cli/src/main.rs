@@ -64,6 +64,8 @@ USAGE
   geomeshy check <file.glb>
       Read a GLB the way an engine would and list errors and warnings as JSON.
   geomeshy materials [--query TEXT] [--category NAME] [--finish NAME] [--out SHEET.png]   native PBR materials
+  geomeshy guide [NAME]
+      Print a guide; without a name, list them. For a character start with `geomeshy guide character`.
   geomeshy tools [--query TEXT]
       Discover native Rhai capabilities, source locations and example recipes.
   geomeshy mcp --workspace <dir> [--allow-build]
@@ -891,6 +893,12 @@ fn cmd_check(a: &Args) -> Result<ExitCode, String> {
     Ok(if r["ok"] == json!(true) { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 }
 
+fn cmd_guide(a: &Args) -> Result<ExitCode, String> {
+    a.check(&[])?;
+    print!("{}", geomeshy_lang::guides::guide(&a.pos.join(" "))?);
+    Ok(ExitCode::SUCCESS)
+}
+
 fn cmd_tools(a: &Args) -> Result<ExitCode, String> {
     a.check(&["query"])?;
     if !a.pos.is_empty() { return Err("tools: use --query TEXT".into()); }
@@ -1082,6 +1090,7 @@ fn run() -> ExitCode {
                 "bake" => cmd_bake(&a),
                 "api" => cmd_api(&a),
                 "tools" => cmd_tools(&a),
+                "guide" => cmd_guide(&a),
                 "materials" => cmd_materials(&a),
                 "check" => cmd_check(&a),
                 "mcp" => cmd_mcp(&a),
