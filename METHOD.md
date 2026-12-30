@@ -93,7 +93,7 @@ Worst problem first. Each line names what is wrong **and** where it shows
 
 ## Organic shapes: what makes them work
 
-Humanoids follow the same procedural methods as any other model; no imported base topology is used.
+Humanoids start from the built-in [human base](docs/human.md); everything worn or stylized on top follows the same procedural methods as any other model.
 
 Characters and faces are where code-built models usually fail. What helps:
 

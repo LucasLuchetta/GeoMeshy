@@ -29,6 +29,8 @@ fn route(group: &str) -> Route {
         "spatial" => ("Surface queries and projection", "bvh raycast distance shrinkwrap projection projetar closest collision", "docs/mesh-modifiers.md#spatial-queries-bvh", &["examples/mesh_modifiers/surface_projection.rhai"]),
         "deform" => ("Deformation fields", "lattice rbf spine deform deformacao curvar bend reshape", "docs/mesh-modifiers.md#generic-deformation-fields", &["examples/mesh_modifiers/deformation_fields.rhai"]),
         "rig" => ("Rigging and weighted skinning", "rig skeleton esqueleto bones ossos weights pesos skin skinning bind glb", "docs/mesh-modifiers.md#rigging-and-skinning", &["examples/mesh_modifiers/two_bone_skin.rhai"]),
+        "sewing" => ("Clothes sewn from flat patterns and draped", "sewing sew costura costurar molde moldes pattern patterns padrao drape clothes clothing roupa roupas garment cloth tecido scarf cachecol cape capa corset sleeve manga collar gola skirt saia dress vestido", "docs/sewing.md", &["examples/ember_mage/ember_mage.rhai"]),
+        "human" => ("Adult human body, pose and fitted garments", "human humano humana character personagem person pessoa woman mulher man homem body corpo anatomy anatomia hands maos fingers dedos legs pernas pose clothes clothing roupa roupas calca pants gloves luvas boots botas belt cinto anime makehuman basemesh", "docs/human.md", &["examples/ember_mage/ember_mage.rhai", "examples/ember_mage/body_study.rhai"]),
         "animation" => ("Animation and inverse kinematics", "animation animacao movimento motion pose ik walk caminhar", "docs/mesh-modifiers.md#procedural-animation-and-inverse-kinematics", &["examples/mesh_modifiers/procedural_animation.rhai"]),
         "cloth" => ("Cloth simulation", "cloth clothing roupa roupas tecido tecido drape cape capa fabric", "docs/mesh-modifiers.md#position-based-cloth-draping", &["examples/mesh_modifiers/cloth_drape.rhai"]),
         "strands" => ("Hair and guide-based strands", "hair cabelo cabelos strand fios fur pelos beard barba ribbon", "docs/mesh-modifiers.md#guide-based-strand-geometry", &["examples/mesh_modifiers/procedural_strands.rhai"]),
@@ -137,7 +139,7 @@ mod tests {
         for (query, expected) in [
             ("rosto", "facial"), ("remover pontas", "refinement"),
             ("buracos", "repair"), ("cabelo", "strands"), ("tecido", "cloth"),
-            ("mesh_union", "sdf"), ("navio com material", "asset"), ("sdf::sphere", "sdf"), ("morph_target", "facial_edit"),
+            ("moldes de costura", "sewing"), ("corpo humano", "human"), ("mesh_union", "sdf"), ("navio com material", "asset"), ("sdf::sphere", "sdf"), ("morph_target", "facial_edit"),
             ("normal map", "uv"), ("bake de textura", "uv"), ("remover faces escondidas", "optimize"),
         ] {
             let result = discover(query);

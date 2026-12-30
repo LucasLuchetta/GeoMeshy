@@ -150,7 +150,7 @@ Recipe selection:
 | Terrain / village | [island](../examples/island/island.rhai), [diorama](../examples/diorama/diorama.rhai) |
 | Architecture | [pagoda](../examples/pagoda/pagoda.rhai) |
 
-Characters and humanoids are always built procedurally here (primitives, `sdf::scene`, tubes, mesh modifiers and surface detail). Do not import or morph an external base mesh.
+Characters and humanoids start from the built-in [human base](human.md); heads, hair, armor and gear are modeled on top with the usual tools. Do not import or morph any other base mesh.
 
 Use `fn build()` with optional TITLE, STYLE, EXPECT, VIEWS, RULER, MATERIALS and RIG metadata as documented in the loader. The Rust RIG feature covers named rigid parts and authored rotation tracks, not skeletal skinning.
 

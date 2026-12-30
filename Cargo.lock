@@ -310,12 +310,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "geomeshy-human"
+version = "0.2.0"
+dependencies = [
+ "geomeshy-core",
+ "geomeshy-mesh",
+]
+
+[[package]]
 name = "geomeshy-lang"
 version = "0.2.0"
 dependencies = [
  "geomeshy-asset",
  "geomeshy-core",
  "geomeshy-curves",
+ "geomeshy-human",
  "geomeshy-materials",
  "geomeshy-mesh",
  "geomeshy-procedural",

@@ -12,7 +12,7 @@ reasoning behind the loop.
 
 ## Choose a workflow first
 
-Read [AGENTS.md](AGENTS.md) and [task-to-tool routing](docs/tool-discovery.md) before writing geometry. Search `geomeshy tools --query "your task"` or MCP `discover_tools` for existing native engines; read the relevant example and exact API registration. Do not recreate a face from primitive parts when the native facial engine fits, or invent a smoothing algorithm when native refinement covers the task. Build human and stylized characters procedurally, like every other model: no imported base meshes.
+Read [AGENTS.md](AGENTS.md) and [task-to-tool routing](docs/tool-discovery.md) before writing geometry. Search `geomeshy tools --query "your task"` or MCP `discover_tools` for existing native engines; read the relevant example and exact API registration. Do not recreate a face from primitive parts when the native facial engine fits, or invent a smoothing algorithm when native refinement covers the task. Start human and stylized characters from the built-in `human` base ([guide](docs/human.md)) and dress them with [sewn patterns](docs/sewing.md); import no other base mesh.
 
 ## Game assets with named materials
 
@@ -115,6 +115,7 @@ silhouette, material separation, attachments and the intended game camera.
 | need | API |
 | --- | --- |
 | hard surface | `box`, `roundbox`, `cylinder`, `cone`, `lathe`, `tube` |
+| human body, hands, pose, fitted clothes | `human`, `garment` ([guide](docs/human.md)) |
 | human anatomy and hands | `skeleton_graph`, `skin_wrap`, `skin_field` |
 | face and facial features | `facial_surface`, `facial_landmarks`, `eyelid_surface`, `nasal_surface` |
 | smooth rough or pointed mesh | `refine_surface`, `remove_spikes`, `normal_polish`, `preserve_volume` |

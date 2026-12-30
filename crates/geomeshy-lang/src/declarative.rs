@@ -112,8 +112,8 @@ pub(super) fn run(src: &str) -> Result<Model, String> {
                 }
             }
             "style" if words.len() == 2 && style.is_none() => {
-                if !matches!(words[1], "studio" | "toon" | "toon-advanced") {
-                    return Err(format!("line {line}: style must be `studio`, `toon` or `toon-advanced`"));
+                if !matches!(words[1], "studio" | "toon" | "toon-advanced" | "anime") {
+                    return Err(format!("line {line}: style must be `studio`, `toon`, `toon-advanced` or `anime`"));
                 }
                 style = Some(words[1].to_string());
             }

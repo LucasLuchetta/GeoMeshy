@@ -6,7 +6,7 @@
 //!
 //! ```rhai
 //! const TITLE = "Robot arm";
-//! const STYLE = "toon";                       // or "studio", "toon-advanced"
+//! const STYLE = "toon";                       // or "studio", "toon-advanced", "anime"
 //! const EXPECT = #{ height: [0.8, 1.2] };      // checked ranges, meters
 //! const RULER = 0.1;                           // tick unit on the sheet
 //! const NOTES = ["what changed"];

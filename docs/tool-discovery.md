@@ -5,7 +5,7 @@ refinement, repair, topology, CSG, rigging, hair and cloth engines. Do not
 default to primitive assemblies just because they are easier to remember.
 
 For illustrated characters, cel shading, cartoon outlines and ink, use the CPU
-renderer `render --style toon-advanced` (see [Toon Advanced](toon-advanced.md)).
+renderer `render --style toon-advanced` and `--style anime` (see [Toon Advanced](toon-advanced.md)).
 This is a presentation pass, not a geometry operator or a shader export.
 
 ## Search by intent
@@ -37,6 +37,8 @@ result carries its `signatures`; read the linked example for constraints.
 | --- | --- | --- |
 | Recreate a picture as a full scene: camera, ground, lights | `camera_fit`, `on_ground`, `const SCENE` | [castle](../examples/castle/castle.rhai), [scenes](scene.md) |
 | Game asset objects, bevel, named materials, Blender-style scripts, Godot/Unity/Unreal | `object`, `box`, `lathe`, `tube`, `plate`, `grid`, `blob`, `finish` | [supply airship](../examples/game_assets/supply_airship.rhai), [game assets](game-assets.md) |
+| Clothes from flat patterns, scarf, cape, corset, sleeves / costura, molde, roupa | `sewing`, `panel`, `piece`, `sew`, `pin`, `drape`, `cloth` | [ember mage](../examples/ember_mage/ember_mage.rhai), [sewing](sewing.md) |
+| Human character, pose, hands, clothes fitted to the body, belts / personagem, roupa | `human`, `garment`, `section`, `skin_point`, `skin_cast`, `human_skin` | [ember mage](../examples/ember_mage/ember_mage.rhai), [body study](../examples/ember_mage/body_study.rhai), [human base](human.md) |
 | Anatomical junction continuity, local fairing and contact diagnostics | `topographic_human_body_v3`, `topographic_body_continuity`, `body_continuity_mask`, `landmark_distance_mask`, `constrained_joint_fairing` | [V3 comparison](../examples/skeleton/topographic_human_body_v3_comparison.rhai), [contracts](mesh-modifiers.md#anatomical-junction-continuity) |
 | Full body V2, skeletal landmarks, directional muscle envelopes and primary anatomy | `topographic_human_body_v2`, `topographic_body_landmarks` | [V2 study](../examples/skeleton/topographic_human_body_v2.rhai), [V2 contracts](mesh-modifiers.md#topographic-human-body-v2) |
 | Direct full-body level-zero topographic A-pose, planar anatomy | `topographic_human_body` | [planar body](../examples/skeleton/topographic_human_body.rhai), [smooth body](../examples/skeleton/topographic_human_body_smooth.rhai), [contracts](mesh-modifiers.md#topographic-human-body-study) |

@@ -8,6 +8,7 @@ use std::collections::{BTreeSet, HashMap};
 pub use geomeshy_core::{hx, mix, Axis, Rgb, Transform, Vec3};
 use geomeshy_core::{Aabb, Mat3};
 
+pub mod sewing;
 pub mod kit;
 pub mod modifiers;
 pub mod prims;
@@ -60,6 +61,8 @@ pub struct Mesh {
     pub metal: BTreeSet<String>,
     /// Layers that emit light: unshaded, never in shadow, with a halo.
     pub glow: BTreeSet<String>,
+    /// Layers whose light is already in their color: toon styles keep them fully lit.
+    pub painted: BTreeSet<String>,
 }
 
 impl Mesh {
@@ -129,6 +132,7 @@ impl Mesh {
         m.smooth.extend(o.smooth.iter().cloned());
         m.metal.extend(o.metal.iter().cloned());
         m.glow.extend(o.glow.iter().cloned());
+        m.painted.extend(o.painted.iter().cloned());
         m
     }
 
@@ -156,6 +160,7 @@ impl Mesh {
             out.smooth.extend(p.smooth.iter().cloned());
             out.metal.extend(p.metal.iter().cloned());
             out.glow.extend(p.glow.iter().cloned());
+            out.painted.extend(p.painted.iter().cloned());
         }
         if parts.len() > 1 {
             out.groups = Some(groups);

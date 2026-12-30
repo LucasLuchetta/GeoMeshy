@@ -17,6 +17,8 @@ pub struct Material {
     pub roughness: f64,
     /// 0 to 1, emits `color`.
     pub glow: f64,
+    /// Light is already in the colors; toon renders add no shading or shadow.
+    pub painted: bool,
     pub double_sided: bool,
 }
 
@@ -28,6 +30,7 @@ impl Material {
             metallic: 0.0,
             roughness: 0.8,
             glow: 0.0,
+            painted: false,
             double_sided: true,
         }
     }

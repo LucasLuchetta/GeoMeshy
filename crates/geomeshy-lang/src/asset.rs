@@ -8,6 +8,7 @@ use std::rc::Rc;
 
 use geomeshy_asset::{self as asset, Ball, Baked, Colors, Facing, Material, Object, Place};
 use geomeshy_core::{Axis, Mat3, Rgb, Rng, Vec3};
+use geomeshy_mesh::sewing::{Draped, SheetOptions};
 use geomeshy_mesh::Mesh;
 use rhai::{Array, Dynamic, Engine, EvalAltResult, FnPtr, Map, NativeCallContext, INT};
 use serde_json::Value;
@@ -39,6 +40,10 @@ impl Asset {
     /// Every object at its node position, as exported.
     pub fn assembled(&self) -> Mesh {
         asset::assembled(&self.objects, &self.materials)
+    }
+    /// Like `assembled`, carrying the finished shading; for the toon renderer.
+    pub fn shaded(&self) -> Mesh {
+        asset::shaded(&self.objects, &self.materials)
     }
     /// Per-object numbers, plus warnings for defects that previews hide.
     pub fn report(&self) -> (Value, Vec<String>) {
@@ -337,6 +342,42 @@ pub fn register_asset(e: &mut Engine) {
             ok(o.borrow_mut().add(&part, Vec3::ZERO, &Mat3::IDENTITY))
         },
     );
+    // Sewn clothes: pieces is a list of names, [] for all. color: one color or |piece, a, b, band|
+    // on the pattern; band: |piece, a, b| number, crisp color borders at whole values.
+    e.register_fn(
+        "cloth",
+        |ctx: NativeCallContext, o: &mut Handle, worn: Draped, pieces: Array, material: &str, options: Map| -> Res<()> {
+            let s = Opts::only("cloth", &options, &["thickness", "refine", "color", "band", "lining"])?;
+            let names = pieces.into_iter().map(|p| Ok(p.into_string()?)).collect::<Res<Vec<_>>>()?;
+            let shape = SheetOptions { thickness: s.num("thickness", 0.002)?, refine: s.count("refine", 1)? };
+            let call = |f: &FnPtr, name: &str, q: [f64; 2], band: Option<i64>| -> Res<Dynamic> {
+                match band {
+                    Some(b) => f.call_within_context(&ctx, (name.to_string(), q[0], q[1], b)),
+                    None => f.call_within_context(&ctx, (name.to_string(), q[0], q[1])),
+                }
+            };
+            let paint = s.get("color").and_then(|d| d.clone().try_cast::<FnPtr>());
+            let flat = if paint.is_none() { s.with("color", [1.0; 3], rgb)? } else { [1.0; 3] };
+            let lining = s.with("lining", None, |d| rgb(d).map(Some))?;
+            let band = s.get("band").map(|d| d.clone().try_cast::<FnPtr>().ok_or("cloth: band must be a function"));
+            let band = match band {
+                Some(f) => Some(f?),
+                None => None,
+            };
+            let sheet = worn.sheet::<Rgb, Box<EvalAltResult>>(
+                &names,
+                &shape,
+                band.as_ref().map(|f| move |n: &str, q: [f64; 2]| num(&call(f, n, q, None)?)),
+                |n, q, b, outside| match (&paint, lining) {
+                    (_, Some(c)) if !outside => Ok(c),
+                    (Some(f), _) => rgb(&call(f, n, q, Some(b))?),
+                    _ => Ok(flat),
+                },
+            )?;
+            let faces: Vec<Vec<u32>> = sheet.f.iter().map(|t| t.to_vec()).collect();
+            ok(o.borrow_mut().raw(&sheet.v, &faces, material, &Colors::Each(sheet.c), &Place::default()))
+        },
+    );
     // Instance another object; scale may be negative to mirror.
     fn add(o: &mut Handle, other: Handle, m: &Map) -> Res<()> {
         let s = Opts::only("add", m, &["at", "rot", "scale"])?;
@@ -475,14 +516,13 @@ pub(crate) fn finish(objects: Vec<Object>, materials: Option<&Value>) -> Result<
                     "metallic" => look.metallic = unit()?,
                     "roughness" => look.roughness = unit()?,
                     "glow" => look.glow = unit()?,
-                    "double_sided" => {
-                        look.double_sided = v
-                            .as_bool()
-                            .ok_or_else(|| format!("MATERIALS.{name}.double_sided must be true or false"))?
+                    "double_sided" | "painted" => {
+                        let on = v.as_bool().ok_or_else(|| format!("MATERIALS.{name}.{k} must be true or false"))?;
+                        *if k == "painted" { &mut look.painted } else { &mut look.double_sided } = on;
                     }
                     _ => {
                         return Err(format!(
-                            "MATERIALS.{name}: unknown key \"{k}\"; keys: color, metallic, roughness, glow, double_sided"
+                            "MATERIALS.{name}: unknown key \"{k}\"; keys: color, metallic, roughness, glow, double_sided, painted"
                         ))
                     }
                 }

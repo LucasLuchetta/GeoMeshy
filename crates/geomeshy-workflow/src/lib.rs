@@ -166,7 +166,7 @@ fn write_observed(
     let style = match &meta.style {
         None => Style::Studio,
         Some(s) => Style::parse(s)
-            .ok_or_else(|| format!("STYLE must be \"studio\", \"toon\" or \"toon-advanced\", not \"{s}\""))?,
+            .ok_or_else(|| format!("STYLE must be \"studio\", \"toon\", \"toon-advanced\" or \"anime\", not \"{s}\""))?,
     };
     let mut so = SheetOptions {
         title: title.clone(),

@@ -281,6 +281,46 @@ pub fn assembled(baked: &[Baked], materials: &[Material]) -> Mesh {
     lay_out(baked, materials, false)
 }
 
+/// The scene with vertices split where the finished shading breaks. Layers that are mostly
+/// curved are marked smooth, so a renderer that averages vertex normals shows the same
+/// shading as the GLB instead of facets.
+pub fn shaded(baked: &[Baked], materials: &[Material]) -> Mesh {
+    let mut curved = Vec::new();
+    let split: Vec<Baked> = baked
+        .iter()
+        .map(|b| {
+            let mut out = b.clone();
+            (out.v, out.c, out.albedo) = Default::default();
+            let mut ids = std::collections::HashMap::new();
+            let mut count = vec![(0usize, 0usize); b.mats.len()];
+            for (t, (f, n)) in b.f.iter().zip(&b.n).enumerate() {
+                let [p, q, r] = f.map(|i| b.v[i as usize]);
+                let flat = (q - p).cross(r - p).normalize();
+                let bent = n.iter().any(|m| m.dot(flat) < 0.9995);
+                let c = &mut count[b.mat[t] as usize];
+                *c = (c.0 + bent as usize, c.1 + 1);
+                for k in 0..3 {
+                    let key = n[k].to_array().map(|x| (x * 512.0).round() as i32);
+                    out.f[t][k] = *ids.entry((f[k], b.mat[t], key)).or_insert_with(|| {
+                        let i = f[k] as usize;
+                        out.v.push(b.v[i]);
+                        out.c.push(b.c[i]);
+                        out.albedo.push(b.albedo[i]);
+                        out.v.len() as u32 - 1
+                    });
+                }
+            }
+            let names = b.mats.iter().zip(&count).filter(|(_, c)| c.0 * 2 > c.1);
+            curved.extend(names.map(|(m, _)| format!("{}/{m}", b.name)));
+            out
+        })
+        .collect();
+    let mut m = assembled(&split, materials);
+    // Metal and glow have shading of their own.
+    m.smooth.extend(curved.into_iter().filter(|n| !m.metal.contains(n) && !m.glow.contains(n)));
+    m
+}
+
 fn lay_out(baked: &[Baked], materials: &[Material], may_spread: bool) -> Mesh {
     let mut out = Mesh {
         groups: Some(Vec::new()),
@@ -326,6 +366,9 @@ fn lay_out(baked: &[Baked], materials: &[Material], may_spread: bool) -> Mesh {
             if look.is_some_and(|m| m.glow > 0.0) {
                 out.glow.insert(name.clone());
             }
+            if look.is_some_and(|m| m.painted) {
+                out.painted.insert(name.clone());
+            }
             if look.is_some_and(|m| m.metallic >= 0.5) {
                 out.metal.insert(name.clone());
             }
@@ -337,4 +380,22 @@ fn lay_out(baked: &[Baked], materials: &[Material], may_spread: bool) -> Mesh {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shaded_scene_keeps_the_shape_and_smooths_only_curved_layers() {
+        let mut o = Object::new("prop").unwrap();
+        let place = Place::default();
+        o.mesh(&geomeshy_mesh::prims::sphere(0.5, 24, 16, [1.0; 3]), "ball", None, &place).unwrap();
+        o.mesh(&geomeshy_mesh::prims::box_(1.0, 1.0, 1.0, [1.0; 3]), "crate", None, &place).unwrap();
+        let b = [bake::bake(&o).unwrap()];
+        let (plain, m) = (assembled(&b, &[]), shaded(&b, &[]));
+        assert_eq!(plain.f.len(), m.f.len());
+        assert!((plain.volume() - m.volume()).abs() < 1e-9);
+        assert_eq!(m.smooth.iter().collect::<Vec<_>>(), ["prop/ball"]);
+    }
 }

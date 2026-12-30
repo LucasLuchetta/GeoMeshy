@@ -145,6 +145,7 @@ pub(crate) fn rebuild(m: &Mesh, vertices: Vec<Vec3>, children: Vec<Vec<[u32; 3]>
     out.smooth.retain(|n| names.contains(n));
     out.metal.retain(|n| names.contains(n));
     out.glow.retain(|n| names.contains(n));
+    out.painted.retain(|n| names.contains(n));
     validate_indexed(&out)?;
     Ok(out)
 }

@@ -19,8 +19,8 @@ USAGE
   geomeshy eval <expression> -o <file.glb|obj|stl> [--png FILE]
       Evaluate a one-off expression, e.g. 'box(1, 0.6, 0.08).named(\"plate\")'.
   geomeshy render <model.geo|model.rhai> -o <file.png> [--view NAME|YAW,PITCH] [--size W[xH]]
-                  [--style studio|toon|toon-advanced] [--sun X,Y,Z] [--bg R,G,B]
-                  [--line 0..4] [--ink 0..1] (toon-advanced controls)
+                  [--style studio|toon|toon-advanced|anime] [--sun X,Y,Z] [--bg R,G,B]
+                  [--line 0..4] [--ink 0..1] (toon-advanced and anime controls)
                   [--preset dark-fantasy] [--pixel-scale 1..8]
   geomeshy showcase <actor.geo|rhai> <scene.geo|rhai> -o <file.png> [--pixel-scale 1..8]
       One horizontal strip: front, side, back, three-quarter and game view.
@@ -254,12 +254,12 @@ fn cmd_render(a: &Args) -> Result<ExitCode, String> {
         .one("style")
         .or(if a.has("preset") { None } else { m.meta.style.as_deref() });
     if let Some(style) = style {
-        o.style = Style::parse(style).ok_or("--style: studio, toon or toon-advanced")?;
+        o.style = Style::parse(style).ok_or("--style: studio, toon, toon-advanced or anime")?;
     }
     for (flag, target, max) in [("line", &mut o.line, 4.0), ("ink", &mut o.ink, 1.0)] {
         if a.has(flag) {
-            if o.style != Style::ToonAdvanced {
-                return Err(format!("--{flag}: requires --style toon-advanced"));
+            if !matches!(o.style, Style::ToonAdvanced | Style::Anime) {
+                return Err(format!("--{flag}: requires --style toon-advanced or anime"));
             }
             *target = a.one(flag)
                 .and_then(|s| s.parse::<f64>().ok())
@@ -288,7 +288,9 @@ fn cmd_render(a: &Args) -> Result<ExitCode, String> {
         return Err("pixel rendering requires --ss 1".into());
     }
     // Objects stay where the script put them, as in `photo` and the exported GLB.
-    let mesh = m.asset.as_ref().map_or_else(|| m.mesh.clone(), |a| a.assembled());
+    let mesh = m.asset.as_ref().map_or_else(|| m.mesh.clone(), |a| {
+        if matches!(o.style, Style::ToonAdvanced | Style::Anime) { a.shaded() } else { a.assembled() }
+    });
     let img = match scale {
         Some(scale) => pixel::render_pixel(&mesh, &o, scale)?,
         None => render(&mesh, &o),
@@ -308,7 +310,7 @@ fn cmd_look(a: &Args) -> Result<ExitCode, String> {
         ..Default::default()
     };
     if let Some(s) = &m.meta.style {
-        o.style = Style::parse(s).ok_or("STYLE must be \"studio\" or \"toon\"")?;
+        o.style = Style::parse(s).ok_or("STYLE must be studio, toon, toon-advanced or anime")?;
     }
     if let Some(v) = &m.meta.views {
         o.views = v.clone();

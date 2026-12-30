@@ -25,6 +25,17 @@ artist-drawn folds: model creases or use named parts to guide the result.
 At small resolutions try --line 1 --ink 0.9. For pixel output, --line is
 measured at the native raster size before nearest-neighbor scaling.
 
+Models made of `object`s keep the smooth shading they were finished with (`sharp_angle`).
+
+## Anime style
+
+`--style anime` (also a model `STYLE`) is for characters that should look like current anime games:
+soft gradients, soft shadows and thin lines in the color of each part. It takes the same `--line`,
+`--ink`, `--ss` and `--view`. `--sun x,y,z` moves the light. It does not read textures yet.
+
+Give eyes, brows and the skin of the face `painted: true` in `MATERIALS`: both toon styles and
+`anime` then show their color as is, with no shadow. Studio renders and GLB files ignore it.
+
 ## Validation
 
 Compare studio, toon and toon-advanced in front, side, back and game views

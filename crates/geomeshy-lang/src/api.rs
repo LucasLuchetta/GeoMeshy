@@ -1347,6 +1347,8 @@ pub fn register(e: &mut Engine) {
     register_uv(e);
     register_deform(e);
     register_rig(e);
+    register_human(e);
+    register_sewing(e);
     register_animation(e);
     register_cloth(e);
     register_strands(e);
@@ -1820,6 +1822,306 @@ fn register_rig(e:&mut Engine){
         serr(Skin::bind_geodesic(m,&r,&seeds,num(&radius)?,num(&power)?,num(&max)?))
     });
 
+}
+
+// Adult human body (MakeHuman base, CC0). Cuts and sections are written on the rest pose.
+fn register_human(e: &mut Engine) {
+    use geomeshy_human::{bone_names, shape_names, Human, Options, Shell, Spot, Turn};
+    fn entries(v: &Dynamic, what: &str) -> Res<Map> {
+        v.clone().try_cast::<Map>().ok_or_else(|| format!("human: {what} must be a map of bones").into())
+    }
+    fn human_options(m: Map) -> Res<Options> {
+        let mut o = Options::default();
+        for (k, v) in &m {
+            match k.as_str() {
+                "height" => o.height = Some(num(v)?),
+                "legs" => o.legs = num(v)?,
+                "head" => o.head = num(v)?,
+                "smooth" => o.smooth = count(v, "smooth")?,
+                "trunk" | "leg" => {
+                    let rows = v.clone().into_array().map_err(|_| format!("human: {k} must be a list of [height, width, depth]"))?;
+                    let rows = rows.iter().map(|r| {
+                        let r = r.clone().into_array().map_err(|_| format!("human: {k} rows are [height, width, depth]"))?;
+                        let mut row = [0.0; 3];
+                        if !(2..=3).contains(&r.len()) {
+                            return Err(format!("human: {k} rows are [height, width, depth]").into());
+                        }
+                        for (to, x) in row.iter_mut().zip(&r) { *to = num(x)?; }
+                        Ok(row)
+                    }).collect::<Res<Vec<_>>>()?;
+                    if k == "trunk" { o.trunk = rows } else { o.leg = rows }
+                }
+                "levels" => for (name, y) in entries(v, "levels")? {
+                    o.levels.insert(name.to_string(), num(&y)?);
+                },
+                "aim" | "twist" | "pose" => {}
+                shape => {
+                    o.shapes.insert(shape.into(), num(v)?);
+                }
+            }
+        }
+        if let Some(v) = m.get("aim") {
+            for (bone, d) in entries(v, "aim")? {
+                o.pose.push((bone.to_string(), Turn::Aim(pt(&d)?)));
+            }
+        }
+        if let Some(v) = m.get("twist") {
+            for (bone, d) in entries(v, "twist")? {
+                o.pose.push((bone.to_string(), Turn::Twist(num(&d)?)));
+            }
+        }
+        if let Some(v) = m.get("pose") {
+            for (bone, d) in entries(v, "pose")? {
+                let d = pt(&d)?;
+                o.pose.push((bone.to_string(), Turn::Rotate(geomeshy_asset::rot(d.x, d.y, d.z))));
+            }
+        }
+        Ok(o)
+    }
+    fn spot(s: Spot) -> Map {
+        [("point".into(), Dynamic::from(s.point)), ("normal".into(), Dynamic::from(s.normal))].into()
+    }
+    fn names(n: Vec<&str>) -> Array {
+        n.into_iter().map(|s| s.to_string().into()).collect()
+    }
+    e.register_type_with_name::<Human>("Human");
+    // Also any name of human_shapes(), -1 to 1. aim: bone -> direction; twist: bone -> degrees; pose: bone -> [x, y, z] degrees
+    e.register_fn("human", |o: Map| -> Res<Human> { serr(Human::new(&human_options(o)?)) });
+    e.register_fn("human_shapes", || names(shape_names()));
+    e.register_fn("human_bones", || names(bone_names()));
+    // Layers: skin, eyes.
+    e.register_fn("body", |h: &mut Human, color: Dynamic| -> Res<Mesh> { Ok(h.mesh(rgb(&color)?)) });
+    e.register_fn("joint", |h: &mut Human, bone: &str| -> Res<Vec3> { serr(h.joint(bone, false)) });
+    e.register_fn("rest_joint", |h: &mut Human, bone: &str| -> Res<Vec3> { serr(h.joint(bone, true)) });
+    e.register_fn("turn_with", |h: &mut Human, bone: &str, direction: Dynamic| -> Res<Vec3> {
+        serr(h.turn(bone, pt(&direction)?))
+    });
+    // Skin at a rest position: #{ point, normal } on the posed body.
+    e.register_fn("skin_point", |h: &mut Human, rest: Dynamic| -> Res<Map> {
+        Ok(spot(serr(h.nearest(pt(&rest)?))?))
+    });
+    e.register_fn("skin_cast", |h: &mut Human, from: Dynamic, direction: Dynamic| -> Res<Map> {
+        Ok(spot(serr(h.cast(pt(&from)?, pt(&direction)?))?))
+    });
+    // Rest point where a ray from inside the body, usually a bone, leaves the skin.
+    e.register_fn("rest_around", |h: &mut Human, center: Dynamic, direction: Dynamic| -> Res<Vec3> {
+        serr(h.around(pt(&center)?, pt(&direction)?))
+    });
+    e.register_fn("rest_cast", |h: &mut Human, from: Dynamic, direction: Dynamic| -> Res<Vec3> {
+        serr(h.land(pt(&from)?, pt(&direction)?))
+    });
+    // Path of a belt or cuff: #{ points, normals }, closed, from the front.
+    e.register_fn(
+        "section",
+        |h: &mut Human, center: Dynamic, normal: Dynamic, samples: Dynamic| -> Res<Map> {
+            let s = serr(h.section(pt(&center)?, pt(&normal)?, count(&samples, "samples")?))?;
+            let list = |f: fn(&Spot) -> Vec3| Dynamic::from_array(s.iter().map(|x| Dynamic::from(f(x))).collect());
+            Ok([("points".into(), list(|x| x.point)), ("normals".into(), list(|x| x.normal))].into())
+        },
+    );
+    // inside(rest_point, region) > 0 keeps the cloth; gap is meters or a function like inside.
+    e.register_fn("garment", |ctx: NativeCallContext, h: &mut Human, inside: FnPtr, o: Map| -> Res<Mesh> {
+        let mut shell = Shell { thickness: 0.003, smooth: 2, color: DEFAULT_COLOR };
+        let mut gap = Dynamic::from_float(0.004);
+        for (k, v) in &o {
+            match k.as_str() {
+                "gap" => gap = v.clone(),
+                "thickness" => shell.thickness = num(v)?,
+                "smooth" => shell.smooth = count(v, "smooth")?,
+                "color" => shell.color = rgb(v)?,
+                other => return err(format!("garment: unknown option '{other}'; use gap, thickness, smooth or color")),
+            }
+        }
+        let call = |f: &FnPtr, p: Vec3, region: &'static str| -> Res<f64> {
+            num(&f.call_within_context::<Dynamic>(&ctx, (p, region))?)
+        };
+        let lift = gap.clone().try_cast::<FnPtr>();
+        let flat = if lift.is_none() { num(&gap)? } else { 0.0 };
+        h.garment(
+            |p, r| call(&inside, p, r),
+            |p, r| lift.as_ref().map_or(Ok(flat), |f| call(f, p, r)),
+            &shell,
+        )
+    });
+    e.register_fn("human_skin", |h: &mut Human, color: Dynamic| -> Res<geomeshy_mesh::rig::Skin> {
+        serr(h.skin(rgb(&color)?))
+    });
+}
+
+/// A sewing table, with the body its panels are drafted on.
+#[derive(Clone)]
+struct Tailor {
+    human: Option<geomeshy_human::Human>,
+    table: geomeshy_mesh::sewing::Sewing,
+}
+
+// Clothes from flat pattern pieces: draft or draw them, sew their edges, drape them.
+fn register_sewing(e: &mut Engine) {
+    use geomeshy_human::Human;
+    use geomeshy_mesh::sewing::{Draped, DrapeOptions, PieceOptions, Sewing, Spot, P2};
+    fn pair(v: &Dynamic) -> Res<P2> {
+        let a = v.read_lock::<Array>().ok_or("sewing: expected [a, b]")?;
+        if a.len() != 2 {
+            return err("sewing: expected [a, b]");
+        }
+        Ok([num(&a[0])?, num(&a[1])?])
+    }
+    fn pairs(v: &Dynamic) -> Res<Vec<P2>> {
+        v.read_lock::<Array>().ok_or("sewing: expected a list of [x, y]")?.iter().map(pair).collect()
+    }
+    fn flag(v: &Dynamic) -> Res<bool> {
+        v.as_bool().or_else(|t| err(format!("sewing: expected true or false, got {t}")))
+    }
+    fn piece_option(o: &mut PieceOptions, k: &str, v: &Dynamic) -> Res<bool> {
+        match k {
+            "pull" => o.pull = pt(v)?,
+            "stiff" => o.stiff = num(v)?,
+            _ => return Ok(false),
+        }
+        Ok(true)
+    }
+    fn spot(s: Spot) -> Map {
+        [("point".into(), Dynamic::from(s.point)), ("normal".into(), Dynamic::from(s.normal))].into()
+    }
+    e.register_type_with_name::<Tailor>("Sewing").register_type_with_name::<Draped>("Draped");
+    e.register_fn("sewing", |h: Human| -> Res<Tailor> {
+        Ok(Tailor { table: serr(Sewing::new(&h.surface()))?, human: Some(h) })
+    });
+    e.register_fn("sewing", |body: Mesh| -> Res<Tailor> { Ok(Tailor { human: None, table: serr(Sewing::new(&body))? }) });
+    // Panel drafted on the human: at(u, v) returns a rest point, u to the right as seen from
+    // outside, v down. Edges: left, right, top, bottom.
+    e.register_fn("panel", |ctx: NativeCallContext, s: &mut Tailor, name: &str, at: FnPtr, o: Map| -> Res<()> {
+        let (mut grid, mut lift, mut taut, mut ease) = ([9, 13], 0.02, 3, [1.0; 2]);
+        let mut p = PieceOptions::default();
+        let mut room = Dynamic::from_float(0.0);
+        for (k, v) in &o {
+            match k.as_str() {
+                "room" => room = v.clone(),
+                "grid" => grid = pair(v)?.map(|x| x.clamp(2.0, 80.0) as usize),
+                "lift" => lift = num(v)?,
+                "taut" => taut = count(v, "taut")?.min(200),
+                "ease" => ease = num(v).map(|x| [x; 2]).or_else(|_| pair(v))?,
+                k if piece_option(&mut p, k, v)? => {}
+                other => return err(format!("panel: unknown option '{other}'; use grid, room, lift, taut, ease, pull or stiff")),
+            }
+        }
+        let Some(h) = &s.human else {
+            return err("panel: needs sewing(human); draw a piece() instead");
+        };
+        let [nu, nv] = grid;
+        let (mut points, mut rooms) = (Vec::with_capacity(nu * nv), Vec::with_capacity(nu * nv));
+        let varied = room.clone().try_cast::<FnPtr>();
+        let even = if varied.is_none() { num(&room)? } else { 0.0 };
+        for j in 0..nv {
+            for i in 0..nu {
+                let (u, v) = (i as f64 / (nu - 1) as f64, j as f64 / (nv - 1) as f64);
+                points.push(pt(&at.call_within_context::<Dynamic>(&ctx, (u, v))?)?);
+                rooms.push(match &varied {
+                    Some(f) => num(&f.call_within_context::<Dynamic>(&ctx, (u, v))?)?,
+                    None => even,
+                });
+            }
+        }
+        let mut d = serr(h.draft(&points, &rooms, nu, nv, lift, taut))?;
+        d.ease = ease;
+        serr(s.table.panel(name, &d, &p))
+    });
+    // Free piece: edges [[name, [[x, y], ...]], ...] in order; place(x, y) puts it in space.
+    e.register_fn("piece", |ctx: NativeCallContext, s: &mut Tailor, name: &str, edges: Array, o: Map| -> Res<()> {
+        let edges = edges
+            .iter()
+            .map(|e| {
+                let e = e.read_lock::<Array>().ok_or("piece: an edge is [name, points]")?;
+                if e.len() != 2 {
+                    return err("piece: an edge is [name, points]");
+                }
+                Ok((e[0].clone().into_string()?, pairs(&e[1])?))
+            })
+            .collect::<Res<Vec<_>>>()?;
+        let (mut place, mut holes, mut p) = (None, Vec::new(), PieceOptions::default());
+        for (k, v) in &o {
+            match k.as_str() {
+                "place" => place = v.clone().try_cast::<FnPtr>(),
+                "holes" => {
+                    let a = v.read_lock::<Array>().ok_or("piece: holes is a list of loops")?;
+                    holes = a.iter().map(pairs).collect::<Res<_>>()?;
+                }
+                k if piece_option(&mut p, k, v)? => {}
+                other => return err(format!("piece: unknown option '{other}'; use place, holes, pull or stiff")),
+            }
+        }
+        let Some(place) = place else { return err("piece: place must be a function |x, y| of the pattern") };
+        s.table.piece(name, &edges, &holes, |q| pt(&place.call_within_context::<Dynamic>(&ctx, (q[0], q[1]))?), &p)
+    });
+    // "piece.edge" to "piece.edge"; parts are [from, to], reversed to turn the edge around.
+    e.register_fn("sew", |s: &mut Tailor, a: &str, b: &str| -> Res<()> { serr(s.table.sew((a, 0.0, 1.0), (b, 0.0, 1.0))) });
+    e.register_fn("sew", |s: &mut Tailor, a: &str, part_a: Dynamic, b: &str, part_b: Dynamic| -> Res<()> {
+        let (x, y) = (pair(&part_a)?, pair(&part_b)?);
+        serr(s.table.sew((a, x[0], x[1]), (b, y[0], y[1])))
+    });
+    e.register_fn("pin", |s: &mut Tailor, edge: &str, o: Map| -> Res<()> {
+        let (mut part, mut path, mut release) = ([0.0, 1.0], None, false);
+        for (k, v) in &o {
+            match k.as_str() {
+                "part" => part = pair(v)?,
+                "path" => path = Some(points(v)?),
+                "release" => release = flag(v)?,
+                other => return err(format!("pin: unknown option '{other}'; use part, path or release")),
+            }
+        }
+        serr(s.table.pin((edge, part[0], part[1]), path, release))
+    });
+    e.register_fn("wear_over", |s: &mut Tailor, worn: Draped| -> Res<()> { serr(s.table.wear_over(&worn)) });
+    // The paper pattern: [#{ name, loops }], outline first, then holes, in meters.
+    e.register_fn("pattern", |s: &mut Tailor| -> Array {
+        let list = |r: Vec<P2>| Dynamic::from_array(r.iter().map(|q| Dynamic::from_array(vec![q[0].into(), q[1].into()])).collect());
+        s.table
+            .pattern()
+            .into_iter()
+            .map(|(name, loops)| {
+                let m: Map = [("name".into(), name.into()), ("loops".into(), Dynamic::from_array(loops.into_iter().map(list).collect()))].into();
+                Dynamic::from_map(m)
+            })
+            .collect()
+    });
+    e.register_fn("drape", |s: &mut Tailor, o: Map| -> Res<Draped> {
+        let mut d = DrapeOptions::default();
+        for (k, v) in &o {
+            match k.as_str() {
+                "res" => d.res = num(v)?,
+                "sew" => d.sew = count(v, "sew")?,
+                "settle" => d.settle = count(v, "settle")?,
+                "substeps" => d.substeps = count(v, "substeps")?,
+                "gravity" => d.gravity = num(v)?,
+                "bend" => d.bend = num(v)?,
+                "friction" => d.friction = num(v)?,
+                "gap" => d.gap = num(v)?,
+                "fold" => d.fold = flag(v)?,
+                other => return err(format!("drape: unknown option '{other}'; use res, sew, settle, substeps, gravity, bend, friction, gap or fold")),
+            }
+        }
+        serr(s.table.drape(&d))
+    });
+    // Draped place of a pattern point: #{ point, normal }. a, b are (u, v) on a panel, (x, y) on a piece.
+    e.register_fn("at", |d: &mut Draped, piece: &str, a: Dynamic, b: Dynamic, lift: Dynamic| -> Res<Map> {
+        Ok(spot(serr(d.at(piece, [num(&a)?, num(&b)?], num(&lift)?))?))
+    });
+    // Line drawn on the pattern, as points on the draped cloth.
+    e.register_fn("trace", |d: &mut Draped, piece: &str, line: Dynamic, lift: Dynamic| -> Res<Array> {
+        let lift = num(&lift)?;
+        pairs(&line)?.into_iter().map(|q| Ok(Dynamic::from(serr(d.at(piece, q, lift))?.point))).collect()
+    });
+    // Draped line of an edge or seam: #{ points, normals }.
+    e.register_fn("edge", |d: &mut Draped, name: &str, lift: Dynamic| -> Res<Map> {
+        let s = serr(d.edge(name, num(&lift)?))?;
+        let list = |f: fn(&Spot) -> Vec3| Dynamic::from_array(s.iter().map(|x| Dynamic::from(f(x))).collect());
+        Ok([("points".into(), list(|x| x.point)), ("normals".into(), list(|x| x.normal))].into())
+    });
+    // Pieces around the body before sewing.
+    e.register_fn("arranged", |d: &mut Draped| -> Mesh { d.arranged() });
+    e.register_fn("drape_quality", |d: &mut Draped| -> Map {
+        ["max_stretch", "mean_stretch", "open_seam", "speed"].iter().zip(d.quality).map(|(k, v)| ((*k).into(), Dynamic::from_float(v))).collect()
+    });
 }
 
 fn register_animation(e:&mut Engine){

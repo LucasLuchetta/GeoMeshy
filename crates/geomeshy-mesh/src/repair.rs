@@ -182,7 +182,7 @@ fn retain_faces(m:&Mesh,keep:&[bool])->Result<Mesh,String>{
     }
     if out.f.is_empty(){return Err("mesh repair: all faces would be removed".into());}
     let names:BTreeSet<_>=groups.iter().map(|g|g.name.clone()).collect();
-    out.smooth.retain(|n|names.contains(n));out.metal.retain(|n|names.contains(n));out.glow.retain(|n|names.contains(n));
+    out.smooth.retain(|n|names.contains(n));out.metal.retain(|n|names.contains(n));out.glow.retain(|n|names.contains(n));out.painted.retain(|n|names.contains(n));
     out.groups=Some(groups);Ok(out)
 }
 #[cfg(test)]

@@ -19,7 +19,8 @@ Before authoring any geometry, read the [task-to-tool routing index](docs/tool-d
 | Textures, UVs, normal map, hidden faces | [Texture baking](docs/texture-baking.md), examples/game_assets/baked_shield.rhai |
 | Static prop, mechanical asset | [Geo language](docs/geo-language.md), examples/robot_arm/robot_detail.geo |
 | Procedural geometry, clothing, organic creature | [Tool map: Rhai](docs/agent-tools.md#rhai-tool-map), examples/paladin/, examples/guardian/ |
-| Human or stylized character | [Anatomy and facial routing](docs/tool-discovery.md#task-to-tool-routing-works-without-a-binary-or-mcp), examples/skeleton/organic_humanoid.rhai, examples/mesh_modifiers/facial_surface_study.rhai |
+| Human or stylized character, clothes, pose, concept sheet | [Human base](docs/human.md), [sewn clothes and method](docs/sewing.md), examples/ember_mage/ |
+| Procedural anatomy studies | [Anatomy and facial routing](docs/tool-discovery.md#task-to-tool-routing-works-without-a-binary-or-mcp), examples/skeleton/organic_humanoid.rhai, examples/mesh_modifiers/facial_surface_study.rhai |
 | Face, facial expression, eyes, mouth, nose | [Facial engine and editing](docs/mesh-modifiers.md#facial-surface-foundation), examples/mesh_modifiers/facial_surface_study.rhai |
 | Rough or pointed geometry, smoothing, local polish | [Surface refinement](docs/mesh-modifiers.md#surface-refinement-engine), examples/mesh_modifiers/surface_refinement_study.rhai |
 | Holes, intersections, invalid topology | [Mesh repair](docs/mesh-modifiers.md#mesh-repair-engine), examples/mesh_modifiers/mesh_repair_study.rhai |
@@ -45,7 +46,7 @@ Rust MSRV is 1.82 (workspace manifest); use stable Rust. After dependencies are 
 
 ## Modeling and contribution rules
 
-- Build humanoids procedurally, like every other model: never import, morph or trace an external base mesh. Keep body, garments and accessories as separate named parts.
+- Start humanoids from the built-in `human(#{...})` base ([guide](docs/human.md)): it gives proportions, hands, pose and fitted clothes. It is the only base mesh allowed; do not import, morph or trace any other. Keep body, garments and accessories as separate named parts.
 - Use the actual supported API: inspect CLI help and the Rhai registrations. Rust APIs are not automatically Rhai functions or MCP tools. Do not invent operators or import paths.
 - Keep meters, Y up, +Z front; give editable parts stable unique names. Record the requested triangle budget, camera, seed and intended visual style.
 - For a new iterative model use `iter_NN_<change>.rhai` or `.geo` files and preserve previous accepted sources. Reuse proven geometry; Rhai imported modules can have function name/arity collisions.

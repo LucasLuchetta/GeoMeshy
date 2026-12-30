@@ -10,6 +10,7 @@ use geomeshy_core::{Mat3, Rgb, Vec3};
 use geomeshy_materials::{pick, Use};
 use geomeshy_mesh::{rot, Axis, Mesh};
 
+mod anime;
 pub mod beauty;
 pub mod image;
 pub mod photo;
@@ -74,6 +75,8 @@ pub enum Style {
     Toon,
     /// Selective ink, smooth cel bands on organic surfaces, warm highlights.
     ToonAdvanced,
+    /// Soft gradients, soft shadows and thin colored lines, for characters with curved forms.
+    Anime,
 }
 
 impl Style {
@@ -82,6 +85,7 @@ impl Style {
             "studio" => Some(Style::Studio),
             "toon" => Some(Style::Toon),
             "toon-advanced" => Some(Style::ToonAdvanced),
+            "anime" => Some(Style::Anime),
             _ => None,
         }
     }
@@ -367,6 +371,8 @@ pub fn render(m: &Mesh, o: &RenderOptions) -> Image {
         }
     };
 
+    let painted = if o.style != Style::Studio { layer_mask(m, &m.painted) } else { vec![false; m.f.len()] };
+    let lam: Vec<f64> = lam.iter().zip(&painted).map(|(l, p)| if *p { 1.0 } else { *l }).collect();
     let mut pid = vec![0usize; m.f.len()];
     let advanced = o.style == Style::ToonAdvanced;
     if o.style == Style::Toon || advanced {
@@ -413,6 +419,45 @@ pub fn render(m: &Mesh, o: &RenderOptions) -> Image {
     let front: Vec<bool> = n.iter().map(|q| q.z > -1e-6).collect();
     let (zbuf, fid) = raster(&sx, &sy, &sz, &m.f, wd, ht, Some(&front));
     let cover: Vec<bool> = fid.iter().map(|&f| f >= 0).collect();
+    if o.style == Style::Anime {
+        let mut out: Vec<Rgb> = (0..wd * ht)
+            .map(|i| o.bg.unwrap_or_else(|| {
+                let t = (i / wd) as f64 / (ht.max(2) - 1) as f64;
+                [0, 1, 2].map(|c| BG_TOP[c] * (1.0 - t) + BG_BOT[c] * t)
+            }))
+            .collect();
+        anime::paint(
+            &anime::Scene {
+                m,
+                back: rt,
+                light: sun.unwrap_or_else(|| rt.mul_vec(Vec3::new(-0.38, 0.62, 0.80).normalize())),
+                eye: rt.mul_vec(Vec3::Z),
+                screen: (&sx, &sy, &sz),
+                size: (wd, ht),
+                scale,
+                center: cv,
+                zbuf: &zbuf,
+                fid: &fid,
+                outline: o.outline,
+                line: if o.line.is_finite() { o.line.clamp(0.0, 4.0) * ss as f64 } else { 0.0 },
+                ink: if o.ink.is_finite() { o.ink.clamp(0.0, 1.0) } else { 0.75 },
+            },
+            &mut out,
+        );
+        if glow_f.iter().any(|&g| g) {
+            let mut lamp = Image::new(wd, ht, [0.0; 3]);
+            for i in (0..wd * ht).filter(|&i| cover[i] && glow_f[fid[i] as usize]) {
+                lamp.px[i] = m.c[fid[i] as usize];
+            }
+            let halo = lamp.quantized().blur(scale * 0.010).quantized();
+            for i in 0..wd * ht {
+                // Screen, not sum: light backgrounds keep their color.
+                out[i] = [0, 1, 2].map(|c| 1.0 - (1.0 - out[i][c].clamp(0.0, 1.0)) * (1.0 - 0.55 * halo.px[i][c]));
+            }
+        }
+        let im = Image { w: wd, h: ht, px: out.into_iter().map(clamp01).collect() }.quantized();
+        return im.resize(wo, ho);
+    }
     let mut smooth_faces = vec![false; m.f.len()];
     if (o.style == Style::Studio || advanced) && !m.smooth.is_empty() {
         for group in m.grp() {
@@ -442,7 +487,7 @@ pub fn render(m: &Mesh, o: &RenderOptions) -> Image {
         if cover[i] {
             let fi = fid[i] as usize;
             img[i] = shade_rgb[fi];
-            if smooth_faces[fi] {
+            if smooth_faces[fi] && !painted[fi] {
                 let tri = m.f[fi].map(|v| v as usize);
                 let (x, y) = ((i % wd) as f64 + 0.5, (i / wd) as f64 + 0.5);
                 let (ax, ay) = (sx[tri[0]], sy[tri[0]]);
@@ -536,7 +581,7 @@ pub fn render(m: &Mesh, o: &RenderOptions) -> Image {
                 let v = (((hi2.y - pl[j].y) * k) as i64).clamp(0, SM as i64 - 1) as usize;
                 let f = fid[i] as usize;
                 let lit_face = nw[f].dot(l) > 0.0;
-                let shadow = pl[j].z < smap[v * SM + u] - bias && lit_face && !glow_f[f];
+                let shadow = pl[j].z < smap[v * SM + u] - bias && lit_face && !glow_f[f] && !painted[f];
                 if shadow {
                     img[i] = [
                         img[i][0] * 0.62,
@@ -971,7 +1016,7 @@ mod tests {
     #[test]
     fn renders_every_style() {
         let m = sample();
-        for style in [Style::Studio, Style::Toon, Style::ToonAdvanced] {
+        for style in [Style::Studio, Style::Toon, Style::ToonAdvanced, Style::Anime] {
             let im = render(
                 &m,
                 &RenderOptions {
@@ -1040,6 +1085,29 @@ mod tests {
         assert_ne!(a, render(&m, &without).encode_png());
         assert_eq!(render(&m, &without).encode_png(), render(&m, &disabled).encode_png());
         assert_eq!(render(&m, &without).encode_png(), render(&m, &zero_width).encode_png());
+    }
+
+    #[test]
+    fn anime_is_smooth_repeatable_and_keeps_painted_colors() {
+        let color = [0.8, 0.4, 0.2];
+        let mut m = prims::sphere(0.5, 24, 16, color).named("ball");
+        let o = RenderOptions { size: (96, 96), style: Style::Anime, outline: false, ..Default::default() };
+        let tones = |im: &Image| {
+            let mut t: Vec<_> = im.px.iter().map(|p| p.map(|c| (c * 255.0).round() as i64)).collect();
+            t.sort_unstable();
+            t.dedup();
+            t.len()
+        };
+        let lit = render(&m, &o);
+        let (shaded, again) = (tones(&lit), render(&m, &o));
+        assert_eq!(lit.encode_png(), again.encode_png());
+        let inked = render(&m, &RenderOptions { outline: true, ..o.clone() });
+        assert_ne!(lit.encode_png(), inked.encode_png());
+        m.painted.insert("ball".into());
+        let flat = render(&m, &o);
+        assert!(shaded > tones(&flat) + 50, "{shaded} {}", tones(&flat));
+        let mid = flat.px[48 * 96 + 48];
+        assert!((0..3).all(|k| (mid[k] - color[k]).abs() < 0.02), "{mid:?}");
     }
 
     #[test]

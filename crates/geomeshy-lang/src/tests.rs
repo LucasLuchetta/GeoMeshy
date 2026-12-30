@@ -53,7 +53,7 @@ fn sdf_scene_mesh() {
            sdf::mesh(body, #{ res: 0.02 })"#,
     );
     assert!(m.f.len() > 300);
-    assert!(m.c.contains(&[1.0, 0.0, 0.0]) && m.c.contains(&[0.0, 0.0, 1.0]));
+    assert!(m.c.iter().any(|c| c[0] > 0.3 && c[2] == 0.0) && m.c.iter().any(|c| c[2] > 0.3 && c[0] == 0.0));
     assert!(
         eval_mesh("sdf::mesh(sdf::sphere([0,0,0], 1), #{ resolution: 1 })")
             .unwrap_err()
@@ -1023,4 +1023,34 @@ fn detailed_version_is_optional_and_checked() {
     let e = high(&format!("{low} fn build_high() {{ 3 }}")).unwrap_err();
     assert!(e.contains("build_high() must return"), "{e}");
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn a_tunic_is_drafted_sewn_and_draped_on_a_human() {
+    let src = r#"
+const MATERIALS = #{ skin: #{ color: 0xffdcc8, painted: true }, wool: #{ color: 0xffffff } };
+fn build() {
+    let h = human(#{ height: 1.6, levels: #{ waist: 1.05 }, trunk: [[1.05, 0.18, 0.14]], smooth: 20 });
+    let t = sewing(h);
+    for q in [["front", -90, 90], ["back", 90, 270]] {
+        t.panel(q[0], |u, v| { let a = radians(lerp(q[1], q[2], u)); h.rest_around([0, lerp(1.10, 0.92, v), 0], [sin(a), 0, cos(a)]) },
+            #{ grid: [9, 9], room: |u, v| 0.004 + 0.02 * v });
+    }
+    t.sew("front.right", "back.left"); t.sew("back.right", "front.left");
+    t.pin("front.top", #{}); t.pin("back.top", #{});
+    let d = t.drape(#{ res: 0.025, sew: 20, settle: 20, gap: 0.005 });
+    if d.drape_quality().open_seam > 0.004 { throw `open seam: ${d.drape_quality()}`; }
+    if t.pattern().len() != 2 || d.edge("front.top", 0).points.len() < 5 { throw "pattern"; }
+    let spot = d.at("front", 0.5, 0.5, 0.0);
+    if spot.normal.z < 0.5 { throw "the front must face +Z"; }
+    let o = object("tunic");
+    o.cloth(d, [], "wool", #{ thickness: 0.003, band: |p, u, v| v * 4.0, color: |p, u, v, b| if b % 2 == 0 { [1, 0, 0] } else { [0, 0, 1] } });
+    let b = object("body"); b.mesh(h.body(0xffffff), "skin");
+    [b, o]
+}"#;
+    let m = run_model(src, None).unwrap().mesh;
+    assert!(m.c.iter().any(|c| c[0] > 0.3 && c[2] == 0.0) && m.c.iter().any(|c| c[2] > 0.3 && c[0] == 0.0));
+    assert_eq!(m.painted.len(), 1);
+    let bad = src.replace("\"front.right\", \"back.left\"", "\"front.side\", \"back.left\"");
+    assert!(run_model(&bad, None).err().unwrap().contains("side"));
 }
