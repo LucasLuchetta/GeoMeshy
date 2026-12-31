@@ -532,7 +532,7 @@ pub fn reference(query: &str) -> String {
     let spelled = format!("common ({})", crate::asset::COMMON.join(", "));
     if out.contains(&spelled) {
         out = out.replace(&spelled, "common");
-        out += "\ncommon: at: point; rot: [x, y, z] degrees; color: 0xRRGGBB; colors: list; flat, flip: bool\n";
+        out += "\ncommon: at: point; rot: [x, y, z] degrees; color: 0xRRGGBB, or |position, normal| color except on box, crystal, feather; colors: list; flat, flip: bool\n";
     }
     if out.is_empty() {
         if let Some(a) = ALIASES.iter().find(|a| a.0 == q) {

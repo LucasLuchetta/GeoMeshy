@@ -19,7 +19,8 @@ fn build() {
         path.push([-0.2 + 0.06 * cos(a), 0.1 + 0.15 * sin(a), 0]);
     }
     let sizes = path.map(|p| [0.012, 0.02]);    // sweep: always pairs [side, front], one or one per point
-    o.sweep(path, sizes, "cloth", #{ front: [0, 0, 1], color: global::CLOTH });
+    o.sweep(path, sizes, "cloth", #{ front: [0, 0, 1],
+        color: |p, n| if sin(p.y * 150.0) > 0.0 { global::CLOTH } else { 0xFFFFFF } });
     // Organic body: ellipsoids [center, radii] melted together. voxel is about 1/40 of the size.
     let body = blob([[[0, 0.4, 0], [0.1, 0.08, 0.08]], [[0, 0.5, 0.03], 0.06]], 0.008,
         #{ smooth: 8, triangles: 4000 });       // smooth is a number of passes
@@ -35,7 +36,8 @@ fn build() {
 
 Rules that save a retry:
 
-- Every part takes `at`, `rot: [x, y, z]`, `color` (0xRRGGBB), `colors`, `flat`, `flip`.
+- Every part takes `at`, `rot: [x, y, z]`, `color`, `colors`, `flat`, `flip`.
+- `color` is 0xRRGGBB or, except on `box`, `crystal` and `feather`, a function `|p, n|` of position and normal. It colors vertices: stripes on a tail need several path points per stripe.
 - Functions see their arguments and `global::NAME` only. `sin`, `cos`, `sqrt` need floats: `2.0`, not `2`.
 - Sink parts into each other by a few millimeters. Look at the side view: eyes, ears and nose float there first.
 - An error lists every mistake found in the script. Fix all of them, then preview again.
