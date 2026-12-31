@@ -229,6 +229,8 @@ textarea { font: inherit; color: inherit; width: 100%; resize: vertical; backgro
 .chat .about { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
 .chat .chip { display: inline-flex; align-items: center; gap: 2px; max-width: 100%; padding: 2px 8px; border-radius: 10px; background: var(--pick-soft); overflow-wrap: anywhere; }
 .chat .chip .tool { padding: 1px; margin-right: -4px; }
+.chat .chip img { width: 24px; height: 24px; object-fit: cover; border-radius: 4px; margin-right: 4px; }
+.chat .write label.button { padding: 5px 8px; white-space: nowrap; background: none; color: var(--soft); }
 .chat .chip .icon { width: 12px; height: 12px; }
 .chat .idea { padding: 2px 8px; border-radius: 10px; background: none; color: var(--soft); border: 1px solid var(--line); }
 .chat .write { display: flex; align-items: flex-end; gap: 6px; padding: 5px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }

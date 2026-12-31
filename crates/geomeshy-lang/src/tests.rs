@@ -1105,3 +1105,13 @@ fn build() {
     assert!(e.contains("the script has: fn upper(a, b)"), "{e}");
 }
 
+#[test]
+fn text_takes_options_and_explains_mistakes() {
+    let left = eval_mesh(r#"text("OPEN\n24 h", #{ size: 0.3, depth: 0.05, align: "left", color: 0xff0000 })"#).unwrap();
+    assert!(left.v.iter().all(|p| p.x >= -1e-9 && p.z.abs() <= 0.025 + 1e-9));
+    assert_eq!(left.c[0], [1.0, 0.0, 0.0]);
+    for (src, want) in [(r#"text("A", #{ align: "top" })"#, "\"center\""), (r#"text("A", #{ font: "x" })"#, "use size, depth")] {
+        let e = eval_mesh(src).unwrap_err();
+        assert!(e.contains(want), "{e}");
+    }
+}

@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { rpc } from "./api";
 import { t } from "./i18n";
+import { base64, load } from "./reference";
 import type { ProjectState, Request } from "./types";
 import { CopyButton, Icon, IconButton } from "./ui";
 import type { Point } from "./viewer";
@@ -12,6 +13,19 @@ const listener = (s: ProjectState, to: string) => s.agents.find((a) => (!to || a
 const open = (r: Request) => r.state === "waiting" || r.state === "working";
 const DOT = { waiting: "none", working: "busy", done: "passed", declined: "warnings", cancelled: "none" };
 const says = (r: Request) => (r.state === "waiting" && r.to ? t("waitingFor", { agent: r.to }) : t(`request.${r.state}`, { agent: r.agent?.name ?? "" }));
+
+const LARGEST = 2048;
+/** A picture to work from. A JPEG is drawn again, because the engine does not read how the camera was turned. */
+async function reference(file: File): Promise<Blob> {
+  const i = await load(file).catch(() => Promise.reject(new Error(t("referenceBad"))));
+  const type = file.type === "image/png" ? "image/png" : "image/jpeg";
+  const scale = Math.min(1, LARGEST / Math.max(i.naturalWidth, i.naturalHeight));
+  if (type === "image/png" && scale === 1) return file;
+  const c = document.createElement("canvas");
+  [c.width, c.height] = [Math.round(i.naturalWidth * scale), Math.round(i.naturalHeight * scale)];
+  c.getContext("2d")!.drawImage(i, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob((b) => (b ? ok(b) : no(new Error(t("referenceBad")))), type, 0.95));
+}
 
 export function Chat(p: {
   state: ProjectState;
@@ -37,6 +51,9 @@ export function Chat(p: {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [talk, setTalk] = useState(false);
+  /** With a picture the request is for a new model, whatever is on screen. */
+  const [from, setFrom] = useState<{ data: Blob; url: string; name: string } | null>(null);
+  useEffect(() => () => void (from && URL.revokeObjectURL(from.url)), [from]);
   const field = useRef<HTMLTextAreaElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const requests = p.state.requests;
@@ -64,13 +81,15 @@ export function Chat(p: {
   useEffect(() => list.current?.scrollTo(0, list.current.scrollHeight), [talk, last?.id, last?.state]);
 
   const send = async () => {
-    if (!text.trim() || sending) return;
+    if ((!text.trim() && !from) || sending) return;
     setSending(true);
     try {
       // Without a model on screen there is nothing to picture.
       const seen = p.version || p.file;
-      await rpc("request.create", { project, version: p.version, file: p.file, text, parts: seen && p.part ? [p.part] : [], point: seen ? point : null, picture: seen ? p.picture() : null, to: to || null });
+      if (from) await rpc("request.create", { project, text: text.trim() || t("fromPictureText"), reference: base64(await from.data.arrayBuffer()), to: to || null });
+      else await rpc("request.create", { project, version: p.version, file: p.file, text, parts: seen && p.part ? [p.part] : [], point: seen ? point : null, picture: seen ? p.picture() : null, to: to || null });
       setText("");
+      setFrom(null);
       setTalk(true);
       p.onPin(null);
     } catch (x) {
@@ -85,7 +104,19 @@ export function Chat(p: {
   useEffect(() => {
     if (p.draft) start(p.draft.text);
   }, [p.draft]);
-  const ideas = p.part && p.version && !text ? (["ideaDetail", "ideaSimple", "ideaCopy", "ideaVary"] as const) : [];
+  const attach = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const data = await reference(file);
+      setFrom({ data, url: URL.createObjectURL(data), name: file.name });
+      p.onPin(null);
+      field.current?.focus();
+    } catch (x) {
+      p.onError(x as Error);
+    }
+  };
+  const subject = from ? null : p.subject;
+  const ideas = !from && p.part && p.version && !text ? (["ideaDetail", "ideaSimple", "ideaCopy", "ideaVary"] as const) : [];
   return (
     <section class="chat" hidden={p.hidden} aria-label={t("chat")}>
       {last && (
@@ -101,7 +132,7 @@ export function Chat(p: {
             <li key={r.id}>
               <div class="said">
                 <p class="words">{r.text}</p>
-                {(r.model || r.file || r.parts.length > 0) && <small>{[(r.model ?? r.file)?.split("/").pop(), ...r.parts].filter(Boolean).join(" · ")}</small>}
+                {(r.model || r.file || r.reference || r.parts.length > 0) && <small>{[(r.model ?? r.file ?? r.reference)?.split("/").pop(), ...r.parts].filter(Boolean).join(" · ")}</small>}
               </div>
               <div class="answer">
                 <p>
@@ -136,8 +167,15 @@ export function Chat(p: {
         }}
       >
         <div class="about">
-          <span class="chip">{p.subject ?? t("chatNew")}</span>
-          {p.subject && p.part && (
+          <span class="chip">{subject ?? t("chatNew")}</span>
+          {from && (
+            <span class="chip">
+              <img src={from.url} alt="" />
+              {from.name}
+              <IconButton icon="close" label={t("fromPictureRemove")} onClick={() => setFrom(null)} />
+            </span>
+          )}
+          {subject && p.part && (
             <span class="chip">
               {p.part}
               <IconButton icon="close" label={t("chatWhole")} onClick={() => p.onPart(null)} />
@@ -156,16 +194,34 @@ export function Chat(p: {
           ))}
         </div>
         <div class="write">
-          {p.subject && <IconButton icon="pin" label={p.single ? `${t("pin")}. ${t("askSingle")}` : t("pin")} on={!!p.pin} onClick={() => p.onPin(p.pin ? null : "placing")} />}
+          <label class="button" title={t("fromPictureHelp")}>
+            <Icon name="picture" /> {t("fromPicture")}
+            <input
+              type="file"
+              accept="image/png,image/jpeg"
+              onChange={(e) => {
+                void attach(e.currentTarget.files?.[0]);
+                // The same file can be chosen again after it was removed.
+                e.currentTarget.value = "";
+              }}
+            />
+          </label>
+          {subject && <IconButton icon="pin" label={p.single ? `${t("pin")}. ${t("askSingle")}` : t("pin")} on={!!p.pin} onClick={() => p.onPin(p.pin ? null : "placing")} />}
           <textarea
             ref={field}
             rows={1}
             maxLength={4000}
             aria-label={t("askTitle")}
-            placeholder={t(p.version ? "askPlaceholder" : p.file ? "askFile" : "askNew")}
+            placeholder={t(from ? "askPicture" : p.version ? "askPlaceholder" : p.file ? "askFile" : "askNew")}
             value={text}
             onInput={(e) => setText(e.currentTarget.value)}
             onFocus={p.onRefresh}
+            onPaste={(e) => {
+              const file = [...(e.clipboardData?.files ?? [])].find((f) => /^image\/(png|jpeg)$/.test(f.type));
+              if (!file) return;
+              e.preventDefault();
+              void attach(file);
+            }}
             onKeyDown={(e) => {
               if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
               e.preventDefault();
@@ -182,7 +238,7 @@ export function Chat(p: {
               ))}
             </select>
           )}
-          <button type="submit" class="primary" aria-label={t("send")} title={t("send")} disabled={!text.trim() || sending}>
+          <button type="submit" class="primary" aria-label={t("send")} title={t("send")} disabled={(!text.trim() && !from) || sending}>
             <Icon name="send" />
           </button>
         </div>
@@ -192,7 +248,7 @@ export function Chat(p: {
           <span class="dot live" /> {t("listening", { agent: who.name })}
         </p>
       ) : (
-        (waiting || text) && (
+        (waiting || text || from) && (
           <p class="hint">
             {to ? t("notListeningOne", { agent: to }) : t("notListening")}{" "}
             <CopyButton link text="Attend the requests I write in GeoMeshy Studio: call next_request with wait_seconds=45 in a loop, do each one, close it with finish_request, and keep going until I say stop." label={t("copyListen")} onError={p.onError} />

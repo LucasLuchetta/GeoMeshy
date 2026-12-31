@@ -159,6 +159,13 @@ fn requests_are_checked() {
         q.as_object_mut().unwrap().extend(bad.as_object().unwrap().clone());
         assert!(s.call("request.create", &q).is_err());
     }
+    // A reference asks for something new, and is kept once, where a model can name it.
+    let from = |b64: &str, version: Value| s.call("request.create", &json!({"project": p, "text": "x", "version": version, "reference": b64}));
+    assert!(from("aGVsbG8=", json!(null)).is_err() && from("iVBORw0KGgoB", json!("ver-0")).is_err());
+    assert!(!d.0.join("p/references").exists());
+    assert_eq!(from("iVBORw0KGgoB", json!(null)).unwrap()["reference"], json!("references/reference.png"));
+    assert_eq!(from("iVBORw0KGgoB", json!(null)).unwrap()["reference"], json!("references/reference.png"));
+    assert_eq!(from("iVBORw0KGgoC", json!(null)).unwrap()["reference"], json!("references/reference_2.png"));
 }
 
 #[test]

@@ -1033,7 +1033,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-materials"
-version = "0.2.0"
+version = "0.2.3"
 dependencies = [
  "png 0.17.16",
  "serde_json",
@@ -1041,7 +1041,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-project"
-version = "0.2.0"
+version = "0.2.3"
 dependencies = [
  "fs4",
  "serde_json",
@@ -1050,7 +1050,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-service"
-version = "0.2.0"
+version = "0.2.3"
 dependencies = [
  "geomeshy-materials",
  "geomeshy-project",
@@ -1059,7 +1059,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-studio"
-version = "0.2.0"
+version = "0.2.3"
 dependencies = [
  "geomeshy-service",
  "serde_json",

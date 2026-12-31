@@ -35,6 +35,7 @@ pub mod facial_edit;
 pub mod refine;
 pub mod repair;
 pub mod uv;
+pub mod text;
 pub mod hidden;
 
 pub const DEFAULT_COLOR: Rgb = [0.8, 0.8, 0.8];

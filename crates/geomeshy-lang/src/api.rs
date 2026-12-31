@@ -339,6 +339,27 @@ fn register_math(e: &mut Engine) {
 }
 
 fn register_prims(e: &mut Engine) {
+    // Solid letters that face +Z, standing on y = 0: text("OPEN", #{ size: 0.3 }). Size is the height of a capital; \n starts a new line.
+    e.register_fn("text", |words: &str, options: Map| -> Res<Mesh> {
+        let (mut o, mut color) = (geomeshy_mesh::text::TextOptions::default(), geomeshy_mesh::DEFAULT_COLOR);
+        for (k, v) in &options {
+            match k.as_str() {
+                "size" => o.size = num(v)?,
+                "depth" => o.depth = num(v)?,
+                "align" => {
+                    let a = v.clone().into_string().unwrap_or_default();
+                    let at = ["left", "center", "right"].iter().position(|k| *k == a);
+                    o.align = at.ok_or("text: align must be \"left\", \"center\" or \"right\"")? as f64 / 2.0;
+                }
+                "line" => o.line = num(v)?,
+                "spacing" => o.spacing = num(v)?,
+                "steps" => o.steps = num(v)?.clamp(0.0, 99.0) as usize,
+                "color" => color = rgb(v)?,
+                other => return err(format!("text: unknown option '{other}'; use size, depth, align, line, spacing, steps or color")),
+            }
+        }
+        geomeshy_mesh::text::text(words, &o, color).map_err(|e| e.into())
+    });
     reg!(e, "box", |width, height, depth| Ok(prims::box_(
         num(&width)?,
         num(&height)?,

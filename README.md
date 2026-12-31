@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="examples/ember_mage/cinder_ring.rhai"><img src="docs/img/brand/hero.webp" alt="GeoMeshy. Your AI agent can make this: 3D models written as code, ready for your game." width="100%"></a>
+<a href="#one-tool-for-the-whole-game"><img src="docs/img/brand/hero.webp" alt="GeoMeshy. Your AI agent can make all of this: a dragon, a war mech, a motorcycle, a ramen shop and a temple, written as code." width="100%"></a>
 
 <a href="https://github.com/LucasLuchetta/GeoMeshy/releases/latest"><img src="docs/img/brand/btn-studio.svg" alt="Download the Studio" height="44"></a> &nbsp;&nbsp;
 <a href="#start-in-five-minutes"><img src="docs/img/brand/btn-start.svg" alt="Quick start" height="44"></a> &nbsp;&nbsp;
@@ -8,30 +8,38 @@
 
 </div>
 
-GeoMeshy lets an AI agent build 3D the way it works best: by writing a short script, looking at the
-render and fixing what is wrong. You get a GLB your game can load, and a text file you can read, diff and edit.
+GeoMeshy lets an AI agent build 3D the way it works best: by writing a script, looking at the render and
+fixing what is wrong. Vehicles, creatures, buildings, props, places and characters all come out of the same
+tool, as a GLB your game can load and a text file you can read, diff and edit.
 
-## From a drawing to a game character
+## One tool for the whole game
+
+Everything below is a script in this repository, modeled and rendered by GeoMeshy on a CPU. No downloaded
+models, no image generator, no Blender.
+
+| Machines | Vehicles |
+| :---: | :---: |
+| [![A walking war mech with a rotary cannon and a missile pod](docs/img/war-mech.webp)](examples/war_mech/war_mech.rhai) | [![A red motorcycle with hubless wheels](docs/img/motorcycle.webp)](examples/motorcycle/motorcycle.rhai) |
+| **[War mech](examples/war_mech/war_mech.rhai)**: 20 moving parts, each with its pivot at the joint | **[Motorcycle](examples/motorcycle/motorcycle.rhai)**: paint, leather, rubber and real glass |
+| **Creatures** | **Buildings** |
+| [![A dragon on a rock](docs/img/dragon.webp)](examples/dragon/dragon.rhai) | [![A ramen shop at night with neon signs](docs/img/neon-ramen.webp)](examples/neon_ramen/neon_ramen.rhai) |
+| **[Dragon](examples/dragon/dragon.rhai)**: sculpted from distance fields | **[Neon ramen shop](examples/neon_ramen/neon_ramen.rhai)**: neon, wet asphalt and rain puddles |
+| **Places** | **Props** |
+| [![A ruined temple on a floating rock with water](docs/img/sky-temple.webp)](examples/sky_temple/sky_temple.rhai) | [![An open treasure chest full of coins](docs/img/treasure-chest.webp)](examples/game_assets/treasure_chest.rhai) |
+| **[Temple ruin](examples/sky_temple/sky_temple.rhai)**: rock, plants and clear water | **[Treasure chest](examples/game_assets/treasure_chest.rhai)**: struck coins and cut gems |
+
+Click a model to read the script that made it. [See all examples](examples/).
+
+## Characters too, from a drawing
 
 | | |
 | :---: | :---: |
 | <img src="docs/img/ember-mage.webp" alt="The ember mage walking, posing and lighting a flame" width="300"> | <img src="docs/img/sweater.jpg" alt="A character sheet, and the model made from it in the same three views" width="480"> |
 | **[Ember mage](examples/ember_mage/ember_mage.rhai)**, with her own [scene and film](examples/ember_mage/cinder_ring.rhai) | **[Sweater and jeans](examples/sweater/sweater.rhai)**: drawing above, model below |
 
-It is not one-shot. The agent compares its render with the drawing at the same scale and corrects, so
-expect a few rounds, mostly on the face. The [guide](docs/character-from-reference.md) shows how.
-
-## And everything around the character
-
-[![Four seasons turning](docs/img/seasons-wide.webp)](examples/diorama/iter_02_seasons.rhai)
-
-**[Four seasons](examples/diorama/iter_02_seasons.rhai)**: spring, autumn, winter and desert in one script
-
-| [Forge crab](examples/crab/iter_05_forge_crab.rhai) | [Harbor village](examples/island/iter_02_harbor_village.rhai) |
-| :---: | :---: |
-| ![Forge crab turning](docs/img/crab.gif) | ![Harbor village turning](docs/img/island.gif) |
-
-Click a model to read the script that made it. [See all examples](examples/).
+None of this is one-shot. The agent renders, compares and corrects, so expect several rounds for a model like
+these. For characters it measures against your drawing at the same scale; the
+[guide](docs/character-from-reference.md) shows how.
 
 ## Start in five minutes
 
@@ -78,9 +86,11 @@ one to try is [`supply_airship.rhai`](examples/game_assets/supply_airship.rhai).
 
 ## What you get
 
+- **Any kind of model.** Hard surfaces with bevels, sculpted creatures, buildings, terrain, plants, cloth, hair and people.
 - **Files your engine loads.** GLB, OBJ and STL, with named parts, PBR materials and pivots.
-- **Characters that move.** Skeletons, weights, animation clips and 51 facial expressions.
-- **Textures.** Automatic UVs, baked maps and more than 1,000 ready materials.
+- **Materials.** More than 1,000 ready ones, automatic UVs, baked maps, and clear water, glass and gems.
+- **Things that move.** Pivots for machines; skeletons, weights, clips and 51 facial expressions for characters.
+- **Pictures.** Studio photos, turntables, lit scenes and short films, without a graphics card.
 - **The same result every time.** One script and one seed give one mesh.
 - **Checks.** Each build reports its dimensions and topology, with renders from several views.
 
@@ -88,8 +98,9 @@ one to try is [`supply_airship.rhai`](examples/game_assets/supply_airship.rhai).
 
 | I want to | Read |
 | --- | --- |
+| Make a prop, vehicle, machine or building | [Game assets](docs/game-assets.md) |
+| Sculpt a creature or repair a mesh | [Mesh tools](docs/mesh-modifiers.md) |
 | Make a character from a picture | [Character from a reference](docs/character-from-reference.md) |
-| Make a prop, ship or building | [Game assets](docs/game-assets.md) |
 | Build a full lit scene | [Scenes](docs/scene.md) |
 | Add textures and materials | [Baking](docs/texture-baking.md) · [Materials](docs/materials.md) |
 | Use the Studio | [GeoMeshy Studio](docs/studio.md) |

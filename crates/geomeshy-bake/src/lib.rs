@@ -1,24 +1,56 @@
-//! Texture baking on the CPU: color, ambient occlusion and tangent-space normals from a
-//! model, or from a detailed version of it, into one atlas, plus the textured GLB.
+//! Texture baking on the CPU: color, ambient occlusion, tangent-space normals, roughness,
+//! metal and light from a model, or from a detailed version of it, into one atlas, plus the
+//! textured GLB.
 //!
 //! The caller describes the model as [`Part`]s, in the order of the primitives of the
 //! GLB it already exports. [`bake`] unwraps them, fills the [`Maps`] and
 //! [`textured_glb`] swaps the vertex streams of that GLB for textured ones.
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use geomeshy_core::{Rgb, Vec3};
 use geomeshy_mesh::uv::{unwrap, UvMap, UvOptions, UvReport};
 use geomeshy_mesh::{spatial::Bvh, Group, Mesh};
+use geomeshy_render::photo::Rays;
 
 mod glb;
 mod image;
+mod light;
 
-pub use glb::textured_glb;
-pub use image::{layout, Map};
+pub use glb::{lit_glb, textured_glb};
+pub use image::{layout, Glow, Map};
+pub use light::{Kind, Lamp, Light};
 
 pub type Result<T> = std::result::Result<T, String>;
+
+/// A material at one place of a surface.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    /// Linear color.
+    pub color: Rgb,
+    /// Along the first direction of the skin, along the second, and out of the surface.
+    pub relief: Vec3,
+    /// The two directions of the picture in space: right and up.
+    pub axes: [Vec3; 2],
+    /// 1 is open, less is inside of a joint.
+    pub open: f64,
+    pub roughness: f64,
+    pub metal: f64,
+    /// Linear light it gives off.
+    pub glow: Rgb,
+}
+
+/// A material that changes from point to point: position, face normal and size of the
+/// sample in meters to a [`Look`].
+#[derive(Clone)]
+pub struct Skin(pub Arc<dyn Fn(Vec3, Vec3, f64) -> Look + Send + Sync>);
+
+impl std::fmt::Debug for Skin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Skin")
+    }
+}
 
 /// One GLB primitive: triangles with their own corners.
 #[derive(Clone, Debug)]
@@ -38,6 +70,31 @@ pub struct Part {
     pub tint: Rgb,
     /// Occlusion strength.
     pub ao: f64,
+    pub roughness: f64,
+    pub metal: f64,
+    /// Linear light it gives off.
+    pub glow: Rgb,
+    /// Takes the place of the colors, roughness, metal and glow above.
+    pub skin: Option<Skin>,
+}
+
+impl Default for Part {
+    fn default() -> Self {
+        Part {
+            name: String::new(),
+            slot: String::new(),
+            space: 0,
+            p: Vec::new(),
+            n: Vec::new(),
+            c: Vec::new(),
+            tint: [1.0; 3],
+            ao: 1.0,
+            roughness: 0.8,
+            metal: 0.0,
+            glow: [0.0; 3],
+            skin: None,
+        }
+    }
 }
 
 /// Occlusion settings of one space. `None` distance is 15% of its diagonal.
@@ -45,15 +102,25 @@ pub struct Part {
 pub struct Space {
     pub ao_distance: Option<f64>,
     pub ground: Option<f64>,
+    /// Place in the scene. Only light crosses from one space to another.
+    pub at: Vec3,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct BakeOptions {
     pub uv: UvOptions,
     pub color: bool,
     pub ao: bool,
-    /// Only written when there is a detailed model: without one it would be flat.
+    /// Only written when there is a detailed model or a skin: without them it would be flat.
     pub normal: bool,
+    /// Occlusion, roughness and metal in one map. `None` writes it when there is a skin.
+    pub orm: Option<bool>,
+    /// Light to bake into a map of its own.
+    pub light: Option<Light>,
+    /// Side of the light map; `None` is half of the others.
+    pub light_size: Option<usize>,
+    /// Directions each texel of the light map looks at.
+    pub light_rays: usize,
     /// Multiply occlusion into the color instead of writing its own map.
     pub ao_in_color: bool,
     /// Occlusion directions over the hemisphere.
@@ -74,6 +141,10 @@ impl Default for BakeOptions {
             color: true,
             ao: true,
             normal: true,
+            orm: None,
+            light: None,
+            light_size: None,
+            light_rays: 256,
             ao_in_color: false,
             rays: 64,
             ao_distance: None,
@@ -88,6 +159,14 @@ pub struct Maps {
     pub color: Option<Map>,
     pub ao: Option<Map>,
     pub normal: Option<Map>,
+    /// Occlusion, roughness and metal in red, green and blue.
+    pub orm: Option<Map>,
+    /// Light of glowing skins and materials, sRGB.
+    pub glow: Option<Map>,
+    /// Linear light. Texture color times light is the lit surface.
+    pub light: Option<Glow>,
+    /// Color with the light in it, sRGB, for a look at the result.
+    pub lit: Option<Map>,
 }
 
 #[derive(Clone, Debug)]
@@ -100,6 +179,8 @@ pub struct Bake {
     /// Texels baked, and how many of them found no detailed surface within the cage.
     pub texels: usize,
     pub missed: usize,
+    /// Texels of the light map, and how many of them lie inside of the model.
+    pub lit: (usize, usize),
 }
 
 impl Bake {
@@ -268,8 +349,14 @@ pub fn bake(low: &[Part], high: &[Part], spaces: &[Space], o: &BakeOptions) -> R
     if low.iter().any(|p| p.space >= spaces.len()) {
         return Err("bake: part without a space".into());
     }
+    let light_size = o.light_size.unwrap_or((o.uv.size / 2).max(64));
+    if o.light.is_some() && !((64..=4096).contains(&light_size) && (1..=4096).contains(&o.light_rays)) {
+        return Err("bake: light size must be 64 to 4096 and light rays 1 to 4096".into());
+    }
     let sources = sources(low, high)?;
     let (uv, report) = atlas(low, &o.uv)?;
+    // World size of a texel.
+    let texel = 1.0 / report.density[0].max(1e-300);
     let tangents = tangents(low, &uv);
 
     // One search structure per distinct set of parts.
@@ -334,9 +421,13 @@ pub fn bake(low: &[Part], high: &[Part], spaces: &[Space], o: &BakeOptions) -> R
         at: Vec3,
         n: Vec3,
         flat: Vec3,
+        open: f64,
+        /// Roughness and metal.
+        rm: [f64; 2],
+        glow: Rgb,
         missed: bool,
     }
-    let look = |f: usize, w: [f64; 3]| -> Seen {
+    let look = |f: usize, w: [f64; 3], width: f64| -> Seen {
         let (pi, t) = part_of[f];
         let part = &low[pi];
         let at = blend(&part.p[t], w);
@@ -360,15 +451,25 @@ pub fn bake(low: &[Part], high: &[Part], spaces: &[Space], o: &BakeOptions) -> R
                 .map(|h| (h, s.face[h.face]));
         }
         let missed = hit.is_none() && from[0].0;
-        let (c, normal, at, flat) = match hit {
+        let (of, mut c, mut normal, at, flat) = match hit {
             Some((h, (i, t))) => {
-                (color(&high[i], t, h.barycentric), blend(&high[i].n[t], h.barycentric).normalize(), h.point, h.normal)
+                (&high[i], color(&high[i], t, h.barycentric), blend(&high[i].n[t], h.barycentric).normalize(), h.point, h.normal)
             }
             None => {
                 let p = &part.p[t];
-                (color(part, t, w), n, at, (p[1] - p[0]).cross(p[2] - p[0]).normalize())
+                (part, color(part, t, w), n, at, (p[1] - p[0]).cross(p[2] - p[0]).normalize())
             }
         };
+        let (mut open, mut rm, mut glow) = (1.0, [of.roughness, of.metal], of.glow);
+        let smooth = normal;
+        if let Some(skin) = &of.skin {
+            let l = skin.0(at, flat, width);
+            (c, open, rm, glow) = (l.color, l.open, [l.roughness, l.metal], l.glow);
+            // The relief lies on the smooth surface, turned as little as possible.
+            let along = l.axes.map(|a| a - normal * a.dot(normal)).map(|a| a / a.length().max(1e-9));
+            let bent = along[0] * l.relief.x + along[1] * l.relief.y + normal * l.relief.z;
+            normal = if bent.length() > 1e-9 { bent.normalize() } else { normal };
+        }
         // Exact inverse of `t x + b y + n z`, also where the three are not square.
         let det = tan.dot(bit.cross(n));
         let mut local = if det.abs() > 1e-9 {
@@ -378,30 +479,143 @@ pub fn bake(low: &[Part], high: &[Part], spaces: &[Space], o: &BakeOptions) -> R
         };
         local.z = local.z.max(0.0);
         local = if local.length() > 1e-9 { local.normalize() } else { Vec3::Z };
-        Seen { c, local, at, n: normal, flat, missed }
+        Seen { c, local, at, n: smooth, flat, open, rm, glow, missed }
     };
 
     let size = o.uv.size;
-    let fine = size * o.samples;
+    let width = texel / o.samples as f64;
+    let mut texels = raster(&uv, size, o.samples, |i, under| {
+        let (mut c, mut n, mut count, mut missed) = ([0.0; 3], Vec3::ZERO, 0.0, false);
+        let (mut open, mut rm, mut glow) = (0.0, [0.0; 2], [0.0; 3]);
+        let mut first = None;
+        for &(f, w) in under.iter().filter(|u| u.0 != u32::MAX) {
+            let s = look(f as usize, w, width);
+            count += 1.0;
+            n += s.local;
+            missed |= s.missed;
+            open += s.open;
+            (0..2).for_each(|k| rm[k] += s.rm[k]);
+            (0..3).for_each(|k| (c[k], glow[k]) = (c[k] + s.c[k], glow[k] + s.glow[k]));
+            first.get_or_insert((f as usize, s));
+        }
+        let (f, s) = first?;
+        let part = part_of[f].0;
+        Some(Texel {
+            i: i as u32,
+            chart: uv.chart[f],
+            space: low[part].space as u32,
+            strength: low[part].ao as f32,
+            c: c.map(|v| (v / count) as f32),
+            local: narrow(n.normalize()),
+            at: narrow(s.at),
+            n: narrow(s.n),
+            flat: narrow(s.flat),
+            open: (open / count) as f32,
+            rm: rm.map(|v| (v / count) as f32),
+            glow: glow.map(|v| (v / count) as f32),
+            missed,
+        })
+    })?;
+    texels.sort_unstable_by_key(|t| t.i);
+    let missed = texels.iter().filter(|t| t.missed).count();
+    // Neighbors farther apart lie across a step in the surface.
+    let mut ao = if o.ao { filtered(&texels, size, 4.0 * texel, &occlusion) } else { Vec::new() };
+    ao.iter_mut().zip(&texels).for_each(|(a, t)| *a *= t.open as f64);
+    let shaded = |k: usize, x: f32| if o.ao_in_color && o.ao { x as f64 * ao[k] } else { x as f64 };
+    let write = |channels: usize, get: &dyn Fn(usize) -> [f64; 3]| {
+        image::Map::spread(size, channels, texels.iter().enumerate().map(|(k, t)| (t.i as usize, get(k))), o.uv.padding.max(1))
+    };
+    let skins = low.iter().enumerate().any(|(i, p)| {
+        sources[i].iter().any(|&(h, k)| if h { &high[k] } else { &low[k] }.skin.is_some()) || p.skin.is_some()
+    });
+    let grow = o.uv.padding.max(1);
+    let (light, lit) = match &o.light {
+        Some(l) => {
+            let (map, count) = lighting(low, spaces, &uv, l, light_size, o.light_rays, texel, &part_of, &|f, w, width| {
+                let s = look(f, w, width);
+                (s.c, s.glow)
+            })?;
+            (Some(map), count)
+        }
+        None => (None, (0, 0)),
+    };
+    let sun = |t: &Texel| -> [f64; 3] {
+        let at = [t.i as usize % size, t.i as usize / size].map(|x| (x as f64 + 0.5) / size as f64);
+        let l = light.as_ref().map_or([1.0; 3], |l| l.at(at));
+        let own = o.light.as_ref().map_or(1.0, |l| l.glow);
+        std::array::from_fn(|k| image::srgb(t.c[k] as f64 * l[k] + t.glow[k] as f64 * own))
+    };
+    let apart = o.ao && !(o.ao_in_color && o.color);
+    let maps = Maps {
+        color: o.color.then(|| write(3, &|k| texels[k].c.map(|x| image::srgb(shaded(k, x))))),
+        ao: apart.then(|| write(1, &|k| [ao[k]; 3])),
+        normal: (o.normal && (!high.is_empty() || skins)).then(|| write(3, &|k| texels[k].local.map(|x| x as f64 * 0.5 + 0.5))),
+        orm: o.orm.unwrap_or(skins).then(|| {
+            write(3, &|k| [if apart { ao[k] } else { 1.0 }, texels[k].rm[0] as f64, texels[k].rm[1] as f64])
+        }),
+        // A plain glowing material is one color, which the file holds without a map.
+        glow: (skins && o.color && texels.iter().any(|t| t.glow.iter().any(|x| *x > 0.0)))
+            .then(|| write(3, &|k| texels[k].glow.map(|x| image::srgb(x as f64)))),
+        lit: light.is_some().then(|| image::Map::spread(size, 3, texels.iter().map(|t| (t.i as usize, sun(t))), grow)),
+        light,
+    };
+    Ok(Bake { uv, report, maps, tangents, texels: texels.len(), missed, lit })
+}
+
+/// Color and own light of a face at a point, for a sample of a size in meters.
+type Shade<'a> = &'a (dyn Fn(usize, [f64; 3], f64) -> (Rgb, Rgb) + Sync);
+
+/// The light map, its texels and how many of them are buried.
+#[allow(clippy::too_many_arguments)]
+fn lighting(low: &[Part], spaces: &[Space], uv: &UvMap, l: &Light, size: usize, rays: usize, texel: f64, part_of: &[(usize, usize)], shade: Shade) -> Result<(Glow, (usize, usize))> {
+    let parts = light::placed(low, spaces);
+    let all = Rays::new(parts.iter().flat_map(|p| p.p.iter().copied()));
+    let step = texel * uv.options.size as f64 / size as f64;
+    const FINE: usize = 4;
+    let mut texels = raster(uv, size, FINE, |i, under| {
+        // The covered sample closest to the middle; thin charts often miss the middle itself.
+        let off = |k: usize| [k % FINE, k / FINE].map(|x| (2 * x + 1).abs_diff(FINE)).iter().sum::<usize>();
+        let (_, &(f, w)) = under.iter().enumerate().filter(|(_, u)| u.0 != u32::MAX).min_by_key(|(k, _)| off(*k))?;
+        let (pi, t) = part_of[f as usize];
+        let p = &parts[pi].p[t];
+        let (color, glow) = shade(f as usize, w, step);
+        let flat = (p[1] - p[0]).cross(p[2] - p[0]).normalize();
+        let n = blend(&parts[pi].n[t], w).normalize();
+        Some(light::lit(i, uv.chart[f as usize], blend(p, w), n, flat, color, glow.map(|x| x * l.glow)))
+    })?;
+    texels.sort_unstable_by_key(|t| t.i);
+    let lift = (diagonal(&parts.iter().collect::<Vec<_>>()) * 1e-5).max(1e-5);
+    let scene = light::Scene { light: l, rays: &all, uv, size, step, lift };
+    let solved = scene.solve(&texels, rays);
+    let buried = solved.iter().filter(|x| x.is_none()).count();
+    let open = texels.iter().zip(&solved).filter_map(|(t, x)| x.map(|x| (t.i as usize, x.map(f64::from))));
+    // Light goes on under walls and furniture, so nothing dark bleeds out at their feet.
+    Ok((Glow::spread(size, open, 16), (texels.len(), buried)))
+}
+
+/// Calls `f` for every texel a chart covers, with the face and weights under each of its
+/// samples (`u32::MAX` where there is none). In no particular order.
+fn raster<T: Send>(uv: &UvMap, size: usize, samples: usize, f: impl Fn(usize, &[(u32, [f64; 3])]) -> Option<T> + Sync) -> Result<Vec<T>> {
+    let fine = size * samples;
     const BAND: usize = 8;
     let bands = size.div_ceil(BAND);
     let px: Vec<[[f64; 2]; 3]> = uv.uv.iter().map(|t| t.map(|p| p.map(|x| x * fine as f64))).collect();
     let mut bins: Vec<Vec<u32>> = vec![Vec::new(); bands];
-    let row = |y: f64| ((y / (BAND * o.samples) as f64).max(0.0) as usize).min(bands - 1);
+    let row = |y: f64| ((y / (BAND * samples) as f64).max(0.0) as usize).min(bands - 1);
     for (f, t) in px.iter().enumerate().filter(|(f, _)| uv.chart[*f] != u32::MAX) {
         let (lo, hi) = (t[0][1].min(t[1][1]).min(t[2][1]), t[0][1].max(t[1][1]).max(t[2][1]));
         (row(lo)..=row(hi)).for_each(|b| bins[b].push(f as u32));
     }
     let next = AtomicUsize::new(0);
-    let done: Mutex<(Vec<Texel>, usize)> = Mutex::new((Vec::new(), 0));
+    let done: Mutex<Vec<T>> = Mutex::new(Vec::new());
     let work = || loop {
         let b = next.fetch_add(1, Ordering::Relaxed);
         if b >= bands {
             break;
         }
         // Face under every sample of this band of rows.
-        let top = b * BAND * o.samples;
-        let rows = (BAND * o.samples).min(fine - top);
+        let top = b * BAND * samples;
+        let rows = (BAND * samples).min(fine - top);
         let mut under: Vec<(u32, [f64; 3])> = vec![(u32::MAX, [0.0; 3]); rows * fine];
         for &f in &bins[b] {
             let t = &px[f as usize];
@@ -421,43 +635,18 @@ pub fn bake(low: &[Part], high: &[Part], spaces: &[Space], o: &BakeOptions) -> R
                 }
             }
         }
-        let (mut out, mut missed) = (Vec::new(), 0);
-        for y in 0..rows / o.samples {
+        let mut out = Vec::new();
+        let mut own = vec![(u32::MAX, [0.0; 3]); samples * samples];
+        for y in 0..rows / samples {
             for x in 0..size {
-                let (mut c, mut n, mut count, mut miss) = ([0.0; 3], Vec3::ZERO, 0.0, false);
-                let mut first = None;
-                for i in 0..o.samples * o.samples {
-                    let (f, w) = under[(y * o.samples + i / o.samples) * fine + x * o.samples + i % o.samples];
-                    if f == u32::MAX {
-                        continue;
-                    }
-                    let s = look(f as usize, w);
-                    count += 1.0;
-                    n += s.local;
-                    miss |= s.missed;
-                    (0..3).for_each(|k| c[k] += s.c[k]);
-                    first.get_or_insert((f as usize, s));
+                for (i, u) in own.iter_mut().enumerate() {
+                    *u = under[(y * samples + i / samples) * fine + x * samples + i % samples];
                 }
-                if let Some((f, s)) = first {
-                    missed += usize::from(miss);
-                    let part = part_of[f].0;
-                    out.push(Texel {
-                        i: ((top / o.samples + y) * size + x) as u32,
-                        chart: uv.chart[f],
-                        space: low[part].space as u32,
-                        strength: low[part].ao as f32,
-                        c: c.map(|v| (v / count) as f32),
-                        local: narrow(n.normalize()),
-                        at: narrow(s.at),
-                        n: narrow(s.n),
-                        flat: narrow(s.flat),
-                    });
-                }
+                out.extend(f((top / samples + y) * size + x, &own));
             }
         }
         if let Ok(mut d) = done.lock() {
-            d.0.extend(out);
-            d.1 += missed;
+            d.extend(out);
         }
     };
     std::thread::scope(|sc| {
@@ -465,21 +654,7 @@ pub fn bake(low: &[Part], high: &[Part], spaces: &[Space], o: &BakeOptions) -> R
             sc.spawn(work);
         }
     });
-    let (mut texels, missed) = done.into_inner().map_err(|e| e.to_string())?;
-    texels.sort_unstable_by_key(|t| t.i);
-    // World size of a texel: neighbors farther apart lie across a step in the surface.
-    let step = 4.0 / report.density[0].max(1e-300);
-    let ao = if o.ao { filtered(&texels, size, step, &occlusion) } else { Vec::new() };
-    let shaded = |k: usize, x: f32| if o.ao_in_color && o.ao { x as f64 * ao[k] } else { x as f64 };
-    let write = |channels: usize, get: &dyn Fn(usize) -> [f64; 3]| {
-        image::Map::spread(size, channels, texels.iter().enumerate().map(|(k, t)| (t.i as usize, get(k))), o.uv.padding.max(1))
-    };
-    let maps = Maps {
-        color: o.color.then(|| write(3, &|k| texels[k].c.map(|x| image::srgb(shaded(k, x))))),
-        ao: (o.ao && !(o.ao_in_color && o.color)).then(|| write(1, &|k| [ao[k]; 3])),
-        normal: (o.normal && !high.is_empty()).then(|| write(3, &|k| texels[k].local.map(|x| x as f64 * 0.5 + 0.5))),
-    };
-    Ok(Bake { uv, report, maps, tangents, texels: texels.len(), missed })
+    done.into_inner().map_err(|e| e.to_string())
 }
 
 /// One baked texel. Single precision: a 4096 atlas has sixteen million of them.
@@ -496,6 +671,11 @@ struct Texel {
     at: [f32; 3],
     n: [f32; 3],
     flat: [f32; 3],
+    /// Occlusion of the skin itself.
+    open: f32,
+    rm: [f32; 2],
+    glow: [f32; 3],
+    missed: bool,
 }
 
 fn narrow(v: Vec3) -> [f32; 3] {

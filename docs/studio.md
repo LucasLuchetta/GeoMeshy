@@ -247,6 +247,12 @@ agent also gets a picture of the view. With no model on screen, or for a file of
 something new. The line above the bar shows the last answer; click it to read the whole conversation, with
 **Compare before and after** for each change.
 
+**New from picture…** asks for a new model made from a PNG or JPEG, whatever is on screen; pasting a picture in the
+bar does the same. Words are optional: say what it is, its height, or what should be different. The picture is
+kept in `references/` of the project. The agent sees it, builds the model and compares both, and the model
+names the picture in `REFERENCE`, so **Reference** shows it over the result. An agent does the modeling: the
+Studio alone does not turn a picture into geometry.
+
 The request waits in the project until your agent reads it with `next_request`. MCP servers cannot start a
 conversation, so the Studio says whether an agent is listening. If none is, tell yours: "Take the next
 GeoMeshy request".

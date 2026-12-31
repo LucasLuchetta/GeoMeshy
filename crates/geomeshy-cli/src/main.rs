@@ -48,7 +48,9 @@ USAGE
       Fast contact sheet without exports. --focus zooms on matching parts.
   geomeshy photo <model.geo|model.rhai> -o <file.png> [--yaw D] [--pitch D] [--size WxH] [--samples N]
                  [--zoom K] [--fov D] [--bg R,G,B] [--sun X,Y,Z] [--exposure K] [--object NAME] [--focus PART] [--no-floor]
-      Presentation render on the CPU: soft shadows, sky light, metals, glow.
+                 [--light day|studio] [--lens K]
+      Presentation render on the CPU: soft shadows, sky light, metals, glow. --light studio is a dark
+      set with soft boxes, a polished floor and the relief of materials; --lens 0.02 blurs the distance.
   geomeshy turntable <model.geo|model.rhai> -o <file.gif|file.mp4> [--frames N] [--seconds S] [photo options]
       Looping GIF of the model turning.
   geomeshy vary <model.rhai> -o <sheet.png> --set NAME=A,B,C|LOW..HIGH ... [--count N] [photo options]
@@ -56,10 +58,13 @@ USAGE
       its knobs with vary(\"name\", default). Lists are combined; ranges are sampled.
   geomeshy uv <model.geo|model.rhai> -o <layout.png> [--size N] [--padding N] [--hard-angle D] [--max-stretch K]
       Automatic UV atlas: saves the layout and prints its quality report.
-  geomeshy bake <model.geo|model.rhai> [--out DIR] [--size N] [--maps color,ao,normal] [--remove-hidden]
+  geomeshy bake <model.geo|model.rhai> [--out DIR] [--size N] [--maps color,ao,normal,orm,light] [--remove-hidden]
                 [--ao-in-color] [--rays N] [--ao-distance M] [--cage M] [--samples 1..4] [uv options]
+                [--light-size N] [--light-rays N]
       Textured GLB plus PNG maps, UV layout and report. The normal map needs a
-      detailed version of the model in the same file: fn build_high().
+      detailed version of the model in the same file, fn build_high(), or const TEXTURES,
+      whose materials are painted into the maps. With const LIGHT (sun, lamps, sky) it also
+      writes a light map with bounces (.hdr) and a GLB that shows it.
   geomeshy api [TEXT]
       Exact signatures of the script API, all of it or what matches TEXT.
   geomeshy check <file.glb>
@@ -552,7 +557,7 @@ fn cmd_look(a: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-const PHOTO_FLAGS: [&str; 13] = ["out", "yaw", "pitch", "size", "samples", "zoom", "fov", "bg", "sun", "exposure", "object", "focus", "no-floor"];
+const PHOTO_FLAGS: [&str; 15] = ["light", "lens", "out", "yaw", "pitch", "size", "samples", "zoom", "fov", "bg", "sun", "exposure", "object", "focus", "no-floor"];
 
 /// Camera, light and quality flags shared by `photo`, `turntable` and `vary`.
 fn photo_options(a: &Args, mut o: PhotoOptions) -> Result<PhotoOptions, String> {
@@ -563,6 +568,19 @@ fn photo_options(a: &Args, mut o: PhotoOptions) -> Result<PhotoOptions, String> 
     o.exposure = a.number("exposure", o.exposure)?;
     o.samples = a.number("samples", o.samples as f64)? as usize;
     o.floor = !a.has("no-floor");
+    o.lens = a.number("lens", o.lens)?.clamp(0.0, 0.5);
+    if let Some(l) = a.one("light") {
+        o.light = match l {
+            "day" => geomeshy_render::photo::Light::Day,
+            "studio" => geomeshy_render::photo::Light::Studio,
+            _ => return Err("--light: day or studio".into()),
+        };
+        if o.light == geomeshy_render::photo::Light::Studio {
+            // Dark backdrop and more samples, unless the flags below say otherwise.
+            o.background = [0.17, 0.19, 0.23];
+            o.samples = o.samples.max(a.number("samples", 160.0)? as usize);
+        }
+    }
     if let Some(s) = a.one("size") {
         o.size = size(s)?;
     }
@@ -660,13 +678,14 @@ fn cmd_uv(a: &Args) -> Result<ExitCode, String> {
 }
 
 fn cmd_bake(a: &Args) -> Result<ExitCode, String> {
-    a.check(&[&UV_FLAGS[..], &["maps", "remove-hidden", "ao-in-color", "rays", "ao-distance", "cage", "samples"]].concat())?;
+    a.check(&[&UV_FLAGS[..], &["maps", "remove-hidden", "ao-in-color", "rays", "ao-distance", "cage", "samples", "light-size", "light-rays"]].concat())?;
     let [src] = a.pos.as_slice() else { return Err("bake: give one model file".into()) };
     let path = Path::new(src);
     let d = geomeshy_bake::BakeOptions::default();
-    let maps: Vec<&str> = a.one("maps").unwrap_or("color,ao,normal").split(',').map(str::trim).collect();
-    if let Some(m) = maps.iter().find(|m| !["color", "ao", "normal"].contains(m)) {
-        return Err(format!("--maps: expected color, ao or normal, not \"{m}\""));
+    let asked = a.one("maps");
+    let maps: Vec<&str> = asked.unwrap_or("color,ao,normal,light").split(',').map(str::trim).collect();
+    if let Some(m) = maps.iter().find(|m| !["color", "ao", "normal", "orm", "light"].contains(m)) {
+        return Err(format!("--maps: expected color, ao, normal, orm or light, not \"{m}\""));
     }
     let meters = |k: &str| if a.has(k) { a.number(k, 0.0).map(Some) } else { Ok(None) };
     let o = geomeshy_bake::BakeOptions {
@@ -674,6 +693,10 @@ fn cmd_bake(a: &Args) -> Result<ExitCode, String> {
         color: maps.contains(&"color"),
         ao: maps.contains(&"ao"),
         normal: maps.contains(&"normal"),
+        orm: asked.map(|_| maps.contains(&"orm")),
+        light: None,
+        light_size: if a.has("light-size") { Some(whole(a, "light-size", 0)?) } else { None },
+        light_rays: whole(a, "light-rays", d.light_rays)?,
         ao_in_color: a.has("ao-in-color"),
         rays: whole(a, "rays", d.rays)?,
         ao_distance: meters("ao-distance")?,
@@ -685,7 +708,7 @@ fn cmd_bake(a: &Args) -> Result<ExitCode, String> {
     }
     let out = a.one("out").map(PathBuf::from).unwrap_or_else(|| default_out(path));
     let hidden = a.has("remove-hidden").then(Default::default);
-    let r = geomeshy_workflow::bake::bake_model(path, &out, &o, hidden.as_ref())?;
+    let r = geomeshy_workflow::bake::bake_model(path, &out, &o, maps.contains(&"light"), hidden.as_ref())?;
     print_json(&r);
     Ok(if r["uv"]["ok"] == json!(true) { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 }

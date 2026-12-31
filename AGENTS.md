@@ -20,7 +20,7 @@ Before authoring any geometry, read the [task-to-tool routing index](docs/tool-d
 | Task | Read first |
 | --- | --- |
 | Game prop, ship, building, rock; materials bound by name in an engine | [Game assets](docs/game-assets.md), examples/game_assets/ |
-| Textures, UVs, normal map, hidden faces | [Texture baking](docs/texture-baking.md), examples/game_assets/baked_shield.rhai |
+| Textures, UVs, normal map, baked light, hidden faces | [Texture baking](docs/texture-baking.md), examples/game_assets/baked_shield.rhai, examples/game_assets/lit_room.rhai |
 | Static prop, mechanical asset | [Geo language](docs/geo-language.md), examples/robot_arm/robot_detail.geo |
 | Procedural geometry, clothing, organic creature | [Tool map: Rhai](docs/agent-tools.md#rhai-tool-map), examples/paladin/iter_02_paladin.rhai, examples/guardian/ |
 | Any character, with or without a concept sheet | [Character from a reference](docs/character-from-reference.md), examples/from_reference/lesson.rhai; then [human base](docs/human.md), [sewn clothes](docs/sewing.md), examples/sweater/, examples/ember_mage/ |

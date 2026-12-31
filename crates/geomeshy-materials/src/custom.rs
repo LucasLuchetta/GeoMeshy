@@ -132,6 +132,7 @@ pub fn custom(recipe: &str) -> Result<&'static Material, String> {
         colors,
         values: set,
         recipe: Some(key.clone()),
+        relief: Default::default(),
         paint: Default::default(),
     }));
     kept.insert(key, m);
@@ -204,7 +205,7 @@ mod tests {
                 let colors = vec![[0.2, 0.4, 0.6]; if n % 2 == 0 { r.colors.0 } else { r.colors.1 }];
                 let m = Material {
                     id: "x".into(), name: "x".into(), category: "Custom", finish: None, tags: vec![], meters: 1.0, pattern: name, depth: 0.01,
-                    colors, values, recipe: None, paint: Default::default(),
+                    colors, values, recipe: None, relief: Default::default(), paint: Default::default(),
                 };
                 let p = m.pixels(8);
                 assert!(p.len() == 64 && p.iter().all(|q| q.c.iter().chain(&q.e).chain([&q.h, &q.r, &q.m]).all(|x| x.is_finite())), "{name} {:?}", m.values);

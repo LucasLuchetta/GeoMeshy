@@ -100,7 +100,7 @@ changed), `error`.
 | `version.adjust` | `project`, `version`, `values`, optional `textures`: the whole `TEXTURES` map, `{}` to remove it; optional `reference`: `{view, image, height, center, floor, top, box}`, one view of `REFERENCE`. Writes the model file and builds. Needs `build` |
 | `version.quality` | `project`, `version`. `{ok, state, checks: [{id, level, items}], facts}` |
 | `version.export` | `project`, `version`, `profile`, `folder`, `overwrite`, `force`. `state` is `exported`, `conflict` or `failed`. `obj` and `stl` need `build` |
-| `request.create` | `project`, `version` (none to ask for something new), `file` (a model of another program on screen, without `version`), `text`, `parts`, `point`, `picture`, `to` (name of the only agent that may take it; without it, any) |
+| `request.create` | `project`, `version` (none to ask for something new), `file` (a model of another program on screen, without `version`), `text`, `parts`, `point`, `picture`, `reference` (PNG or JPEG in base64 to make something new from, only without `version` and `file`; it is kept in `references/`), `to` (name of the only agent that may take it; without it, any) |
 | `request.direct` | `project`, `request`, `to`. Changes who may take a waiting request |
 | `request.withdraw` | `project`, `request` |
 | `asset.lock` | `project`, `asset`, `parts` |

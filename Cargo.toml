@@ -5,7 +5,7 @@ members = ["crates/*"]
 exclude = ["studio/src-tauri"]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.3"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/LucasLuchetta/GeoMeshy"

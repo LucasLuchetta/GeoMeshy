@@ -26,6 +26,8 @@ pub struct NewRequest {
     pub point: Option<Value>,
     /// PNG of what the user sees.
     pub picture: Option<Vec<u8>>,
+    /// A PNG or JPEG to make something new from, and its extension.
+    pub reference: Option<(Vec<u8>, &'static str)>,
     /// Name of the only agent that may take it. By name, so that it survives a restart.
     pub to: Option<String>,
 }
@@ -89,6 +91,9 @@ impl Store {
             return Err("invalid list of parts".into());
         }
         addressee(new.to.as_deref())?;
+        if new.reference.is_some() && (new.version.is_some() || new.file.is_some()) {
+            return Err("a reference picture asks for a new model, not for a change of one".into());
+        }
         let _lock = self.lock()?;
         let v = new.version.as_deref().map_or(Ok(Value::Null), |v| self.version(v))?;
         let a = v["asset"].as_str().map_or(Ok(Value::Null), |a| self.asset(a))?;
@@ -113,14 +118,37 @@ impl Store {
         if let Some(png) = &new.picture {
             write_atomic(&self.request_picture(&id)?, png)?;
         }
+        let reference = new.reference.map(|(bytes, kind)| self.keep_reference(&bytes, kind)).transpose()?;
         let r = json!({"id": id, "created": rfc3339(millis()), "state": "waiting", "text": text, "asset": a["id"], "model": a["model"],
-            "version": v["id"], "number": v["number"], "file": file, "parts": new.parts, "point": new.point, "picture": new.picture.is_some(),
+            "version": v["id"], "number": v["number"], "file": file, "parts": new.parts, "point": new.point, "picture": new.picture.is_some(), "reference": reference,
             "to": new.to, "agent": null, "taken": null, "reply": null, "result_version": null, "ended": null});
         self.save_request(&r)?;
         Ok(r)
     }
 
-    /// Hand the oldest request that waits for this agent to it, with its picture.
+    /// Put a picture in `references/`, where the model made from it can name it. Nothing is
+    /// replaced; the same picture is not copied twice.
+    fn keep_reference(&self, bytes: &[u8], kind: &str) -> Result<String, String> {
+        for n in 1..1000 {
+            let rel = if n == 1 { format!("references/reference.{kind}") } else { format!("references/reference_{n}.{kind}") };
+            let path = scoped(self.root(), &rel)?;
+            match std::fs::read(&path) {
+                Ok(old) if old == bytes => return Ok(rel),
+                Ok(_) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                    let dir = path.parent().unwrap_or(self.root());
+                    std::fs::create_dir_all(dir).map_err(crate::files::io(dir))?;
+                    write_atomic(&path, bytes)?;
+                    return Ok(rel);
+                }
+                Err(e) => return Err(format!("{rel}: {e}")),
+            }
+        }
+        Err("too many pictures in references/".into())
+    }
+
+    /// Hand the oldest request that waits for this agent to it, with its picture: the reference
+    /// to work from, or else what was on screen.
     pub fn take_request(&self, agent: &Actor) -> Result<Option<(Value, Option<Vec<u8>>)>, String> {
         // Looking is cheap and needs no lock.
         if self.waiting_requests(agent) == 0 {
@@ -132,7 +160,10 @@ impl Store {
         r["agent"] = agent.json();
         r["taken"] = json!(rfc3339(millis()));
         self.save_request(&r)?;
-        let picture = std::fs::read(self.request_picture(r["id"].as_str().unwrap_or_default())?).ok();
+        let picture = match r["reference"].as_str() {
+            Some(rel) => std::fs::read(scoped(self.root(), rel)?).ok(),
+            None => std::fs::read(self.request_picture(r["id"].as_str().unwrap_or_default())?).ok(),
+        };
         Ok(Some((r, picture)))
     }
 

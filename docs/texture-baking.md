@@ -1,10 +1,12 @@
-# UVs, texture baking and hidden faces
+# UVs, texture baking, light and hidden faces
 
-Three native steps that turn a finished model into a lighter, textured asset:
+Four native steps that turn a finished model into a lighter, textured asset:
 
 1. **Hidden faces**: drop triangles nobody can see.
 2. **Automatic UVs**: one atlas for the whole model, with a measured quality report.
-3. **Baking**: color, ambient occlusion and a tangent-space normal map, plus a textured GLB.
+3. **Baking**: color, ambient occlusion, normals, roughness and metal, plus a textured GLB.
+   Detail comes from `build_high()` or from the [library materials](#library-materials).
+4. **[Light](#light)**: sun, lamps, sky and bounces in a map of its own.
 
 Everything runs on the CPU, without Blender. Start from the
 [baked shield](../examples/game_assets/baked_shield.rhai): 446 triangles that carry the
@@ -69,14 +71,17 @@ A mesh does not store UVs: any later edit needs a new unwrap, which `bake` does 
 | `<name>_baked.glb`, `_baked.html` | Model with UVs, tangents and textures; nodes, materials, pivots and rigid animations are kept |
 | `<name>_color.png` | sRGB color, material color included, without occlusion |
 | `<name>_ao.png` | Ambient occlusion |
+| `<name>_orm.png` | Occlusion, roughness and metal in red, green and blue; only with `TEXTURES` or `--maps orm` |
+| `<name>_glow.png` | Light of glowing library materials |
+| `<name>_light.hdr`, `_lit.glb` | [Light](#light) of a model with `const LIGHT`, and the model shown in it |
 | `<name>_normal.png` | Tangent-space normals, green up (OpenGL, glTF, Godot, Unity). Unreal needs green flipped |
 | `<name>_uv.png` | Layout, one color per chart |
 | `<name>_bake.json` | Report: triangles, texels, UV quality, warnings |
 
 ### Detail from `build_high()`
 
-Without a detailed version, `bake` writes only color and occlusion: a normal map would be
-flat. To get one, define `fn build_high()` in the same file, next to `build()`. It returns a
+Without a detailed version or `TEXTURES`, `bake` writes only color and occlusion: a normal
+map would be flat. To get one, define `fn build_high()` in the same file, next to `build()`. It returns a
 mesh or objects, like `build()`, and never ships.
 
 ```rust
@@ -103,17 +108,31 @@ fn build_high() { crate_box(0.04) }
 - **Let the mesh follow the detail.** A groove across a coarse grid bakes as a staircase.
   Run rows of vertices along it, as each plank of the shield does.
 
+### Library materials
+
+Parts named in `const TEXTURES` ([native materials](materials.md)) are painted into the
+atlas point by point: color, relief, roughness, metal and glow. No extra triangles are needed,
+so wood grain or brick joints are as sharp as the atlas, which also holds what repeating
+textures cannot: occlusion, light and parts of several materials with one texture. With
+`build_high()` the detail of both adds up. Vertex colors of such a part are not used.
+
+One atlas is stretched over the whole model. For a large building, compare
+`uv.texels_per_meter` with what the camera needs; repeating textures from `build` stay
+sharper there.
+
 ### Options
 
 | Flag | Default | Meaning |
 | --- | --- | --- |
-| `--maps` | `color,ao,normal` | Maps to write |
+| `--maps` | all that apply | Maps to write: `color`, `ao`, `normal`, `orm`, `light` |
 | `--ao-in-color` | off | Multiply occlusion into the color, for engines without an occlusion slot |
 | `--ao-distance` | from `finish`, else 15% of the model | How far occlusion reaches, in meters |
 | `--rays` | 64 | Occlusion directions; raise it when the map is grainy |
 | `--samples` | 2 | Color and normal samples per texel side, 1 to 4 |
 | `--cage` | 3% of each part | See above |
 | `--remove-hidden` | off | Remove hidden faces first |
+| `--light-size` | half of `--size` | Side of the light map |
+| `--light-rays` | 256 | Directions each texel of the light map looks at; raise it when dark corners look blotchy |
 
 Strength, distance and ground of the occlusion come from `finish(#{ ao, ao_distance, ground })`.
 Objects do not shade each other, because they can move apart in the engine.
@@ -123,6 +142,44 @@ than in the `build` GLB, whose vertex colors include occlusion. `--ao-in-color` 
 
 Over MCP, `bake_model` does the same (server started with `--allow-build`) and returns the
 layout image with the report.
+
+## Light
+
+`const LIGHT` bakes the light of a scene that does not move: a room, a street, a menu
+background. Complete example: [lit room](../examples/game_assets/lit_room.rhai).
+
+```rhai
+const LIGHT = #{
+    sky: #{ color: 0x6f8fd0, power: 0.35 },
+    lights: [
+        #{ kind: "sun", dir: [-0.9, 0.75, 0.35], angle: 1.5, color: 0x9ab8ff, power: 5.0 },
+        #{ kind: "point", at: [0.95, 1.32, -0.95], radius: 0.05, color: 0xffb060, power: 90 },
+    ],
+    bounces: 3,
+};
+```
+
+| `kind` | Fields besides `color` and `power` |
+| --- | --- |
+| `sun` | `dir` toward the sun; `angle` 0.53, its apparent size in degrees: larger gives softer shadows. `power` in watts per square meter |
+| `point` | `at`, `radius` 0.05. `power` in watts |
+| `spot` | `at`, `target`, `angle` 45 (whole cone, degrees), `blend` 0.15 (soft edge), `radius` 0.05 |
+| `area` | `at`, `target`, `size: [width, height]`; shines to one side |
+
+- `sky` reaches whatever sees no surface. `bounces` is 1 to 8. Materials with `glow` give light
+  too; `glow: 5` in `LIGHT` makes it five times stronger without changing how they look.
+- Powers mean the same as in Blender, so a scene moves from one to the other with its numbers.
+- Colors are `0xRRGGBB` or `"#rrggbb"`, or linear `[r, g, b]`.
+- `<name>_light.hdr` uses the UVs of the atlas. In the engine: `color texture x light`, both
+  linear, without other light on these surfaces. A white surface under a white sky of power 1 is 1.
+- `<name>_lit.glb` has the light multiplied into the color and needs no lamps. Values above
+  white are cut there, not in the `.hdr`.
+- Objects light and shade each other at their `place`. Parts that move should not be baked.
+- Only the front of a face gives light back; seen from behind it is black. Give walls a thickness.
+  Lamps shine from inside of a shade only through an opening: write `lathe(..., color, false)`.
+- The light belongs to `build()`. Relief from `build_high()` or `TEXTURES` does not change it.
+- Texels inside of other parts (under a cabinet, behind a skirting) take the light of their
+  surroundings, so nothing dark bleeds out. `texels_inside` counts them.
 
 ## Hidden faces
 
