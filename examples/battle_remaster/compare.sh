@@ -5,7 +5,7 @@
 set -e
 src=$1 frames=$2 out=$3
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-q="-c:v libx264 -preset medium -crf 16 -pix_fmt yuv420p -c:a aac -ar 48000 -ac 2"
+q="-c:v libx264 -preset ${PRESET:-medium} -crf 16 -pix_fmt yuv420p -c:a aac -ar 48000 -ac 2"
 tag() { echo "drawtext=text='$1':fontsize=${2:-40}:fontcolor=white:borderw=3:bordercolor=black@0.7:x=40:y=36"; }
 start=0; n=0
 # Second in the original, seconds, name of the move.
@@ -14,7 +14,7 @@ while read -r at long name; do
   old="crop=1306:555:0:117,scale=1920:816:flags=lanczos,fps=24,setsar=1"
   new="-framerate 24 -start_number $(printf %.0f "$from") -t $long -i $frames/%05d.png"
   ffmpeg -nostdin -v error -y -ss "$at" -t "$long" -i "$src" -vf "$old,$(tag "ORIGINAL  $name")" $q "$tmp/${n}a.mp4"
-  ffmpeg -nostdin -v error -y $new -ss "$at" -t "$long" -i "$src" -map 0:v -map 1:a -vf "setsar=1,$(tag "GEOMESHY  $name")" $q -t "$long" "$tmp/${n}b.mp4"
+  ffmpeg -nostdin -v error -y $new -ss "$at" -t "$long" -i "$src" -map 0:v -map 1:a -vf "scale=1920:816,setsar=1,$(tag "GEOMESHY  $name")" $q -t "$long" "$tmp/${n}b.mp4"
   ffmpeg -nostdin -v error -y -ss "$at" -t "$long" -i "$src" $new -filter_complex "[0:v]$old,scale=1270:540,$(tag ORIGINAL 28)[a];[1:v]scale=1270:540,setsar=1,$(tag GEOMESHY 28)[b];[a][b]vstack,pad=1920:1080:(ow-iw)/2:0[v]" -map "[v]" -map 0:a $q -t "$long" "$tmp/${n}c.mp4"
   printf "file '%s'\nfile '%s'\n" "$tmp/${n}a.mp4" "$tmp/${n}b.mp4" >> "$tmp/ab"; echo "file '$tmp/${n}c.mp4'" >> "$tmp/c"
 done <<L
