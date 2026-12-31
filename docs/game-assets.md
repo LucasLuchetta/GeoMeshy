@@ -30,7 +30,7 @@ the valid ones.
 geomeshy look model.rhai -o look.png                          # one row per object, seconds
 geomeshy look model.rhai -o close.png --focus chest/iron      # frame one part
 geomeshy photo model.rhai -o photo.png --yaw 35 --pitch -18   # path-traced still
-geomeshy turntable model.rhai -o spin.gif                     # looping GIF
+geomeshy turntable model.rhai -o spin.gif                     # looping GIF, or MP4 with -o spin.mp4
 geomeshy vary model.rhai -o sheet.png --set jaw=0.08..0.10 --set eye=0.9,1.0,1.1 --count 12
 geomeshy build model.rhai --out out                           # GLB, OBJ, STL, HTML, PNG, JSON
 geomeshy bake model.rhai --out out --remove-hidden            # textured GLB, PNG maps, UV report

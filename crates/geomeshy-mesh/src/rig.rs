@@ -3,6 +3,7 @@
 mod animation;
 pub mod hand;
 mod motion;
+pub mod store;
 pub use motion::{Chain,Foot,Moment};
 pub use animation::{AnimationClip,Interpolation,IkResult};
 use std::collections::{BTreeMap,BTreeSet};

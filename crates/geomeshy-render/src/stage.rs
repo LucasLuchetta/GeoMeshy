@@ -1,7 +1,7 @@
 //! Finished anime pictures from `const STAGE`: perspective camera, colored lights, a night
 //! sky with aurora, a wet floor that mirrors the scene, fog, sparks and bloom. CPU only.
 
-use crate::{anime::{self, Smooth}, basis, fire::{self, Fire}, each, layer_mask, mat_t, raster, scale_rgb, Image};
+use crate::{anime::{self, Smooth}, basis, fire::{self, Fire}, each, layer_mask, mat_t, pairs, raster, scale_rgb, share, tweak, Image};
 use geomeshy_core::{Mat3, Rgb, Vec3};
 use geomeshy_mesh::Mesh;
 use serde_json::Value;
@@ -58,6 +58,8 @@ pub struct Stage {
     blur: (f64, f64),
     vignette: f64,
     line: f64,
+    /// Shadows and the mirrored picture at half their size: for previews and quick films.
+    pub draft: bool,
 }
 
 /// Reads one map and names the keys it does not know.
@@ -240,6 +242,7 @@ impl Stage {
             blur: (p.num("blur", 0.0)?.max(0.0), p.num("focus", 8.0)?),
             vignette: p.num("vignette", 0.25)?.clamp(0.0, 1.0),
             line: p.num("line", 1.4)?.clamp(0.0, 4.0),
+            draft: false,
         };
         if !(5.0..=120.0).contains(&out.fov) {
             return Err("STAGE.camera.fov must be from 5 to 120 degrees".into());
@@ -258,11 +261,14 @@ fn step(a: f64, b: f64, x: f64) -> f64 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
+// Written out: `map` over an array is not always inlined, and these run hundreds of times per pixel.
+#[inline]
 fn mix(a: Rgb, b: Rgb, t: f64) -> Rgb {
-    [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t)
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
+#[inline]
 fn add(a: Rgb, b: Rgb, k: f64) -> Rgb {
-    [0, 1, 2].map(|i| a[i] + b[i] * k)
+    [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k]
 }
 fn hash(x: i64, y: i64, s: u64) -> f64 {
     let mut h = (x as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ (y as u64).wrapping_mul(0xC2B2_AE3D_27D4_EB4F) ^ s.wrapping_mul(0x1656_67B1_9E37_79F9);
@@ -283,76 +289,116 @@ fn cloudy(x: f64, y: f64, s: u64) -> f64 {
 /// Distance to the nearest border between random cells of size 1, and a value of the border.
 fn border(x: f64, y: f64, s: u64) -> (f64, f64) {
     let (i, j) = (x.floor() as i64, y.floor() as i64);
-    let mut best = [(f64::MAX, 0.0, 0.0, 0.0); 2];
+    let mut best = [(f64::MAX, 0.0, 0.0, (0, 0)); 2];
     for a in -2..=2 {
         for b in -2..=2 {
             let (p, q) = (i + a, j + b);
             let (cx, cy) = (p as f64 + hash(p, q, s), q as f64 + hash(p, q, s + 1));
-            let d = (cx - x).hypot(cy - y);
+            let d = (cx - x) * (cx - x) + (cy - y) * (cy - y);
             if d < best[0].0 {
                 best[1] = best[0];
-                best[0] = (d, cx, cy, hash(p, q, s + 2));
+                best[0] = (d, cx, cy, (p, q));
             } else if d < best[1].0 {
-                best[1] = (d, cx, cy, hash(p, q, s + 2));
+                best[1] = (d, cx, cy, (p, q));
             }
         }
     }
     let [a, b] = best;
+    let value = |(p, q)| hash(p, q, s + 2);
     let (dx, dy) = (b.1 - a.1, b.2 - a.2);
     let l = dx.hypot(dy).max(1e-9);
-    ((((a.1 + b.1) * 0.5 - x) * dx + ((a.2 + b.2) * 0.5 - y) * dy) / l, (a.3 + b.3).fract())
+    ((((a.1 + b.1) * 0.5 - x) * dx + ((a.2 + b.2) * 0.5 - y) * dy) / l, (value(a.3) + value(b.3)).fract())
 }
 
-/// Gaussian blur of a linear buffer.
-fn soften(px: &[Rgb], w: usize, h: usize, sigma: f64) -> Vec<Rgb> {
+/// Gaussian blur of a linear buffer. Empty rows and margins cost nothing: light is rare.
+fn soften<const N: usize>(px: &[[f64; N]], w: usize, h: usize, sigma: f64) -> Vec<[f64; N]> {
     if sigma < 0.2 {
         return px.to_vec();
     }
-    let r = (sigma * 2.6).ceil() as i64;
-    let k: Vec<f64> = (-r..=r).map(|i| (-0.5 * (i as f64 / sigma).powi(2)).exp()).collect();
+    let r = (sigma * 2.6).ceil() as usize;
+    let k: Vec<f64> = (0..=2 * r).map(|i| (-0.5 * ((i as f64 - r as f64) / sigma).powi(2)).exp()).collect();
     let sum: f64 = k.iter().sum();
-    let pass = |src: &[Rgb], across: bool| {
-        each(w * h, |i| {
-            let (x, y) = ((i % w) as i64, (i / w) as i64);
-            let mut c = [0.0; 3];
-            for (q, g) in (-r..=r).zip(&k) {
-                let j = if across {
-                    y as usize * w + (x + q).clamp(0, w as i64 - 1) as usize
-                } else {
-                    (y + q).clamp(0, h as i64 - 1) as usize * w + x as usize
-                };
-                c = add(c, src[j], g / sum);
-            }
-            c
-        })
-    };
-    pass(&pass(px, true), false)
-}
-/// Blur of any width: large ones work on a smaller copy.
-fn wide(px: &[Rgb], w: usize, h: usize, sigma: f64) -> Vec<Rgb> {
-    let k = (sigma / 3.0).floor().clamp(1.0, 16.0) as usize;
-    let (sw, sh) = (w.div_ceil(k), h.div_ceil(k));
-    let small = each(sw * sh, |i| {
-        let (x, y) = (i % sw * k, i / sw * k);
-        let (x1, y1) = ((x + k).min(w), (y + k).min(h));
-        let mut c = [0.0; 3];
-        for b in y..y1 {
-            for a in x..x1 {
-                c = add(c, px[b * w + a], 1.0);
+    let k: Vec<f64> = k.iter().map(|g| g / sum).collect();
+    let more = |c: &mut [f64; N], p: &[f64; N], g: f64| c.iter_mut().zip(p).for_each(|(c, p)| *c += p * g);
+    // Columns that the blur of each row can reach, `from..to`.
+    let reach: Vec<(usize, usize)> = px.chunks(w.max(1)).map(|row| {
+        let lit = |p: &[f64; N]| p.iter().any(|x| *x != 0.0);
+        match (row.iter().position(lit), row.iter().rposition(lit)) {
+            (Some(a), Some(b)) => (a.saturating_sub(r), (b + r + 1).min(w)),
+            _ => (0, 0),
+        }
+    }).collect();
+    let mut across = vec![[0.0; N]; w * h];
+    share(across.chunks_mut(w.max(1)), |y, out| {
+        let (from, to) = reach[y];
+        if from == to {
+            return;
+        }
+        // Pixels past the edge repeat the last one.
+        let src = &px[y * w..(y + 1) * w];
+        let mut long = vec![src[0]; w + 2 * r];
+        long[r..r + w].copy_from_slice(src);
+        long[r + w..].fill(src[w - 1]);
+        for (x, c) in out.iter_mut().enumerate().take(to).skip(from) {
+            for (p, g) in long[x..=x + 2 * r].iter().zip(&k) {
+                more(c, p, *g);
             }
         }
-        scale_rgb(c, 1.0 / ((x1 - x) * (y1 - y)) as f64)
+    });
+    let mut out = vec![[0.0; N]; w * h];
+    share(out.chunks_mut(w.max(1)), |y, out| {
+        for (q, g) in k.iter().enumerate() {
+            let j = (y + q).saturating_sub(r).min(h - 1);
+            let (from, to) = reach[j];
+            for (c, p) in out[from..to].iter_mut().zip(&across[j * w + from..j * w + to]) {
+                more(c, p, *g);
+            }
+        }
+    });
+    out
+}
+/// Blur of any width: large ones work on a smaller copy.
+fn wide<const N: usize>(px: &[[f64; N]], w: usize, h: usize, sigma: f64) -> Vec<[f64; N]> {
+    let k = (sigma / 3.0).floor().clamp(1.0, 16.0) as usize;
+    if k == 1 {
+        return soften(px, w, h, sigma);
+    }
+    let (sw, sh) = (w.div_ceil(k), h.div_ceil(k));
+    let mut small = vec![[0.0; N]; sw * sh];
+    tweak(&mut small, |i, out| {
+        let (x, y) = (i % sw * k, i / sw * k);
+        let (x1, y1) = ((x + k).min(w), (y + k).min(h));
+        let mut c = [0.0; N];
+        for b in y..y1 {
+            for p in &px[b * w + x..b * w + x1] {
+                c.iter_mut().zip(p).for_each(|(c, p)| *c += p);
+            }
+        }
+        let part = 1.0 / ((x1 - x) * (y1 - y)) as f64;
+        *out = c.map(|c| c * part);
     });
     let small = soften(&small, sw, sh, sigma / k as f64);
-    each(w * h, |i| {
-        let at = |v: usize, n: usize| {
-            let q = ((v as f64 + 0.5) / k as f64 - 0.5).clamp(0.0, (n - 1) as f64);
-            (q as usize, (q as usize + 1).min(n - 1), q.fract())
-        };
-        let ((x0, x1, u), (y0, y1, v)) = (at(i % w, sw), at(i / w, sh));
-        let row = |y: usize| mix(small[y * sw + x0], small[y * sw + x1], u);
-        mix(row(y0), row(y1), v)
-    })
+    let at = |v: usize, n: usize| {
+        let q = ((v as f64 + 0.5) / k as f64 - 0.5).clamp(0.0, (n - 1) as f64);
+        (q as usize, (q as usize + 1).min(n - 1), q.fract())
+    };
+    let columns: Vec<_> = (0..w).map(|x| at(x, sw)).collect();
+    let blank: Vec<bool> = small.chunks(sw.max(1)).map(|row| row.iter().flatten().all(|x| *x == 0.0)).collect();
+    let mut out = vec![[0.0; N]; w * h];
+    share(out.chunks_mut(w.max(1)), |y, out| {
+        let (y0, y1, v) = at(y, sh);
+        if blank[y0] && blank[y1] {
+            return;
+        }
+        let (a, b) = (&small[y0 * sw..][..sw], &small[y1 * sw..][..sw]);
+        for (c, &(x0, x1, u)) in out.iter_mut().zip(&columns) {
+            for (i, c) in c.iter_mut().enumerate() {
+                let (p, q) = (a[x0][i] + (a[x1][i] - a[x0][i]) * u, b[x0][i] + (b[x1][i] - b[x0][i]) * u);
+                *c = p + (q - p) * v;
+            }
+        }
+    });
+    out
 }
 
 fn sky(s: &Stage, d: Vec3) -> Rgb {
@@ -431,6 +477,7 @@ struct Pass {
     far: Vec<f64>,
 }
 
+#[derive(Clone, Copy)]
 struct View<'a> {
     m: &'a Mesh,
     s: &'a Stage,
@@ -442,6 +489,8 @@ struct View<'a> {
     ss: f64,
     corners: &'a [[Vec3; 3]],
     masks: [&'a [bool]; 3],
+    /// Faces that only place a fire.
+    hidden: Option<&'a [bool]>,
     /// Of the stage and of its fires.
     lamps: &'a [Lamp],
     flames: &'a [fire::Flame<'a>],
@@ -453,7 +502,8 @@ impl View<'_> {
     }
 
     /// Draws the scene, or its image in the floor.
-    fn draw(&self, mirrored: bool, open: impl Fn(&[Vec3], &[Vec3], &[i64]) -> Vec<f64>) -> Pass {
+    /// `need` leaves out pixels nobody looks at: they come back black and at distance 0.
+    fn draw(&self, mirrored: bool, need: Option<&[bool]>, open: impl Fn(Vec3, Vec3) -> f64 + Sync) -> Pass {
         let (m, s, w, h) = (self.m, self.s, self.w, self.h);
         let flip = |p: Vec3| if mirrored { Vec3::new(p.x, -p.y, p.z) } else { p };
         let near = 0.05;
@@ -466,9 +516,16 @@ impl View<'_> {
             .f
             .iter()
             .map(|t| t.iter().all(|&i| -v[i as usize].z > near) && (!mirrored || t.iter().any(|&i| m.v[i as usize].y > 0.0)))
+            .zip(0..)
+            .map(|(seen, f): (bool, usize)| seen && !self.hidden.is_some_and(|h| h[f]))
             .collect();
-        let (z, fid) = raster(&sx, &sy, &sz, &m.f, w, h, Some(&keep));
-        let far: Vec<f64> = z.iter().map(|z| if *z > 0.0 { 1.0 / z } else { f64::INFINITY }).collect();
+        let (z, mut fid) = raster(&sx, &sy, &sz, &m.f, w, h, Some(&keep));
+        let mut far: Vec<f64> = z.iter().map(|z| if *z > 0.0 { 1.0 / z } else { f64::INFINITY }).collect();
+        if let Some(need) = need {
+            for i in (0..w * h).filter(|&i| !need[i]) {
+                (fid[i], far[i]) = (-1, 0.0);
+            }
+        }
         let spots = each(w * h, |i| {
             if fid[i] < 0 {
                 return (Vec3::ZERO, Vec3::ZERO);
@@ -489,18 +546,19 @@ impl View<'_> {
             let n = self.corners[f];
             (p, (n[0] * u + n[1] * v + n[2] * (1.0 - u - v).max(0.0)).normalize())
         });
-        let (world, normal): (Vec<Vec3>, Vec<Vec3>) = spots.into_iter().unzip();
-        let open = open(&world, &normal, &fid);
         let from = flip(s.from);
-        let shaded = each(w * h, |i| {
-            if fid[i] < 0 { ([0.0; 3], [0.0; 3]) } else { self.shade(fid[i] as usize, world[i], normal[i], (from - world[i]).normalize(), open[i]) }
+        let (mut color, light) = pairs(w * h, |i| {
+            if fid[i] < 0 {
+                return ([0.0; 3], [0.0; 3]);
+            }
+            let (p, n) = spots[i];
+            self.shade(fid[i] as usize, p, n, (from - p).normalize(), open(p, n))
         });
-        let (mut color, light): (Vec<Rgb>, Vec<Rgb>) = shaded.into_iter().unzip();
         if s.line > 0.0 && !mirrored {
             let gap = |i: usize| (3.0 * far[i] / self.focal).max(0.0016);
-            anime::lines((w, h), s.line * self.ss, 0.75, m, &z, &fid, gap, &world, &normal, &mut color);
+            anime::lines((w, h), s.line * self.ss, 0.75, m, &z, &fid, gap, |i| spots[i], &mut color);
         }
-        let color = each(w * h, |i| if fid[i] < 0 { color[i] } else { self.haze(color[i], far[i]) });
+        tweak(&mut color, |i, c| if fid[i] >= 0 { *c = self.haze(*c, far[i]) });
         Pass { color, light, far }
     }
 
@@ -585,22 +643,12 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
         let (at, color, reach) = f.lamp(s.time);
         Lamp { at, color, reach }
     }));
-    // What only places a fire shrinks to a point under the floor. Points it shares stay.
-    let mut bare = None;
-    if !s.fires.is_empty() {
-        let mut b = m.clone();
-        let gone = b.v.len() as u32;
-        b.v.push(Vec3::new(0.0, -1e3, 0.0));
-        for (t, _) in b.f.iter_mut().zip(fire::hidden(m, &s.fires)).filter(|q| q.1) {
-            *t = [gone; 3];
-        }
-        bare = Some(b);
-    }
-    let m = bare.as_ref().unwrap_or(m);
+    let hidden = (!s.fires.is_empty()).then(|| fire::hidden(m, &s.fires));
+    let hidden = hidden.as_deref();
     let (wo, ho) = s.size;
     let (w, h) = (wo * ss, ho * ss);
     let axes = basis(s.from - s.to);
-    let corners = smooth.normals(m);
+    let corners = smooth.normals(m, hidden);
     let [metal, glow, painted] = [&m.metal, &m.glow, &m.painted].map(|x| layer_mask(m, x));
     let view = View {
         m,
@@ -613,28 +661,16 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
         ss: ss as f64,
         corners: &corners,
         masks: [&metal, &glow, &painted],
+        hidden,
         lamps: &lamps,
         flames: &flames,
     };
     // Shadows matter around the subject; far things only get fog.
     let around = Some((s.to, 0.45 * (s.from - s.to).length() * (s.fov.to_radians() / 2.0).tan() * 2.0 + 0.6));
     let key = s.key.normalize();
-    let map = anime::Shadows::new(m, key, around);
-    let shade = |p: &[Vec3], n: &[Vec3], f: &[i64]| anime::Shadows::seen(map.as_ref(), p, n, f);
-    let front = view.draw(false, shade);
-    let mut below = view.draw(true, shade);
-    let burning = !flames.is_empty();
-    if burning {
-        let back = each(w * h, |i| {
-            if below.far[i].is_finite() {
-                return below.color[i];
-            }
-            let r = view.ray((i % w) as f64 + 0.5, (i / w) as f64 + 0.5).normalize();
-            sky(s, Vec3::new(r.x, r.y.abs(), r.z))
-        });
-        below.color = back;
-        view.burn(true, &below.far, &mut below.color, &mut below.light);
-    }
+    let map = anime::Shadows::new(m, key, around, hidden, if s.draft { anime::MAP / 2 } else { anime::MAP });
+    let shade = |p: Vec3, n: Vec3| map.as_ref().map_or(1.0, |q| q.open(p, n));
+    let mut front = view.draw(false, None, shade);
     let lamps_on = |p: Vec3| {
         lamps.iter().fold([0.0; 3], |c, l| {
             let d = l.at - p;
@@ -643,27 +679,50 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
         })
     };
     // Floor and sky behind the scene. The floor's own shadow comes from the key light.
-    let floor_at = |x: f64, y: f64| {
-        let d = view.ray(x, y);
-        (d.y < -1e-6).then(|| -s.from.y / d.y).filter(|t| *t < 400.0).map(|t| (s.from + d * t, t, d.normalize()))
-    };
-    let spots: Vec<Option<(Vec3, f64, Vec3)>> = each(w * h, |i| {
-        floor_at((i % w) as f64 + 0.5, (i / w) as f64 + 0.5).filter(|q| q.1 < front.far[i])
+    // Distance to the visible floor, infinite elsewhere.
+    let floor = each(w * h, |i| {
+        let d = view.ray((i % w) as f64 + 0.5, (i / w) as f64 + 0.5);
+        let t = if d.y < -1e-6 { -s.from.y / d.y } else { f64::INFINITY };
+        if t < 400.0 && t < front.far[i] { t } else { f64::INFINITY }
     });
-    let ground: Vec<Vec3> = spots.iter().map(|q| q.map_or(Vec3::ZERO, |q| q.0)).collect();
-    let seen: Vec<i64> = spots.iter().map(|q| if q.is_some() { 0 } else { -1 }).collect();
-    let open = shade(&ground, &vec![Vec3::Y; w * h], &seen);
-    let full = each(w * h, |i| {
+    let mut need = mirrored_part(&view, &floor);
+    // The mirrored picture has one pixel for `half` by `half` of the front one.
+    let half = if s.draft { 2 } else { 1 };
+    let back = View { w: w.div_ceil(half), h: h.div_ceil(half), focal: view.focal / half as f64, ..view };
+    if half > 1 {
+        need = (0..back.w * back.h).map(|i| need[i / back.w * half * w + i % back.w * half]).collect();
+    }
+    let mut below = back.draw(true, Some(&need), shade);
+    let burning = !flames.is_empty();
+    // With all of its sky drawn, the floor reads one color instead of seven skies.
+    let whole = burning || s.draft;
+    if whole {
+        let far = &below.far;
+        tweak(&mut below.color, |i, c| {
+            if far[i].is_infinite() {
+                let r = back.ray((i % back.w) as f64 + 0.5, (i / back.w) as f64 + 0.5).normalize();
+                *c = sky(s, Vec3::new(r.x, r.y.abs(), r.z));
+            }
+        });
+    }
+    if burning {
+        back.burn(true, &below.far, &mut below.color, &mut below.light);
+    }
+    let (mut color, mut light) = pairs(w * h, |i| {
         let (x, y) = ((i % w) as f64 + 0.5, (i / w) as f64 + 0.5);
-        let Some((p, far, d)) = spots[i] else {
+        let far = floor[i];
+        if far.is_infinite() {
             return if front.far[i].is_finite() { (front.color[i], front.light[i]) } else { (sky(s, view.ray(x, y).normalize()), [0.0; 3]) };
-        };
+        }
+        let d = view.ray(x, y);
+        let (p, d) = (s.from + d * far, d.normalize());
+        let open = shade(p, Vec3::Y);
         let foot = far / view.focal;
         // Slow swell and fine ripples bend the image; both calm down in the distance.
         let calm = 1.0 / (1.0 + foot * 900.0);
         let bend = |a: f64, b: f64, seed: u64| (noise(p.x * a + 0.35 * s.time, p.z * b + 0.8 * s.time, seed) - 0.5) + 0.5 * calm * (noise(p.x * a * 5.0 - s.time, p.z * b * 4.0 + 1.6 * s.time, seed + 5) - 0.5);
         let (nx, ny) = (bend(3.0, 7.0, 31), bend(2.4, 9.0, 32));
-        let reach = view.focal / far.max(0.5) * 0.05 * s.ripple;
+        let reach = bend_reach(&view, far);
         let wet = 0.55 + 0.45 * step(0.38, 0.62, cloudy(p.x * 0.7, p.z * 0.7, 41));
         let mut image = [0.0; 3];
         let mut shine = [0.0; 3];
@@ -671,8 +730,8 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
             // A rough mirror streaks along the view, so the taps spread vertically.
             let t = (k as f64 - 3.0) / 3.0 + 0.3 * (hash(i as i64, k, 3) - 0.5);
             let (qx, qy) = (x + reach * nx + 0.12 * reach * t, y + reach * (0.8 * ny + 0.9 * t));
-            let j = qy.clamp(0.0, h as f64 - 1.0) as usize * w + qx.clamp(0.0, w as f64 - 1.0) as usize;
-            let c = if burning || below.far[j].is_finite() {
+            let j = qy.clamp(0.0, h as f64 - 1.0) as usize / half * back.w + qx.clamp(0.0, w as f64 - 1.0) as usize / half;
+            let c = if whole || below.far[j].is_finite() {
                 shine = add(shine, below.light[j], 1.0 / 7.0);
                 below.color[j]
             } else {
@@ -685,17 +744,17 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
         let k = (s.mirror + (1.0 - s.mirror) * grazing * 0.85) * wet;
         let grain = 0.82 + 0.36 * cloudy(p.x * 5.0, p.z * 5.0, 51);
         let lamp = lamps_on(p);
-        let lit = [0, 1, 2].map(|c| s.ambient[c] * 0.5 + s.key_color[c] * 0.5 * key.y * open[i] + lamp[c]);
+        let lit = [0, 1, 2].map(|c| s.ambient[c] * 0.5 + s.key_color[c] * 0.5 * key.y * open + lamp[c]);
         let base = [0, 1, 2].map(|c| s.floor[c] * lit[c] * grain);
         let mut c = add(scale_rgb(base, 1.0 - 0.5 * k), image, k);
         let mut light = scale_rgb(shine, 0.6 * k);
         c = view.haze(c, far * 0.8);
-        if let Some((color, cell, width, at, range)) = s.cracks {
+        // Out of reach they are too faint to see.
+        let near = |at: Vec3, range: f64| (-((p.x - at.x).powi(2) + (p.z - at.z).powi(2)) / (range * range)).exp();
+        if let Some((color, cell, width, near)) = s.cracks.map(|(color, cell, width, at, range)| (color, cell, width, near(at, range))).filter(|q| q.3 > 1e-4) {
             let warp = 0.35 * (cloudy(p.x / cell * 1.7, p.z / cell * 1.7, 61) - 0.5);
             let (e, id) = border(p.x / cell + warp, p.z / cell - warp, 71);
             let (e2, id2) = border(p.x / cell * 2.7 + warp, p.z / cell * 2.7, 81);
-            let r = (Vec3::new(p.x, 0.0, p.z) - Vec3::new(at.x, 0.0, at.z)).length() / range;
-            let near = (-r * r).exp();
             let line = |e: f64, cell: f64, width: f64| {
                 let (d, edge) = (e * cell, width.max(foot * 0.8));
                 ((-(d / edge).powi(2)).exp() * width / edge, (-d / (width * 9.0)).exp())
@@ -711,22 +770,25 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
         }
         (c, light)
     });
-    let (mut color, mut light): (Vec<Rgb>, Vec<Rgb>) = full.into_iter().unzip();
-    let depth: Vec<f64> = (0..w * h).map(|i| spots[i].map_or(front.far[i], |q| q.1)).collect();
+    let mut depth = std::mem::take(&mut front.far);
+    drop((front, below));
+    tweak(&mut depth, |i, d| *d = d.min(floor[i]));
     let cover = view.burn(false, &depth, &mut color, &mut light);
     embers(s, &view, &depth, &mut color, &mut light);
     if s.blur.0 > 0.0 {
         // Far things lose focus. The mask is blurred too, so near things do not smear.
-        let k: Vec<f64> = depth.iter().zip(&cover).map(|(d, c)| step(s.blur.1, s.blur.1 * 1.6, *d) * (1.0 - c)).collect();
-        let sigma = s.blur.0 * h as f64 / 1000.0;
-        let far: Vec<Rgb> = color.iter().zip(&k).map(|(c, k)| scale_rgb(*c, *k)).collect();
-        let far = wide(&far, w, h, sigma);
-        let mask = wide(&k.iter().map(|k| [*k; 3]).collect::<Vec<_>>(), w, h, sigma);
-        for i in 0..w * h {
-            if k[i] > 0.0 && mask[i][0] > 1e-3 {
-                color[i] = mix(color[i], scale_rgb(far[i], 1.0 / mask[i][0]), k[i]);
+        let far = each(w * h, |i| {
+            let k = step(s.blur.1, s.blur.1 * 1.6, depth[i]) * (1.0 - cover[i]);
+            let c = color[i];
+            [c[0] * k, c[1] * k, c[2] * k, k]
+        });
+        let soft = wide(&far, w, h, s.blur.0 * h as f64 / 1000.0);
+        tweak(&mut color, |i, c| {
+            let ([.., k], [r, g, b, mask]) = (far[i], soft[i]);
+            if k > 0.0 && mask > 1e-3 {
+                *c = mix(*c, scale_rgb([r, g, b], 1.0 / mask), k);
             }
-        }
+        });
     }
     // Down to the output size, then bloom in three widths.
     let shrink = |px: &[Rgb], top: f64| {
@@ -744,10 +806,11 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
     let (color, light) = (shrink(&color, 1.6), shrink(&light, 1.6));
     let unit = ho as f64;
     let halos = [(0.0035, 0.55), (0.014, 0.50), (0.050, 0.42)].map(|(r, k)| (wide(&light, wo, ho, r * unit), k * s.bloom));
+    let glare = |x: f64| if x == 0.0 { 1.0 } else { (-x).exp() };
     let px = each(wo * ho, |i| {
         let mut c = color[i];
         for (halo, k) in &halos {
-            c = [0, 1, 2].map(|j| 1.0 - (1.0 - c[j]).max(0.0) * (-halo[i][j] * k).exp() + (c[j] - 1.0).max(0.0));
+            c = [0, 1, 2].map(|j| 1.0 - (1.0 - c[j]).max(0.0) * glare(halo[i][j] * k) + (c[j] - 1.0).max(0.0));
         }
         let (u, v) = ((i % wo) as f64 / wo as f64 * 2.0 - 1.0, (i / wo) as f64 / ho as f64 * 2.0 - 1.0);
         let dim = 1.0 - s.vignette * step(0.55, 1.45, u.hypot(v));
@@ -757,7 +820,70 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
             if x < 0.8 { x } else { 1.0 - 0.2 * (-(x - 0.8) / 0.2).exp() }
         })
     });
+    let px = if s.draft && ss == 1 { smooth_edges(&px, wo, ho) } else { px };
     Image { w: wo, h: ho, px }.quantized()
+}
+
+/// Softens the stairs of a picture drawn with one sample per pixel: where brightness jumps, it
+/// averages along the edge, after FXAA. Everything else stays as it is.
+fn smooth_edges(px: &[Rgb], w: usize, h: usize) -> Vec<Rgb> {
+    let luma: Vec<f64> = px.iter().map(|c| 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]).collect();
+    let at = |x: i64, y: i64| y.clamp(0, h as i64 - 1) as usize * w + x.clamp(0, w as i64 - 1) as usize;
+    let read = |x: f64, y: f64| {
+        let (i, j, u, v) = (x.floor() as i64, y.floor() as i64, x - x.floor(), y - y.floor());
+        let row = |j| mix(px[at(i, j)], px[at(i + 1, j)], u);
+        mix(row(j), row(j + 1), v)
+    };
+    each(w * h, |i| {
+        let (x, y) = ((i % w) as i64, (i / w) as i64);
+        let l = |a, b| luma[at(x + a, y + b)];
+        let (n, s, e, o) = (l(0, -1), l(0, 1), l(1, 0), l(-1, 0));
+        let (low, high) = (luma[i].min(n).min(s).min(e).min(o), luma[i].max(n).max(s).max(e).max(o));
+        if high - low < (0.10 * high).max(0.02) {
+            return px[i];
+        }
+        let (nw, ne, sw, se) = (l(-1, -1), l(1, -1), l(-1, 1), l(1, 1));
+        // Along the edge, across the slope of the brightness.
+        let (dx, dy) = ((sw + se) - (nw + ne) + 2.0 * (s - n), (nw + sw) - (ne + se) + 2.0 * (o - e));
+        let k = 1.0 / (dx.abs().min(dy.abs()) + (0.03 * (nw + ne + sw + se)).max(0.008));
+        // Short steps: a small eye or a spark is all edge, and long ones would smear it.
+        let (dx, dy) = ((dx * k).clamp(-2.0, 2.0), (dy * k).clamp(-2.0, 2.0));
+        let tap = |t: f64| read(x as f64 + dx * t, y as f64 + dy * t);
+        // The pixel itself counts, so lines one pixel wide stay.
+        mix(px[i], mix(tap(-0.4), tap(0.4), 0.5), 0.6)
+    })
+}
+
+/// Pixels of the mirrored picture that the visible floor can show, in whole tiles. The rest is
+/// behind the scene or too high, often more than half.
+fn mirrored_part(view: &View, floor: &[f64]) -> Vec<bool> {
+    // Tiles hold whole blocks of `fire::burn`.
+    let (w, h, side) = (view.w, view.h, 8 * view.ss as usize);
+    let (tw, th) = (w.div_ceil(side), h.div_ceil(side));
+    let mut tiles = vec![false; tw * th];
+    for ty in 0..th {
+        for tx in 0..tw {
+            let (x1, y1) = (((tx + 1) * side).min(w), ((ty + 1) * side).min(h));
+            let near = (ty * side..y1)
+                .flat_map(|y| &floor[y * w + tx * side..y * w + x1])
+                .copied()
+                .fold(f64::INFINITY, f64::min);
+            if near.is_finite() {
+                // Largest shift of the taps over the ripples, across and down.
+                let reach = bend_reach(view, near).abs();
+                let past = |k: f64| (reach * k + 1.0) as usize;
+                let (dx, dy) = (past(0.9), past(1.65));
+                for b in (ty * side).saturating_sub(dy) / side..=((y1 - 1 + dy).min(h - 1)) / side {
+                    tiles[b * tw + (tx * side).saturating_sub(dx) / side..=b * tw + (x1 - 1 + dx).min(w - 1) / side].fill(true);
+                }
+            }
+        }
+    }
+    (0..w * h).map(|i| tiles[i / w / side * tw + i % w / side]).collect()
+}
+/// Pixels that the ripples can move the mirrored picture at a distance.
+fn bend_reach(view: &View, far: f64) -> f64 {
+    view.focal / far.max(0.5) * 0.05 * view.s.ripple
 }
 
 /// Floating sparks: small bright dots near the focus, soft discs in front of it.
@@ -853,6 +979,25 @@ mod tests {
         });
         let im = render_stage(&Mesh::default(), &Stage::parse(&v).unwrap(), 2);
         assert!(im.px.iter().flatten().all(|c| c.is_finite() && (0.0..=1.0).contains(c)));
+    }
+
+    #[test]
+    fn the_draft_and_the_number_of_threads_keep_the_picture() {
+        let m = prims::box_(0.4, 0.6, 0.4, [1.0, 0.5, 0.1]).move_by(0.0, 0.5, 0.0).named("box");
+        let v = json!({
+            "size": [97, 121], "camera": { "from": [0, 0.6, 5], "to": [0, 0.3, 0], "fov": 24 },
+            "sky": { "stars": 1, "smoke": { "power": 1 } }, "floor": { "mirror": 0.8, "ripple": 1 }, "post": { "blur": 3, "focus": 4 },
+        });
+        let mut s = Stage::parse(&v).unwrap();
+        for ss in [1, 3] {
+            let full = render_stage(&m, &s, ss);
+            assert_eq!(full.px, crate::with_threads(1, || render_stage(&m, &s, ss)).px);
+            s.draft = true;
+            let quick = render_stage(&m, &s, ss);
+            s.draft = false;
+            let gap: f64 = full.px.iter().flatten().zip(quick.px.iter().flatten()).map(|(a, b)| (a - b).abs()).sum::<f64>() / (97.0 * 121.0 * 3.0);
+            assert!(gap > 0.0 && gap < 0.01, "{gap}");
+        }
     }
 
     /// A green shape 0.6 tall with its foot at the point.

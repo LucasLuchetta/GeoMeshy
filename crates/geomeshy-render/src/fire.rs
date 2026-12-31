@@ -79,15 +79,19 @@ pub(crate) fn flames<'a>(m: &Mesh, fires: &'a [Fire]) -> Vec<Flame<'a>> {
     for (layer, fire) in names.iter().filter_map(|n| Some((n, fires.iter().find(|f| crate::layer_matches(n, &f.on))?))) {
         let layer = layer.as_str();
         // Pieces by shared points, then by touching boxes.
-        let mut parent: std::collections::BTreeMap<u32, u32> = Default::default();
-        fn root(p: &mut std::collections::BTreeMap<u32, u32>, mut i: u32) -> u32 {
+        let mut parent = vec![u32::MAX; m.v.len()];
+        fn root(p: &mut [u32], mut i: u32) -> u32 {
             loop {
-                let up = *p.entry(i).or_insert(i);
+                let up = p[i as usize];
+                if up == u32::MAX {
+                    p[i as usize] = i;
+                    return i;
+                }
                 if up == i {
                     return i;
                 }
-                let over = p[&up];
-                p.insert(i, over);
+                let over = p[up as usize];
+                p[i as usize] = over;
                 i = over;
             }
         }
@@ -95,13 +99,12 @@ pub(crate) fn flames<'a>(m: &Mesh, fires: &'a [Fire]) -> Vec<Flame<'a>> {
             for t in &m.f[g.start..g.end] {
                 for k in 1..3 {
                     let (a, b) = (root(&mut parent, t[0]), root(&mut parent, t[k]));
-                    parent.insert(a.max(b), a.min(b));
+                    parent[a.max(b) as usize] = a.min(b);
                 }
             }
         }
-        let ids: Vec<u32> = parent.keys().copied().collect();
         let mut pieces: std::collections::BTreeMap<u32, Vec<Vec3>> = Default::default();
-        for i in ids {
+        for i in (0..parent.len() as u32).filter(|&i| parent[i as usize] != u32::MAX).collect::<Vec<_>>() {
             let r = root(&mut parent, i);
             pieces.entry(r).or_default().push(m.v[i as usize]);
         }

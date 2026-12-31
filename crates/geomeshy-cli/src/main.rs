@@ -27,9 +27,10 @@ USAGE
       One horizontal strip: front, side, back, three-quarter and game view.
   geomeshy stage <model.rhai> -o <file.png> [--size WxH] [--ss 1..4]
       Finished anime picture from const STAGE: lights, sky, wet floor, fog, sparks and bloom.
-  geomeshy film <model.rhai> -o <file.mp4|DIR> [--size WxH] [--ss 1..4] [--from S] [--to S] [--at S,S,...] [--jobs N]
+  geomeshy film <model.rhai> -o <file.mp4|DIR> [--size WxH] [--ss 1..4] [--from S] [--to S] [--at S,S,...] [--jobs N] [--fast]
       Moving anime picture from const FILM and the clips of build_animations(). MP4 needs
       ffmpeg; a folder gets PNG frames; --at saves only those seconds as pictures.
+      --fast draws at half size with lighter shadows and reflections, and enlarges the MP4.
   geomeshy beauty <model.geo|model.rhai> -o <file.png> [--yaw D] [--pitch D] [--size WxH] [--device cpu|gpu]
       PBR presentation shot via headless Chrome/Edge (GEOMESHY_BROWSER).
       Also takes a .glb, for example a baked one, and shows its textures.
@@ -50,7 +51,7 @@ USAGE
                  [--light day|studio] [--lens K]
       Presentation render on the CPU: soft shadows, sky light, metals, glow. --light studio is a dark
       set with soft boxes, a polished floor and the relief of materials; --lens 0.02 blurs the distance.
-  geomeshy turntable <model.geo|model.rhai> -o <file.gif> [--frames N] [--seconds S] [photo options]
+  geomeshy turntable <model.geo|model.rhai> -o <file.gif|file.mp4> [--frames N] [--seconds S] [photo options]
       Looping GIF of the model turning.
   geomeshy vary <model.rhai> -o <sheet.png> --set NAME=A,B,C|LOW..HIGH ... [--count N] [photo options]
       Build many versions at once and compare them on one sheet. The script marks
@@ -211,6 +212,19 @@ fn cmd_build(a: &Args) -> Result<ExitCode, String> {
     })
 }
 
+/// Where built skins wait for the next run: `GEOMESHY_CACHE`, or the cache folder of the user.
+/// `GEOMESHY_CACHE=off` keeps none.
+fn cache_dir() -> Option<std::path::PathBuf> {
+    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
+    match var("GEOMESHY_CACHE") {
+        Some(d) if d == Path::new("off") => None,
+        Some(d) => Some(d),
+        None if cfg!(windows) => var("LOCALAPPDATA").map(|d| d.join("GeoMeshy").join("cache")),
+        None if cfg!(target_os = "macos") => var("HOME").map(|d| d.join("Library/Caches/geomeshy")),
+        None => var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|d| d.join(".cache"))).map(|d| d.join("geomeshy")),
+    }
+}
+
 fn cmd_skin(a:&Args)->Result<ExitCode,String>{
     a.check(&["out","smooth"])?;
     let [src]=a.pos.as_slice() else{return Err("skin: give one Rhai model file".into());};
@@ -218,7 +232,7 @@ fn cmd_skin(a:&Args)->Result<ExitCode,String>{
     if !out.extension().is_some_and(|e|e.eq_ignore_ascii_case("glb")){
         return Err("skin: output must be .glb".into());
     }
-    let (skin,clips)=geomeshy_lang::load_animated_skin(Path::new(src))?;
+    let (skin,clips,_)=geomeshy_lang::load_performance_kept(Path::new(src),cache_dir().as_deref())?;
     let mut bytes=geomeshy_export::to_animated_glb(&skin,&clips).map_err(|e|e.to_string())?;
     if a.has("smooth"){bytes=geomeshy_export::weld_glb(&bytes,55.0).map_err(|e|e.to_string())?;}
     if let Some(dir)=out.parent().filter(|p|!p.as_os_str().is_empty()){
@@ -342,12 +356,52 @@ fn cmd_stage(a: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
+/// MP4 written by `ffmpeg` while the frames come.
+struct Movie {
+    ffmpeg: std::process::Child,
+    pipe: std::process::ChildStdin,
+}
+impl Movie {
+    /// `drawn` is the size of the frames and `size` that of the film.
+    fn new(out: &Path, drawn: (usize, usize), size: (usize, usize), fps: f64, fast: bool) -> Result<Movie, String> {
+        if size.0 % 2 + size.1 % 2 > 0 {
+            return Err("MP4 needs an even width and height".into());
+        }
+        let mut run = std::process::Command::new("ffmpeg");
+        run.args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", &format!("{}x{}", drawn.0, drawn.1)])
+            .args(["-r", &fps.to_string(), "-i", "-"]);
+        if drawn != size {
+            run.args(["-vf", &format!("scale={}:{}:flags=lanczos", size.0, size.1)]);
+        }
+        let (preset, crf) = if fast { ("veryfast", "18") } else { ("slow", "15") };
+        let mut ffmpeg = run
+            .args(["-c:v", "libx264", "-preset", preset, "-crf", crf, "-pix_fmt", "yuv420p", "-movflags", "+faststart"])
+            .arg(out)
+            .stdin(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("cannot run ffmpeg ({e}), which MP4 needs"))?;
+        let pipe = ffmpeg.stdin.take().expect("piped");
+        Ok(Movie { ffmpeg, pipe })
+    }
+    fn push(&mut self, im: &geomeshy_render::Image) -> Result<(), String> {
+        std::io::Write::write_all(&mut self.pipe, &im.to_rgb8()).map_err(|e| format!("ffmpeg stopped: {e}"))
+    }
+    fn finish(mut self) -> Result<(), String> {
+        drop(self.pipe);
+        match self.ffmpeg.wait() {
+            Ok(end) if end.success() => Ok(()),
+            _ => Err("ffmpeg failed".into()),
+        }
+    }
+}
+
 fn cmd_film(a: &Args) -> Result<ExitCode, String> {
-    use std::io::Write;
-    a.check(&["out", "size", "ss", "from", "to", "at", "jobs"])?;
+    a.check(&["out", "size", "ss", "from", "to", "at", "jobs", "fast"])?;
     let src = a.pos.first().ok_or("film: give a model file")?;
     let out = Path::new(a.one("out").ok_or("film: give -o <file.mp4> or a folder")?);
-    let (skin, clips, meta) = geomeshy_lang::load_performance(Path::new(src))?;
+    let clock = std::time::Instant::now();
+    let (skin, clips, meta) = geomeshy_lang::load_performance_kept(Path::new(src), cache_dir().as_deref())?;
+    let built = clock.elapsed().as_secs_f64();
     let none = json!({});
     let film = geomeshy_render::film::Film::parse(
         meta.film.as_ref().ok_or("film: the model needs a const FILM; see docs/stage.md")?,
@@ -361,37 +415,75 @@ fn cmd_film(a: &Args) -> Result<ExitCode, String> {
     }
     let ss = match a.one("ss") {
         Some(x) => x.parse().ok().filter(|v| (1..=4).contains(v)).ok_or("--ss: 1 to 4")?,
+        None if a.has("fast") => 1,
         None => 2,
     };
+    // The size of the film, and that of the drawing: half of it in a fast one, which `ffmpeg` enlarges.
+    let fast = a.has("fast");
     let forced = a.one("size").map(size).transpose()?;
+    let drawn = |(w, h): (usize, usize)| if fast && w.min(h) > 320 { (w.div_ceil(2), h.div_ceil(2)) } else { (w, h) };
     let second = |k: &str, d: f64| a.one(k).map_or(Ok(d), |x| x.parse::<f64>().map_err(|_| format!("--{k}: give seconds")));
     let smooth = geomeshy_render::Smooth::of(skin.mesh());
-    let draw = &|time: f64| -> Result<geomeshy_render::Image, String> {
+    // The mesh is a copy of the skin's; only its points change.
+    let draw = &|mesh: &mut geomeshy_mesh::Mesh, time: f64| -> Result<geomeshy_render::Image, String> {
         let mut f = film.frame(time)?;
-        f.stage.size = forced.unwrap_or(f.stage.size);
+        f.stage.size = drawn(forced.unwrap_or(f.stage.size));
+        f.stage.draft = fast;
         let clip = clips.iter().find(|c| c.name() == f.shot.clip).expect("checked above");
-        let mut mesh = skin.mesh().clone();
         mesh.v = skin.posed(&clip.sample(f.at, false)?)?;
-        let mut im = geomeshy_render::stage::render_posed(&mesh, &smooth, &f.stage, ss);
+        let mut im = geomeshy_render::stage::render_posed(mesh, &smooth, &f.stage, ss);
         if f.light < 1.0 {
             im.px.iter_mut().flatten().for_each(|c| *c *= f.light);
         }
         Ok(im)
     };
     let (from, to) = (second("from", 0.0)?.max(0.0), second("to", film.seconds())?.min(film.seconds()));
-    // Whole frames share the processor, since parts of each frame use one thread. Large ones need
-    // about 3 GB each, so fewer run at once.
-    let (w, h) = forced.unwrap_or(film.frame(from)?.stage.size);
-    let fit = (17_000_000 / (w * h * ss * ss).max(1)).clamp(1, 4);
-    let batch = match a.one("jobs") {
+    // Whole frames share the processor. A large one needs more than 1 GB, so fewer run at once.
+    let (w, h) = drawn(forced.unwrap_or(film.frame(from)?.stage.size));
+    let fit = (34_000_000 / (w * h * ss * ss).max(1)).clamp(1, 64);
+    let cores = std::thread::available_parallelism().map_or(1, |x| x.get());
+    let jobs = match a.one("jobs") {
         Some(x) => x.parse().ok().filter(|n| (1..=64).contains(n)).ok_or("--jobs: frames drawn at the same time, 1 to 64")?,
-        None => std::thread::available_parallelism().map_or(1, |x| x.get()).min(fit),
+        None => cores.min(fit),
     };
-    let several = |times: &[f64]| -> Result<Vec<geomeshy_render::Image>, String> {
+    // Draws on `jobs` threads and hands the frames over in order. A thread holds its frame until its
+    // turn, so memory stays bounded when the output is slow.
+    let play = |frames: std::ops::Range<usize>, sink: &mut (dyn FnMut(usize, geomeshy_render::Image) -> Result<(), String> + Send)| -> Result<(), String> {
+        use std::sync::{atomic::{AtomicUsize, Ordering}, Condvar, Mutex};
+        let next = AtomicUsize::new(frames.start);
+        let turn = Mutex::new((frames.start, Ok(()), sink));
+        let ready = Condvar::new();
         std::thread::scope(|s| {
-            let jobs: Vec<_> = times.iter().map(|&t| s.spawn(move || draw(t))).collect();
-            jobs.into_iter().map(|j| j.join().map_err(|_| "film: a frame failed".to_string())?).collect()
-        })
+            for _ in 0..jobs.min(frames.len()) {
+                s.spawn(|| geomeshy_render::with_threads(cores.div_ceil(jobs), || {
+                    let mut mesh = skin.mesh().clone();
+                    loop {
+                    let i = next.fetch_add(1, Ordering::Relaxed);
+                    if i >= frames.end {
+                        break;
+                    }
+                    let im = draw(&mut mesh, i as f64 / film.fps);
+                    let held = turn.lock().expect("film: a frame failed");
+                    let mut t = ready.wait_while(held, |t| t.0 != i && t.1.is_ok()).expect("film: a frame failed");
+                    if t.1.is_ok() {
+                        t.1 = im.and_then(|im| (t.2)(i, im));
+                        t.0 += 1;
+                    }
+                    let stop = t.1.is_err();
+                    drop(t);
+                    ready.notify_all();
+                    if stop {
+                        break;
+                    }
+                    }
+                }));
+            }
+        });
+        turn.into_inner().map_err(|_| "film: a frame failed".to_string())?.1
+    };
+    let report = |frames: usize| {
+        let drawn = clock.elapsed().as_secs_f64() - built;
+        eprintln!("model {built:.1} s, {frames} frames {drawn:.1} s ({:.2} s each)", drawn / frames.max(1) as f64);
     };
     let save = |im: geomeshy_render::Image, p: &Path| im.save(p).map_err(|e| format!("{}: {e}", p.display()));
     if let Some(list) = a.one("at") {
@@ -399,7 +491,7 @@ fn cmd_film(a: &Args) -> Result<ExitCode, String> {
             let t: f64 = t.trim().parse().map_err(|_| "--at: give seconds, as in 0.5,2")?;
             let stem = out.with_extension("");
             let p = format!("{}_{t:05.2}.png", stem.display());
-            save(draw(t)?, Path::new(&p))?;
+            save(draw(&mut skin.mesh().clone(), t)?, Path::new(&p))?;
             println!("{p}");
         }
         return Ok(ExitCode::SUCCESS);
@@ -410,12 +502,8 @@ fn cmd_film(a: &Args) -> Result<ExitCode, String> {
     }
     if out.extension().is_none() {
         std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
-        let all: Vec<usize> = (first..last).collect();
-        for part in all.chunks(batch) {
-            for (im, i) in several(&part.iter().map(|&i| i as f64 / film.fps).collect::<Vec<_>>())?.into_iter().zip(part) {
-                save(im, &out.join(format!("{i:05}.png")))?;
-            }
-        }
+        play(first..last, &mut |i, im| save(im, &out.join(format!("{i:05}.png"))))?;
+        report(last - first);
         println!("{}", out.display());
         return Ok(ExitCode::SUCCESS);
     }
@@ -424,28 +512,15 @@ fn cmd_film(a: &Args) -> Result<ExitCode, String> {
     if size.0 % 2 + size.1 % 2 > 0 {
         return Err("film: MP4 needs an even width and height".into());
     }
-    let mut ffmpeg = std::process::Command::new("ffmpeg")
-        .args(["-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s"])
-        .arg(format!("{}x{}", size.0, size.1))
-        .args(["-r", &film.fps.to_string(), "-i", "-", "-c:v", "libx264", "-preset", "slow", "-crf", "15", "-pix_fmt", "yuv420p", "-movflags", "+faststart"])
-        .arg(out)
-        .stdin(std::process::Stdio::piped())
-        .spawn()
-        .map_err(|e| format!("film: cannot run ffmpeg ({e}); use a folder as output for PNG frames"))?;
-    let mut pipe = ffmpeg.stdin.take().expect("piped");
-    let all: Vec<usize> = (first..last).collect();
-    for part in all.chunks(batch) {
-        for im in several(&part.iter().map(|&i| i as f64 / film.fps).collect::<Vec<_>>())? {
-            if (im.w, im.h) != size {
-                return Err("film: every shot needs the same size".into());
-            }
-            pipe.write_all(&im.to_rgb8()).map_err(|e| format!("film: ffmpeg stopped: {e}"))?;
+    let mut movie = Movie::new(out, drawn(size), size, film.fps, fast)?;
+    play(first..last, &mut |_, im| {
+        if (im.w, im.h) != drawn(size) {
+            return Err("film: every shot needs the same size".into());
         }
-    }
-    drop(pipe);
-    if !ffmpeg.wait().map_err(|e| e.to_string())?.success() {
-        return Err("film: ffmpeg failed".into());
-    }
+        movie.push(&im)
+    })?;
+    movie.finish()?;
+    report(last - first);
     println!("{}", out.display());
     Ok(ExitCode::SUCCESS)
 }
@@ -542,7 +617,19 @@ fn cmd_photo(a: &Args, turn: bool) -> Result<ExitCode, String> {
     }
     let mut o = photo_options(a, o)?;
     let mut scene = photo_setup(a, &m, &mut o)?;
-    let bytes = if turn {
+    let bytes = if turn && out.to_lowercase().ends_with(".mp4") {
+        // One turn at 30 frames per second, unless --frames says how many.
+        let seconds = a.number("seconds", 4.0)?.clamp(0.5, 60.0);
+        let n = (a.number("frames", seconds * 30.0)? as usize).clamp(2, 1800);
+        let mut movie = Movie::new(Path::new(out), o.size, o.size, n as f64 / seconds, false)?;
+        for i in 0..n {
+            o.spin = i as f64 * 360.0 / n as f64;
+            movie.push(&photo(&mut scene, &o)?)?;
+        }
+        movie.finish()?;
+        println!("{out}");
+        return Ok(ExitCode::SUCCESS);
+    } else if turn {
         let n = (a.number("frames", 36.0)? as usize).clamp(2, 240);
         let seconds = a.number("seconds", 4.0)?;
         let mut frames = Vec::with_capacity(n);
@@ -1100,6 +1187,7 @@ fn run() -> ExitCode {
                 "studio" => &["no-open"],
                 "project" => &["overwrite", "force", "body"],
                 "photo" | "turntable" | "vary" => &["no-floor"],
+                "film" => &["fast"],
                 "bake" => &["remove-hidden", "ao-in-color"],
                 _ => &[],
             };

@@ -149,8 +149,9 @@ fn clamp01(c: Rgb) -> Rgb {
     c.map(|x| x.clamp(0.0, 1.0))
 }
 
+#[inline]
 fn scale_rgb(c: Rgb, s: f64) -> Rgb {
-    c.map(|x| x * s)
+    [c[0] * s, c[1] * s, c[2] * s]
 }
 
 /// Three discrete bands. Quantize after interpolating normals on smooth parts,
@@ -207,50 +208,129 @@ fn raster(
     h: usize,
     cull: Option<&[bool]>,
 ) -> (Vec<f64>, Vec<i64>) {
-    let mut zbuf = vec![f64::NEG_INFINITY; w * h];
     let mut fid = vec![-1i64; w * h];
+    let mut z = vec![f64::NEG_INFINITY; w * h];
+    scan([sx, sy, sz], f, w, cull, &mut z, Some(&mut fid));
+    (z, fid)
+}
+
+/// Numbers that a depth buffer can hold. Shadows need no more than `f32`.
+trait Depth: Copy + PartialOrd + Send {
+    fn of(z: f64) -> Self;
+}
+impl Depth for f64 {
+    fn of(z: f64) -> f64 {
+        z
+    }
+}
+impl Depth for f32 {
+    fn of(z: f64) -> f32 {
+        z as f32
+    }
+}
+
+/// Each thread draws one band of rows. Triangles keep their order in all of them, so the picture
+/// does not depend on the number of threads.
+fn scan<Z: Depth>(s: [&[f64]; 3], f: &[[u32; 3]], w: usize, cull: Option<&[bool]>, zbuf: &mut [Z], mut fid: Option<&mut [i64]>) {
+    let h = zbuf.len() / w.max(1);
+    let rows = h.div_ceil(threads()).max(1);
+    if rows >= h {
+        return if h > 0 { band(s, f, w, 0, cull, zbuf, fid) };
+    }
+    std::thread::scope(|scope| {
+        for (n, z) in zbuf.chunks_mut(rows * w).enumerate() {
+            let ids = fid.take().map(|x| {
+                let (a, b) = x.split_at_mut(z.len());
+                fid = Some(b);
+                a
+            });
+            scope.spawn(move || band(s, f, w, n * rows, cull, z, ids));
+        }
+    });
+}
+
+/// Rows from `top` on, as many as `zbuf` holds.
+fn band<Z: Depth>([sx, sy, sz]: [&[f64]; 3], f: &[[u32; 3]], w: usize, top: usize, cull: Option<&[bool]>, zbuf: &mut [Z], mut fid: Option<&mut [i64]>) {
+    let (first, last) = (top as i64, (top + zbuf.len() / w) as i64 - 1);
     for (t, tri) in f.iter().enumerate() {
-        if let Some(c) = cull {
-            if !c[t] {
-                continue;
-            }
+        if cull.is_some_and(|c| !c[t]) {
+            continue;
         }
         let [a, b, c] = tri.map(|i| i as usize);
-        let (ax, bx, cx) = (sx[a], sx[b], sx[c]);
         let (ay, by, cy) = (sy[a], sy[b], sy[c]);
         // int() truncates toward zero, like the Python reference.
+        let y0 = (ay.min(by).min(cy) as i64).max(first);
+        let y1 = (ay.max(by).max(cy) as i64).saturating_add(1).min(last);
+        if y0 > y1 {
+            continue;
+        }
+        let (ax, bx, cx) = (sx[a], sx[b], sx[c]);
         let x0 = (ax.min(bx).min(cx) as i64).max(0);
-        let x1 = (ax.max(bx).max(cx) as i64 + 1).min(w as i64 - 1);
-        let y0 = (ay.min(by).min(cy) as i64).max(0);
-        let y1 = (ay.max(by).max(cy) as i64 + 1).min(h as i64 - 1);
-        if x0 > x1 || y0 > y1 {
+        let x1 = (ax.max(bx).max(cx) as i64).saturating_add(1).min(w as i64 - 1);
+        if x0 > x1 {
             continue;
         }
         let den = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
         if den.abs() < 1e-12 {
             continue;
         }
+        // Only pixels whose middle is inside count, and most triangles of a dense mesh hold none.
+        // The margin covers the tolerance of the test below and its rounding.
+        let (left, right) = (ax.min(bx).min(cx), ax.max(bx).max(cx));
+        let (low, high) = (ay.min(by).min(cy), ay.max(by).max(cy));
+        let wide = (right - left).max(high - low) + 2.0;
+        let margin = 1e-5 * wide + 1e-14 * wide * wide * wide / den.abs();
+        let x0 = x0.max((left - 0.5 - margin).ceil() as i64);
+        let x1 = x1.min((right - 0.5 + margin).floor() as i64);
+        let y0 = y0.max((low - 0.5 - margin).ceil() as i64);
+        let y1 = y1.min((high - 0.5 + margin).floor() as i64);
+        if x0 > x1 || y0 > y1 {
+            continue;
+        }
         let (za, zb, zc) = (sz[a], sz[b], sz[c]);
+        let (e0, e1) = (by - cy, cy - ay);
         for y in y0..=y1 {
             let py = y as f64 + 0.5;
-            for x in x0..=x1 {
+            let (r0, r1) = ((cx - bx) * (py - cy), (ax - cx) * (py - cy));
+            let (mut from, mut to) = (x0, x1);
+            if x1 - x0 > 8 {
+                // Skips most of the pixels outside. The test below still decides, so these limits
+                // only have to be wide enough: a pixel plus the rounding error of each edge.
+                let side = if den > 0.0 { 1.0 } else { -1.0 };
+                let slack = 1e-6 * den.abs();
+                let far = (x0 as f64 - cx).abs().max((x1 as f64 + 1.0 - cx).abs());
+                let size = r0.abs() + r1.abs() + den.abs() + (e0.abs() + e1.abs()) * far;
+                for (e, r) in [(e0 * side, r0 * side), (e1 * side, r1 * side), (-(e0 + e1) * side, den.abs() - (r0 + r1) * side)] {
+                    // Inside: e * (x + 0.5 - cx) + r >= -slack
+                    let edge = cx - 0.5 - (r + slack) / e;
+                    let wide = 1.0 + 1e-14 * size / e.abs();
+                    if e > 0.0 && (edge - wide).is_finite() {
+                        from = from.max((edge - wide).floor() as i64);
+                    } else if e < 0.0 && (edge + wide).is_finite() {
+                        to = to.min((edge + wide).ceil() as i64);
+                    }
+                }
+            }
+            let row = (y as usize - top) * w;
+            for x in from..=to {
                 let px = x as f64 + 0.5;
-                let w0 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / den;
-                let w1 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / den;
+                let w0 = (e0 * (px - cx) + r0) / den;
+                let w1 = (e1 * (px - cx) + r1) / den;
                 let w2 = 1.0 - w0 - w1;
                 if w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6 {
                     continue;
                 }
-                let z = w0 * za + w1 * zb + w2 * zc;
-                let i = y as usize * w + x as usize;
+                let z = Z::of(w0 * za + w1 * zb + w2 * zc);
+                let i = row + x as usize;
                 if z > zbuf[i] {
                     zbuf[i] = z;
-                    fid[i] = t as i64;
+                    if let Some(fid) = &mut fid {
+                        fid[i] = t as i64;
+                    }
                 }
             }
         }
     }
-    (zbuf, fid)
 }
 
 /// Rotation whose third row is `d`: looking along -d.
@@ -262,20 +342,73 @@ fn basis(d: Vec3) -> Mat3 {
     Mat3([u.to_array(), v.to_array(), d.to_array()])
 }
 
+thread_local! {
+    /// Threads that a picture drawn from this thread may use; 0 for all.
+    static SHARE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// Pictures drawn inside `f` use `n` threads. Many frames at once are faster with one each: nothing
+/// waits for the slowest part, and each processor keeps its own memory.
+pub fn with_threads<T>(n: usize, f: impl FnOnce() -> T) -> T {
+    struct Back(usize);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            SHARE.set(self.0);
+        }
+    }
+    let _back = Back(SHARE.replace(n));
+    f()
+}
+
+fn threads() -> usize {
+    match SHARE.get() {
+        0 => std::thread::available_parallelism().map_or(1, |x| x.get()),
+        n => n,
+    }
+}
+
 /// Runs `f` on every index, split over the processor's threads. Results keep their order.
-fn each<T: Send>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    let threads = std::thread::available_parallelism().map_or(1, |x| x.get());
-    let part = n.div_ceil(threads).max(1);
+fn each<T: Send + Clone + Default>(n: usize, f: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let mut out = vec![T::default(); n];
+    tweak(&mut out, |i, x| *x = f(i));
+    out
+}
+
+/// Two results for each index.
+fn pairs<A: Send + Clone + Default, B: Send + Clone + Default>(n: usize, f: impl Fn(usize) -> (A, B) + Sync) -> (Vec<A>, Vec<B>) {
+    let (mut a, mut b) = (vec![A::default(); n], vec![B::default(); n]);
+    let part = n.div_ceil(threads() * 16).max(256);
+    share(a.chunks_mut(part).zip(b.chunks_mut(part)), |k, (a, b)| {
+        for (i, (a, b)) in a.iter_mut().zip(b).enumerate() {
+            (*a, *b) = f(k * part + i);
+        }
+    });
+    (a, b)
+}
+
+/// Changes every item in place.
+fn tweak<T: Send>(list: &mut [T], f: impl Fn(usize, &mut T) + Sync) {
+    let part = list.len().div_ceil(threads() * 16).max(256);
+    share(list.chunks_mut(part), |k, list| list.iter_mut().enumerate().for_each(|(i, x)| f(k * part + i, x)));
+}
+
+/// Hands numbered jobs to the threads, each when it is free: a face costs far more than empty sky.
+fn share<J: Send>(jobs: impl ExactSizeIterator<Item = J> + Send, f: impl Fn(usize, J) + Sync) {
+    let n = threads().min(jobs.len());
+    if n <= 1 {
+        return jobs.enumerate().for_each(|(k, j)| f(k, j));
+    }
+    let queue = std::sync::Mutex::new(jobs.enumerate());
+    let work = || loop {
+        let Some((k, j)) = queue.lock().ok().and_then(|mut q| q.next()) else { break };
+        f(k, j);
+    };
     std::thread::scope(|s| {
-        let jobs: Vec<_> = (0..n)
-            .step_by(part)
-            .map(|a| {
-                let f = &f;
-                s.spawn(move || (a..(a + part).min(n)).map(f).collect::<Vec<T>>())
-            })
-            .collect();
-        jobs.into_iter().flat_map(|j| j.join().expect("stage worker")).collect()
-    })
+        for _ in 1..n {
+            s.spawn(work);
+        }
+        work();
+    });
 }
 
 fn layer_mask(m: &Mesh, set: &std::collections::BTreeSet<String>) -> Vec<bool> {
