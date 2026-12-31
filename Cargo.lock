@@ -248,7 +248,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-asset"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-core",
  "geomeshy-export",
@@ -259,7 +259,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-bake"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-core",
  "geomeshy-export",
@@ -271,7 +271,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-cli"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-bake",
  "geomeshy-core",
@@ -290,11 +290,11 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-core"
-version = "0.2.2"
+version = "0.2.3"
 
 [[package]]
 name = "geomeshy-curves"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-core",
  "geomeshy-mesh",
@@ -302,7 +302,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-export"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-core",
  "geomeshy-materials",
@@ -312,7 +312,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-human"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-core",
  "geomeshy-mesh",
@@ -320,7 +320,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-lang"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-asset",
  "geomeshy-core",
@@ -338,7 +338,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-materials"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "png",
  "serde_json",
@@ -346,7 +346,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-mcp"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-bake",
  "geomeshy-export",
@@ -361,14 +361,14 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-mesh"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-core",
 ]
 
 [[package]]
 name = "geomeshy-procedural"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-core",
  "geomeshy-mesh",
@@ -376,7 +376,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-project"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "fs4",
  "serde_json",
@@ -385,7 +385,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-render"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "font8x8",
  "geomeshy-core",
@@ -400,7 +400,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-sdf"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-core",
  "geomeshy-mesh",
@@ -408,7 +408,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-service"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-materials",
  "geomeshy-project",
@@ -418,7 +418,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-skeleton"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-core",
  "geomeshy-curves",
@@ -428,7 +428,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-validation"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-core",
  "geomeshy-mesh",
@@ -439,7 +439,7 @@ dependencies = [
 
 [[package]]
 name = "geomeshy-workflow"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "geomeshy-asset",
  "geomeshy-bake",

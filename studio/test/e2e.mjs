@@ -459,7 +459,6 @@ fn build() {
   await step("a library material is found, tried, kept and removed", async () => {
     await page.locator(".parts .row", { hasText: "foot" }).click();
     const library = right.locator(".materials");
-    const texture = () => page.evaluate(() => [...window.viewer.parts.get("foot")][0].userData.base.map?.name ?? null);
     const before = fs.readFileSync(post, "utf8");
     await library.getByLabel(/^Search/).fill("tijolo vermelho");
     await library.getByRole("button", { name: "Red Brick", exact: true }).click();
@@ -475,7 +474,8 @@ fn build() {
     await right.getByRole("button", { name: "Keep" }).click();
     await right.locator(".row", { hasText: "v3 current" }).waitFor();
     assert.match(fs.readFileSync(post, "utf8"), /const TEXTURES = #\{\n    "foot": #\{ scale: 0\.5, material: "red-brick" \},\n\};\n$/);
-    assert.equal(await texture(), "red-brick_base_color");
+    // The row of the new version can appear before its model is on screen.
+    await page.waitForFunction(() => [...(window.viewer.parts.get("foot") ?? [])][0]?.userData.base.map?.name === "red-brick_base_color");
     // Every page of a large list can be reached, and pictures come only when seen.
     await library.getByLabel(/^Search/).fill("");
     await library.getByLabel("Finish").selectOption("");
