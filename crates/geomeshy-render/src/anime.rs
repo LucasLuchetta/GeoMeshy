@@ -1,7 +1,7 @@
 //! Soft anime shading: gradients instead of flat bands, soft shadows and thin colored lines.
 //! Light is computed per pixel from welded normals, so curved parts never show triangles.
 
-use crate::{basis, dilate, each, layer_mask, raster, scale_rgb};
+use crate::{basis, dilate, each, layer_mask, scale_rgb, scan};
 use geomeshy_core::{Mat3, Rgb, Vec3};
 use geomeshy_mesh::Mesh;
 use std::collections::HashMap;
@@ -74,8 +74,9 @@ impl Smooth {
     }
 
     /// Normals of the corners of each face; `m` has the same faces, in any pose.
-    pub(crate) fn normals(&self, m: &Mesh) -> Vec<[Vec3; 3]> {
-        let raw = each(m.f.len(), |f| area(m, &m.f[f]));
+    /// Faces in `hidden` do not count.
+    pub(crate) fn normals(&self, m: &Mesh, hidden: Option<&[bool]>) -> Vec<[Vec3; 3]> {
+        let raw = each(m.f.len(), |f| if hidden.is_some_and(|h| h[f]) { Vec3::ZERO } else { area(m, &m.f[f]) });
         each(m.f.len(), |f| {
             [0, 1, 2].map(|k| {
                 let i = f * 3 + k;
@@ -97,8 +98,9 @@ fn step(a: f64, b: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 
+#[inline]
 fn mix(a: Rgb, b: Rgb, t: f64) -> Rgb {
-    [0, 1, 2].map(|k| a[k] + (b[k] - a[k]) * t)
+    [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]
 }
 
 /// Shadow keeps the hue: the power saturates light colors and the offset cools dark ones.
@@ -118,21 +120,34 @@ pub(crate) fn hot(c: Rgb, facing: f64) -> Rgb {
 
 /// Depth of the model as the light sees it.
 pub(crate) struct Shadows {
+    side: usize,
     turn: Mat3,
     low: Vec3,
     high: Vec3,
     k: f64,
-    map: Vec<f64>,
+    map: Vec<f32>,
     ring: Vec<(f64, f64)>,
     lift: f64,
     bounded: bool,
 }
 
-const MAP: usize = 4096;
+/// Side of the shadow map of a finished picture.
+pub(crate) const MAP: usize = 4096;
+
+thread_local! {
+    /// The last map of this thread: a film draws thousands of the same size.
+    static SPARE: std::cell::RefCell<Vec<f32>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+impl Drop for Shadows {
+    fn drop(&mut self) {
+        SPARE.with_borrow_mut(|s| *s = std::mem::take(&mut self.map));
+    }
+}
 
 impl Shadows {
     /// `around` limits the map to a ball; everything outside of it is lit.
-    pub(crate) fn new(m: &Mesh, light: Vec3, around: Option<(Vec3, f64)>) -> Option<Shadows> {
+    /// Faces in `hidden` cast none.
+    pub(crate) fn new(m: &Mesh, light: Vec3, around: Option<(Vec3, f64)>, hidden: Option<&[bool]>, side: usize) -> Option<Shadows> {
         let rl = basis(light);
         let v: Vec<Vec3> = m.v.iter().map(|p| rl.mul_vec(*p)).collect();
         let first = *v.first()?;
@@ -140,11 +155,15 @@ impl Shadows {
             Some((c, r)) => (rl.mul_vec(c) - Vec3::splat(r), rl.mul_vec(c) + Vec3::splat(r)),
             None => v.iter().fold((first, first), |(a, b), p| (a.min(*p), b.max(*p))),
         };
-        let k = (MAP - 9) as f64 / (hi.x - lo.x).max(hi.y - lo.y).max(1e-9);
+        let k = (side - 9) as f64 / (hi.x - lo.x).max(hi.y - lo.y).max(1e-9);
         let x: Vec<f64> = v.iter().map(|p| (p.x - lo.x) * k + 4.0).collect();
         let y: Vec<f64> = v.iter().map(|p| (hi.y - p.y) * k + 4.0).collect();
         let z: Vec<f64> = v.iter().map(|p| p.z).collect();
-        let (map, _) = raster(&x, &y, &z, &m.f, MAP, MAP, None);
+        let mut map = SPARE.take();
+        map.clear();
+        map.resize(side * side, f32::NEG_INFINITY);
+        let shown: Option<Vec<bool>> = hidden.map(|h| h.iter().map(|x| !x).collect());
+        scan([&x, &y, &z], &m.f, side, shown.as_deref(), &mut map, None);
         // Blur of about half a percent of the model.
         let reach = ((hi - lo).length() * 0.0022 * k).clamp(1.0, 14.0);
         let ring = (0..16)
@@ -153,25 +172,21 @@ impl Shadows {
                 (a.cos() * r, a.sin() * r)
             })
             .collect();
-        Some(Shadows { turn: rl, low: lo, high: hi, k, map, ring, lift: (reach + 2.0) / k, bounded: around.is_some() })
+        Some(Shadows { side, turn: rl, low: lo, high: hi, k, map, ring, lift: (reach + 2.0) / k, bounded: around.is_some() })
     }
 
     /// How much light reaches a point, 0 to 1.
-    fn open(&self, p: Vec3, n: Vec3) -> f64 {
+    pub(crate) fn open(&self, p: Vec3, n: Vec3) -> f64 {
         // Moved off the surface, so curved parts do not shade themselves.
         let q = self.turn.mul_vec(p + n * self.lift);
         let (cx, cy) = ((q.x - self.low.x) * self.k + 4.0, (self.high.y - q.y) * self.k + 4.0);
-        if self.bounded && !((0.0..MAP as f64).contains(&cx) && (0.0..MAP as f64).contains(&cy)) {
+        if self.bounded && !((0.0..self.side as f64).contains(&cx) && (0.0..self.side as f64).contains(&cy)) {
             return 1.0;
         }
-        let at = |c: f64| (c.max(0.0) as usize).min(MAP - 1);
-        let open = self.ring.iter().filter(|(dx, dy)| q.z >= self.map[at(cy + dy) * MAP + at(cx + dx)] - 0.4 * self.lift).count();
+        let at = |c: f64| (c.max(0.0) as usize).min(self.side - 1);
+        let z = (q.z + 0.4 * self.lift) as f32;
+        let open = self.ring.iter().filter(|(dx, dy)| z >= self.map[at(cy + dy) * self.side + at(cx + dx)]).count();
         open as f64 / self.ring.len() as f64
-    }
-
-    /// The same for every pixel that shows a face.
-    pub(crate) fn seen(this: Option<&Shadows>, world: &[Vec3], normal: &[Vec3], seen: &[i64]) -> Vec<f64> {
-        each(world.len(), |i| this.filter(|_| seen[i] >= 0).map_or(1.0, |s| s.open(world[i], normal[i])))
     }
 }
 
@@ -180,7 +195,7 @@ pub(crate) fn paint(s: &Scene, out: &mut [Rgb]) {
     if s.m.f.is_empty() {
         return;
     }
-    let corners = Smooth::of(s.m).normals(s.m);
+    let corners = Smooth::of(s.m).normals(s.m, None);
     let [metal, glow, painted] = [&s.m.metal, &s.m.glow, &s.m.painted].map(|x| layer_mask(s.m, x));
     let (sx, sy, _) = s.screen;
     let mut world = vec![Vec3::ZERO; w * h];
@@ -207,7 +222,8 @@ pub(crate) fn paint(s: &Scene, out: &mut [Rgb]) {
         let n = corners[f];
         normal[i] = (n[0] * u + n[1] * v + n[2] * (1.0 - u - v).max(0.0)).normalize();
     }
-    let open = Shadows::seen(Shadows::new(s.m, s.light, None).as_ref(), &world, &normal, s.fid);
+    let shadows = Shadows::new(s.m, s.light, None, None, MAP);
+    let open = each(w * h, |i| shadows.as_ref().filter(|_| s.fid[i] >= 0).map_or(1.0, |q| q.open(world[i], normal[i])));
     let half = (s.light + s.eye).normalize();
     for i in (0..w * h).filter(|&i| s.fid[i] >= 0) {
         let f = s.fid[i] as usize;
@@ -238,7 +254,7 @@ pub(crate) fn paint(s: &Scene, out: &mut [Rgb]) {
     }
     if s.outline && s.line > 0.0 {
         let gap = (3.0 / s.scale).max(0.0016);
-        lines(s.size, s.line, s.ink, s.m, s.zbuf, s.fid, |_| gap, &world, &normal, out);
+        lines(s.size, s.line, s.ink, s.m, s.zbuf, s.fid, |_| gap, |i| (world[i], normal[i]), out);
     }
 }
 
@@ -252,8 +268,7 @@ pub(crate) fn lines(
     zbuf: &[f64],
     fid: &[i64],
     gap: impl Fn(usize) -> f64,
-    world: &[Vec3],
-    normal: &[Vec3],
+    point: impl Fn(usize) -> (Vec3, Vec3),
     out: &mut [Rgb],
 ) {
     let (mut outer, mut inner) = (vec![false; w * h], vec![false; w * h]);
@@ -270,8 +285,9 @@ pub(crate) fn lines(
                     }
                 }
                 // Distance of each point to the plane of the other: grazing surfaces are not steps.
-                let d = world[b] - world[a];
-                let far = d.dot(normal[a]).abs().min(d.dot(normal[b]).abs());
+                let ((p, n), (q, m)) = (point(a), point(b));
+                let d = q - p;
+                let far = d.dot(n).abs().min(d.dot(m).abs());
                 if far > gap(a).max(gap(b)) {
                     inner[if zbuf[a] > zbuf[b] { a } else { b }] = true;
                 }
