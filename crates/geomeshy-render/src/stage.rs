@@ -53,6 +53,8 @@ pub struct Stage {
     ripple: f64,
     cracks: Option<(Rgb, f64, f64, Vec3, f64)>,
     fog: (Rgb, f64, f64),
+    /// Light beams: direction of their source, color, power, how far they reach, seed.
+    shafts: Option<(Vec3, Rgb, f64, f64, u64)>,
     sparks: (usize, Rgb, f64, Vec3, Vec3, u64),
     bloom: f64,
     blur: (f64, f64),
@@ -113,7 +115,7 @@ impl Stage {
         let s = Fields::new(
             "STAGE",
             v,
-            &["size", "time", "camera", "key", "ambient", "rims", "lamps", "fires", "sky", "floor", "fog", "sparks", "post"],
+            &["size", "time", "camera", "key", "ambient", "rims", "lamps", "fires", "sky", "floor", "fog", "shafts", "sparks", "post"],
         )?;
         let part = |k: &str| v.get(k).unwrap_or(&none);
         let size = match v.get("size") {
@@ -230,6 +232,13 @@ impl Stage {
             ripple: f.num("ripple", 0.3)?.clamp(0.0, 4.0),
             cracks,
             fog: (fog.color("color", [0.1, 0.1, 0.18])?, fog.num("near", 6.0)?, fog.num("far", 40.0)?.max(0.1)),
+            shafts: match v.get("shafts") {
+                None => None,
+                Some(x) => {
+                    let r = Fields::new("STAGE.shafts", x, &["dir", "color", "power", "reach", "seed"])?;
+                    Some((r.point("dir", [-0.5, 0.6, -0.6])?.normalize(), r.color("color", [1.0, 0.95, 0.8])?, r.num("power", 0.5)?.clamp(0.0, 4.0), r.num("reach", 1.0)?.max(0.05), r.num("seed", 1.0)?.abs().min(1e9) as u64))
+                }
+            },
             sparks: (
                 e.num("count", 0.0)?.clamp(0.0, 5000.0) as usize,
                 e.color("color", [1.0, 0.6, 0.2])?,
@@ -392,9 +401,17 @@ fn sky(s: &Stage, d: Vec3) -> Rgb {
     let (tint, power, size, seed) = s.smoke;
     if power > 0.0 {
         // Long banks, thicker and brighter near the horizon, with a lit lower side.
-        let (x, y) = (az * 0.045 / size + seed * 9.1 + 0.02 * s.time, el * 0.17 / size + seed * 3.7);
-        let thick = |y: f64| step(0.40, 0.74, cloudy(x + 0.5 * cloudy(x * 1.3, y * 1.3, 15), y, 11));
-        let (a, below) = (thick(y), thick(y - 0.22));
+        let bank = |az: f64| {
+            let (x, y) = (az * 0.045 / size + seed * 9.1 + 0.02 * s.time, el * 0.17 / size + seed * 3.7);
+            let thick = |y: f64| step(0.40, 0.74, cloudy(x + 0.5 * cloudy(x * 1.3, y * 1.3, 15), y, 11));
+            (thick(y), thick(y - 0.22))
+        };
+        let (mut a, mut below) = bank(az);
+        // Behind, at +Z, both ends of the banks fade into each other instead of meeting at an edge.
+        if az > 150.0 {
+            let (t, b) = (step(150.0, 180.0, az), bank(az - 360.0));
+            (a, below) = (a + (b.0 - a) * t, below + (b.1 - below) * t);
+        }
         let k = a * (-up * 2.2).exp();
         c = mix(c, scale_rgb(tint, 0.35), 0.75 * k * power.min(1.0));
         c = add(c, tint, 0.65 * power * k * (1.0 - below));
@@ -723,6 +740,9 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
     let (mut color, mut light): (Vec<Rgb>, Vec<Rgb>) = full.into_iter().unzip();
     let depth: Vec<f64> = (0..w * h).map(|i| spots[i].map_or(front.far[i], |q| q.1)).collect();
     let cover = view.burn(false, &depth, &mut color, &mut light);
+    if let Some(beams) = s.shafts {
+        shafts(s, &view, &depth, beams, &mut color);
+    }
     embers(s, &view, &depth, &mut color, &mut light);
     if s.blur.0 > 0.0 {
         // Far things lose focus. The mask is blurred too, so near things do not smear.
@@ -767,6 +787,29 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
         })
     });
     Image { w: wo, h: ho, px }.quantized()
+}
+
+/// Beams that fan out from the source of light through the air, so near things take less of them.
+fn shafts(s: &Stage, view: &View, depth: &[f64], (dir, tint, power, reach, seed): (Vec3, Rgb, f64, f64, u64), color: &mut [Rgb]) {
+    let q = view.axes.mul_vec(dir);
+    if q.z >= -0.05 {
+        return;
+    }
+    let (w, h) = (view.w as f64, view.h as f64);
+    let (x, y) = (w / 2.0 - view.focal * q.x / q.z, h / 2.0 + view.focal * q.y / q.z);
+    // From behind the camera's edge they come in softly while it turns.
+    let turn = step(0.05, 0.35, -q.z);
+    let add_on = each(view.w * view.h, |i| {
+        let (dx, dy) = ((i % view.w) as f64 + 0.5 - x, (i / view.w) as f64 + 0.5 - y);
+        let a = dx.atan2(dy);
+        let ray = step(0.36, 0.86, 0.65 * noise(a * 7.0 + 40.0, 0.06 * s.time, seed) + 0.35 * noise(a * 27.0 + 90.0, 0.11 * s.time, seed + 1));
+        let far = 1.0 - (-depth[i].min(1e4) / 14.0).exp();
+        power * turn * ray * far * (-dx.hypot(dy) / (h * reach)).exp()
+    });
+    for (c, k) in color.iter_mut().zip(add_on) {
+        // Like light on a print: bright places take less.
+        *c = [0, 1, 2].map(|j| c[j] + tint[j] * k * (1.0 - c[j]).max(0.0));
+    }
 }
 
 /// Floating sparks: small bright dots near the focus, soft discs in front of it.
@@ -862,6 +905,34 @@ mod tests {
         });
         let im = render_stage(&Mesh::default(), &Stage::parse(&v).unwrap(), 2);
         assert!(im.px.iter().flatten().all(|c| c.is_finite() && (0.0..=1.0).contains(c)));
+    }
+
+    #[test]
+    fn shafts_light_the_air_and_not_what_is_near() {
+        let picture = |v: Value| render_stage(&prims::box_(0.6, 0.6, 0.1, [0.2; 3]).move_by(0.0, 1.0, 3.0).named("near"), &Stage::parse(&v).unwrap(), 1);
+        let base = json!({ "size": [80, 60], "camera": { "from": [0, 1, 4], "to": [0, 1, 0], "fov": 50 }, "sky": { "top": [0.2, 0.2, 0.2], "horizon": [0.2, 0.2, 0.2] }, "post": { "vignette": 0, "bloom": 0 } });
+        let mut lit_air = base.clone();
+        lit_air["shafts"] = json!({ "dir": [0, 0.9, -1], "power": 1 });
+        let (a, b) = (picture(base.clone()), picture(lit_air.clone()));
+        let gain = |i: usize| lit(b.px[i]) - lit(a.px[i]);
+        assert!((0..80 * 10).map(gain).fold(0.0, f64::max) > 0.3);
+        assert!(gain(30 * 80 + 40) < 0.1);
+        // Light from behind the camera draws none.
+        lit_air["shafts"]["dir"] = json!([0, 0.5, 1]);
+        assert!(picture(lit_air).px == a.px);
+    }
+
+    /// A plain layer loses its ink and gets no darker anywhere.
+    #[test]
+    fn plain_layers_get_no_ink_inside() {
+        let step = prims::box_(1.0, 1.0, 0.2, [0.8; 3]).add(&prims::box_(0.5, 0.5, 0.8, [0.8; 3])).named("wall").move_by(0.0, 1.0, 0.0);
+        let mut v = json!({ "size": [90, 90], "camera": { "from": [0.8, 1.6, 4], "to": [0, 1, 0], "fov": 24 }, "sky": { "top": [0.8, 0.8, 0.8], "horizon": [0.8, 0.8, 0.8] }, "post": { "vignette": 0, "bloom": 0, "line": 2 } });
+        let inked = render_stage(&step, &Stage::parse(&v).unwrap(), 1);
+        v["post"]["plain"] = json!(["wall"]);
+        let plain = render_stage(&step, &Stage::parse(&v).unwrap(), 1);
+        let gain: Vec<f64> = plain.px.iter().zip(&inked.px).map(|(a, b)| lit(*a) - lit(*b)).collect();
+        assert!(gain.iter().all(|g| *g > -1e-9));
+        assert!(gain.iter().filter(|g| **g > 0.3).count() > 100);
     }
 
     /// A green shape 0.6 tall with its foot at the point.

@@ -14,9 +14,13 @@ const HELP: &str = "geomeshy — the 3D geometry engine built for AI agents
 USAGE
   geomeshy build <model.geo|model.rhai>... [--out DIR]
       Build models: GLB/OBJ/STL, HTML viewer, PNG contact sheet, JSON checks.
-  geomeshy skin <model.rhai> -o <file.glb> [--smooth]
+  geomeshy skin <model.rhai> -o <file.glb> [--smooth] [--actor N]
       Export a bind skeleton, vertex weights and optional build_animations() clips.
       --smooth blends normals under 55 degrees and shares vertices: smaller, no facets.
+      --actor picks one when build_skin() returns a list of actors.
+  geomeshy flex <model.rhai> [--limit N]
+      Plays every clip and lists the parts whose edges stretch most, where and between which bones.
+      Exit code 1 if one grows over N times its length (default 3).
   geomeshy eval <expression> -o <file.glb|obj|stl> [--png FILE]
       Evaluate a one-off expression, e.g. 'box(1, 0.6, 0.08).named(\"plate\")'.
   geomeshy render <model.geo|model.rhai> -o <file.png> [--view NAME|YAW,PITCH] [--size W[xH]] [--focus PART]
@@ -212,13 +216,19 @@ fn cmd_build(a: &Args) -> Result<ExitCode, String> {
 }
 
 fn cmd_skin(a:&Args)->Result<ExitCode,String>{
-    a.check(&["out","smooth"])?;
+    a.check(&["out","smooth","actor"])?;
     let [src]=a.pos.as_slice() else{return Err("skin: give one Rhai model file".into());};
     let out=Path::new(a.one("out").ok_or("skin: give -o <file.glb>")?);
     if !out.extension().is_some_and(|e|e.eq_ignore_ascii_case("glb")){
         return Err("skin: output must be .glb".into());
     }
-    let (skin,clips)=geomeshy_lang::load_animated_skin(Path::new(src))?;
+    let (mut actors,_)=geomeshy_lang::load_actors(Path::new(src))?;
+    let n=match a.one("actor"){
+        Some(x)=>x.parse().ok().filter(|n|(1..=actors.len()).contains(n)).ok_or_else(||format!("--actor: 1 to {}",actors.len()))?,
+        None if actors.len()==1=>1,
+        None=>return Err(format!("skin: the file has {} actors; choose one with --actor N",actors.len())),
+    };
+    let geomeshy_lang::Actor{skin,clips}=actors.swap_remove(n-1);
     let mut bytes=geomeshy_export::to_animated_glb(&skin,&clips).map_err(|e|e.to_string())?;
     if a.has("smooth"){bytes=geomeshy_export::weld_glb(&bytes,55.0).map_err(|e|e.to_string())?;}
     if let Some(dir)=out.parent().filter(|p|!p.as_os_str().is_empty()){
@@ -347,15 +357,17 @@ fn cmd_film(a: &Args) -> Result<ExitCode, String> {
     a.check(&["out", "size", "ss", "from", "to", "at", "jobs"])?;
     let src = a.pos.first().ok_or("film: give a model file")?;
     let out = Path::new(a.one("out").ok_or("film: give -o <file.mp4> or a folder")?);
-    let (skin, clips, meta) = geomeshy_lang::load_performance(Path::new(src))?;
+    let (actors, meta) = geomeshy_lang::load_actors(Path::new(src))?;
     let none = json!({});
     let film = geomeshy_render::film::Film::parse(
         meta.film.as_ref().ok_or("film: the model needs a const FILM; see docs/stage.md")?,
         meta.stage.as_ref().unwrap_or(&none),
     )?;
     for s in &film.shots {
-        if !clips.iter().any(|c| c.name() == s.clip) {
-            let names: Vec<_> = clips.iter().map(|c| c.name()).collect();
+        if !actors.iter().flat_map(|a| &a.clips).any(|c| c.name() == s.clip) {
+            let mut names: Vec<_> = actors.iter().flat_map(|a| &a.clips).map(|c| c.name()).collect();
+            names.sort_unstable();
+            names.dedup();
             return Err(format!("film: no clip named \"{}\"; build_animations() has: {}", s.clip, names.join(", ")));
         }
     }
@@ -365,13 +377,20 @@ fn cmd_film(a: &Args) -> Result<ExitCode, String> {
     };
     let forced = a.one("size").map(size).transpose()?;
     let second = |k: &str, d: f64| a.one(k).map_or(Ok(d), |x| x.parse::<f64>().map_err(|_| format!("--{k}: give seconds")));
-    let smooth = geomeshy_render::Smooth::of(skin.mesh());
+    // One mesh for all actors; those without the clip of a shot stay out of it.
+    let whole = geomeshy_mesh::Mesh::join(actors.iter().map(|a| a.skin.mesh()));
+    let smooth = geomeshy_render::Smooth::of(&whole);
     let draw = &|time: f64| -> Result<geomeshy_render::Image, String> {
         let mut f = film.frame(time)?;
         f.stage.size = forced.unwrap_or(f.stage.size);
-        let clip = clips.iter().find(|c| c.name() == f.shot.clip).expect("checked above");
-        let mut mesh = skin.mesh().clone();
-        mesh.v = skin.posed(&clip.sample(f.at, false)?)?;
+        let mut mesh = whole.clone();
+        mesh.v.clear();
+        for a in &actors {
+            match a.clips.iter().find(|c| c.name() == f.shot.clip) {
+                Some(c) => mesh.v.extend(a.skin.posed(&c.sample(f.at, false)?)?),
+                None => mesh.v.extend(a.skin.mesh().v.iter().map(|p| *p - geomeshy_core::Vec3::Y * 1e3)),
+            }
+        }
         let mut im = geomeshy_render::stage::render_posed(&mesh, &smooth, &f.stage, ss);
         if f.light < 1.0 {
             im.px.iter_mut().flatten().for_each(|c| *c *= f.light);
@@ -448,6 +467,61 @@ fn cmd_film(a: &Args) -> Result<ExitCode, String> {
     }
     println!("{}", out.display());
     Ok(ExitCode::SUCCESS)
+}
+
+/// Skinning faults show as edges that grow: cloth bound to a hand it only hangs next to.
+fn cmd_flex(a: &Args) -> Result<ExitCode, String> {
+    a.check(&["limit"])?;
+    let limit = a.one("limit").map_or(Ok(3.0), |x| x.parse::<f64>().map_err(|_| "--limit: give a number"))?;
+    let (actors, _) = geomeshy_lang::load_actors(Path::new(a.pos.first().ok_or("flex: give a model file")?))?;
+    let (mut rows, mut good) = (Vec::new(), true);
+    for (n, actor) in actors.iter().enumerate() {
+        let (skin, mesh) = (&actor.skin, actor.skin.mesh());
+        // Shapes change edges on purpose.
+        let mut morph = vec![false; mesh.v.len()];
+        skin.shapes().iter().flat_map(|s| &s.moves).for_each(|m| morph[m.0 as usize] = true);
+        let mut parts: std::collections::BTreeMap<String, (Vec<[u32; 2]>, f64, serde_json::Value)> = Default::default();
+        for g in mesh.grp() {
+            let edges = &mut parts.entry(g.name.clone()).or_default().0;
+            for f in &mesh.f[g.start..g.end] {
+                for e in [[f[0], f[1]], [f[1], f[2]], [f[2], f[0]]] {
+                    if !morph[e[0] as usize] && !morph[e[1] as usize] && (mesh.v[e[0] as usize] - mesh.v[e[1] as usize]).length() > 0.002 {
+                        edges.push(e);
+                    }
+                }
+            }
+        }
+        let bone = |i: u32| skin.rig().bones()[skin.weights()[i as usize].joints[0] as usize].name.clone();
+        for c in &actor.clips {
+            for k in 0..=(c.duration() * 6.0) as usize {
+                let t = k as f64 / 6.0;
+                let v = skin.posed(&c.sample(t, false)?)?;
+                for (edges, worst, at) in parts.values_mut() {
+                    let mut top = None;
+                    for e in edges.iter() {
+                        let [i, j] = e.map(|i| i as usize);
+                        let r = (v[i] - v[j]).length() / (mesh.v[i] - mesh.v[j]).length();
+                        if r > *worst {
+                            *worst = r;
+                            top = Some(*e);
+                        }
+                    }
+                    if let Some(e) = top {
+                        let p = mesh.v[e[0] as usize];
+                        *at = json!({"clip": c.name(), "at": ((t * 100.0).round() / 100.0), "rest": ([p.x, p.y, p.z].map(|x| (x * 1000.0).round() / 1000.0)), "bones": (e.map(bone))});
+                    }
+                }
+            }
+        }
+        let mut list: Vec<_> = parts.into_iter().filter(|p| p.1 .1 > 1.0001).collect();
+        list.sort_by(|a, b| b.1 .1.total_cmp(&a.1 .1));
+        for (name, (_, r, at)) in list {
+            good &= r <= limit;
+            rows.push(json!({"actor": n + 1, "part": name, "stretch": (r * 100.0).round() / 100.0, "ok": r <= limit, "worst": at}));
+        }
+    }
+    print_json(&json!({"ok": good, "limit": limit, "parts": rows}));
+    Ok(if good { ExitCode::SUCCESS } else { ExitCode::from(1) })
 }
 
 fn cmd_look(a: &Args) -> Result<ExitCode, String> {
@@ -1110,6 +1184,7 @@ fn run() -> ExitCode {
                 "render" => cmd_render(&a),
                 "stage" => cmd_stage(&a),
                 "film" => cmd_film(&a),
+                "flex" => cmd_flex(&a),
                 "beauty" => cmd_beauty(&a),
                 "showcase" => cmd_showcase(&a),
                 "run" => cmd_run(&a),

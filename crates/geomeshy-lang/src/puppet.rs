@@ -36,8 +36,75 @@ fn chain(v: &Dynamic) -> Res<Chain> {
     Ok(c)
 }
 
+/// Neighbors on one surface may not belong to different bones at once: between the thighs, under the
+/// arm or between two locks the closest bone changes from one point to the next, and the surface would
+/// tear open there. Such steps spread until a full change of bones takes `SPAN` meters.
+fn soften(mesh: &geomeshy_mesh::Mesh, weights: &mut [Vec<(usize, f64)>], rigid: &[bool]) {
+    const SPAN: f64 = 0.07;
+    let mut ids = std::collections::HashMap::new();
+    let mut first = Vec::new();
+    // Points at one place are one point, or seams would open.
+    let weld: Vec<usize> = mesh.v.iter().enumerate().map(|(i, p)| {
+        *ids.entry(([p.x, p.y, p.z].map(|x| (x * 1e5).round() as i64), rigid[i])).or_insert_with(|| { first.push(i); first.len() - 1 })
+    }).collect();
+    let tidy = |w: &[(usize, f64)]| {
+        let sum: f64 = w.iter().map(|x| x.1).sum();
+        let mut m = BTreeMap::new();
+        w.iter().for_each(|x| *m.entry(x.0).or_insert(0.0) += x.1 / sum.max(1e-300));
+        m.into_iter().collect::<Vec<(usize, f64)>>()
+    };
+    let mut w: Vec<_> = first.iter().map(|&i| tidy(&weights[i])).collect();
+    let mut edges: Vec<(usize, usize)> = mesh.f.iter().flat_map(|f| [(f[0], f[1]), (f[1], f[2]), (f[2], f[0])])
+        .map(|(a, b)| (weld[a as usize], weld[b as usize])).filter(|(a, b)| a != b && !rigid[first[*a]]).map(|(a, b)| (a.min(b), a.max(b))).collect();
+    edges.sort_unstable();
+    edges.dedup();
+    let apart = |a: &[(usize, f64)], b: &[(usize, f64)]| {
+        let (mut i, mut j, mut sum) = (0, 0, 0.0);
+        while i < a.len() || j < b.len() {
+            let (x, y) = (a.get(i).map_or(usize::MAX, |x| x.0), b.get(j).map_or(usize::MAX, |x| x.0));
+            if x == y { sum += (a[i].1 - b[j].1).abs(); i += 1; j += 1; } else if x < y { sum += a[i].1; i += 1; } else { sum += b[j].1; j += 1; }
+        }
+        sum
+    };
+    let mut around = vec![Vec::new(); w.len()];
+    edges.iter().for_each(|&(a, b)| { around[a].push(b); around[b].push(a); });
+    let at = |i: usize| mesh.v[first[i]];
+    let mut check: Vec<usize> = (0..w.len()).collect();
+    let mut touched = vec![false; w.len()];
+    for _ in 0..160 {
+        let mut next = Vec::new();
+        for &i in &check {
+            let steep: Vec<usize> = around[i].iter().copied().filter(|&j| apart(&w[i], &w[j]) > 2.0 * (at(i) - at(j)).length().max(0.002) / SPAN).collect();
+            if !steep.is_empty() {
+                let k = 0.5 / steep.len() as f64;
+                let mut sum: Vec<_> = w[i].iter().map(|x| (x.0, x.1 * 0.5)).collect();
+                steep.iter().for_each(|&j| sum.extend(w[j].iter().map(|x| (x.0, x.1 * k))));
+                let mut sum = tidy(&sum);
+                sum.retain(|x| x.1 > 1e-3);
+                next.push((i, sum));
+            }
+        }
+        if next.is_empty() {
+            break;
+        }
+        let mut again = std::collections::BTreeSet::new();
+        for (i, n) in next {
+            again.insert(i);
+            again.extend(&around[i]);
+            w[i] = n;
+            touched[i] = true;
+        }
+        check = again.into_iter().collect();
+    }
+    for (i, &k) in weld.iter().enumerate() {
+        if touched[k] {
+            weights[i] = w[k].clone();
+        }
+    }
+}
+
 fn puppet(h: &Human, list: Dynamic, options: Map) -> Res<Skin> {
-    let (mut hold, mut free, mut loose) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new());
+    let (mut hold, mut free, mut loose, mut on) = (BTreeMap::new(), BTreeMap::new(), BTreeMap::new(), BTreeMap::<String, Vec<String>>::new());
     let mut shapes = Vec::new();
     let (mut lift, mut materials) = (geomeshy_core::Vec3::ZERO, None);
     for (k, v) in &options {
@@ -46,6 +113,10 @@ fn puppet(h: &Human, list: Dynamic, options: Map) -> Res<Skin> {
             "materials" => materials = Some(to_json(v)?),
             "hold" => for (o, bone) in map(v, "puppet: hold")? {
                 hold.insert(o.to_string(), bone.into_string()?);
+            },
+            "on" => for (o, names) in map(v, "puppet: on")? {
+                let names = names.read_lock::<Array>().ok_or("puppet: on needs lists of bone names")?.iter().map(|n| Ok(n.clone().into_string()?)).collect::<Res<_>>()?;
+                on.insert(o.to_string(), names);
             },
             "free" => for (o, p) in map(v, "puppet: free")? {
                 free.insert(o.to_string(), pt(&p)?);
@@ -58,12 +129,12 @@ fn puppet(h: &Human, list: Dynamic, options: Map) -> Res<Skin> {
                 let o = asset::objects(&o).ok_or("puppet: a shape is a list of objects, built again in that state")??;
                 shapes.push((name.to_string(), o));
             },
-            other => return Err(unknown("puppet", other, "materials, lift, hold, free, loose or shapes")),
+            other => return Err(unknown("puppet", other, "materials, lift, hold, on, free, loose or shapes")),
         }
     }
     let objects = asset::objects(&list).ok_or("puppet: give a list of objects")??;
     let names: Vec<String> = objects.iter().map(|o| o.name.clone()).collect();
-    if let Some(k) = hold.keys().chain(free.keys()).chain(loose.keys()).find(|k| !names.contains(k)) {
+    if let Some(k) = hold.keys().chain(free.keys()).chain(loose.keys()).chain(on.keys()).find(|k| !names.contains(k)) {
         return Err(format!("puppet: no object named \"{k}\"; objects: {}", names.join(", ")).into());
     }
     let mut changed = Vec::new();
@@ -98,7 +169,8 @@ fn puppet(h: &Human, list: Dynamic, options: Map) -> Res<Skin> {
     }
     let count = rig.bones().len();
     let mut weights: Vec<Vec<(usize, f64)>> = vec![Vec::new(); mesh.v.len()];
-    let mut skin_points = Vec::new();
+    let mut rigid = vec![false; mesh.v.len()];
+    let mut skin_points: BTreeMap<&[String], Vec<usize>> = BTreeMap::new();
     for g in mesh.grp() {
         let object = g.name.split('/').next().unwrap_or_default();
         let fixed = match (hold.get(object), free.contains_key(object)) {
@@ -113,6 +185,7 @@ fn puppet(h: &Human, list: Dynamic, options: Map) -> Res<Skin> {
             }
             let p = mesh.v[i as usize];
             if let Some(b) = fixed {
+                rigid[i as usize] = true;
                 w.push((b, 1.0));
             } else if let Some(chains) = loose.get(object) {
                 // Close chains share a point, so no lock of hair tears between two of them.
@@ -123,14 +196,17 @@ fn puppet(h: &Human, list: Dynamic, options: Map) -> Res<Skin> {
                 }
             } else {
                 w.push((0, 1.0));
-                skin_points.push(i as usize);
+                skin_points.entry(on.get(object).map_or(&[], Vec::as_slice)).or_default().push(i as usize);
             }
         }
     }
-    let at: Vec<_> = skin_points.iter().map(|&i| mesh.v[i] - lift).collect();
-    for (i, w) in skin_points.into_iter().zip(h.follow(&at)?) {
-        weights[i] = w;
+    for (only, points) in skin_points {
+        let at: Vec<_> = points.iter().map(|&i| mesh.v[i] - lift).collect();
+        for (i, w) in points.into_iter().zip(h.follow(&at, only)?) {
+            weights[i] = w;
+        }
     }
+    soften(&mesh, &mut weights, &rigid);
     // Points without faces stay with the root.
     let weights = weights.into_iter()
         .map(|w| Influence::normalized(if w.is_empty() { vec![(0, 1.0)] } else { w }, count))

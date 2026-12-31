@@ -17,8 +17,9 @@ const INK = [[0.36, 0.42, 0.52], [0.56, 0.63, 0.72], [0.70, 0.76, 0.84], [0.95, 
 export const POSE = #{ shoulders: -0.9, muscle: 0.6, trunk: [[0.94, 0.300, 0.215], [1.03, 0.275, 0.205], [1.10, 0.300, 0.215], [1.20, 0.350, 0.240]], aim: #{ upperarm_l: [0.30, -0.95, -0.06], lowerarm_l: [0.04, -0.97, 0.22], upperarm_r: [-0.30, -0.95, -0.06], lowerarm_r: [-0.04, -0.97, 0.22], thigh_l: [0.17, -1, 0.02], calf_l: [0.11, -1, -0.04], thigh_r: [-0.17, -1, 0.02], calf_r: [-0.11, -1, -0.04] },
     hand_l: #{ fingers: [0.05, -0.97, 0.2], palm: [-0.95, -0.05, 0.1], curl: 1.0 }, hand_r: #{ fingers: [-0.05, -0.97, 0.2], palm: [0.95, -0.05, 0.1], curl: 1.0 } };
 const MASS = #{ mid: [0.002, 0.036, -0.018], size: [0.092, 0.098, 0.106], sag: 0.10, low: [4, -10, -30, -40, -48, -64, -66] };
-fn hair() {
-    let o = object("hair"); let k = global::INK; let m = global::MASS; let brow = [-0.010, 0.100, 0.078]; let nape = [0.0, -0.050, -0.090]; f::mass_shell(o, m, k, brow);
+fn ice_hair() { hair_of(global::INK) }
+fn hair_of(ink) {
+    let o = object("hair"); let k = ink; let m = global::MASS; let brow = [-0.010, 0.100, 0.078]; let nape = [0.0, -0.050, -0.090]; f::mass_shell(o, m, k, brow);
     // One flame: it grows from the hairline, forehead and temples, and burns back and up. [from, tip, start, half width, layer, tone]
     let tl = [0.070, 0.030, 0.050]; let tr = [-0.070, 0.030, 0.050];
     for q in [[nape, [0.044, -0.074, -0.096], 0.05, 0.034, 1.00, 0.86], [nape, [-0.046, -0.074, -0.096], 0.05, 0.034, 1.00, 0.86], [tl, [0.100, -0.060, -0.090], 0.45, 0.036, 1.00, 0.88], [tr, [-0.090, -0.060, -0.090], 0.45, 0.036, 1.00, 0.88], [tl, [0.132, -0.046, -0.046], 0.30, 0.034, 1.02, 0.92], [tr, [-0.112, -0.048, -0.046], 0.30, 0.034, 1.02, 0.92],
@@ -36,7 +37,7 @@ fn hair() {
     o
 }
 // Wrapped jacket without sleeves: a V to the breastbone, two crossed lapels, a skirt under the sash.
-fn jacket(o, h) {
+fn jacket(o, h, hem) {
     let arm = f::on_arm(h); let nz = h.rest_joint("neck_01").z - 0.01;
     o.mesh(h.garment(|p, region| { if region == "torso" { let v = if p.z > nz { 1.255 + 1.05 * abs(p.x) - p.y } else { 1.0 }; return fmin(fmin(p.y - 0.96, v), (if p.z > nz { 1.395 } else { 1.350 }) - p.y); } if region.starts_with("arm") { return -0.03 - f::along(arm, p); } -1.0 },
         #{ gap: |p, region| 0.004 + 0.008 * smoothstep(1.06, 1.12, p.y) + 0.018 * exp(-(((p.y - 1.105) / 0.030) ** 2.0)) + 0.0035 * sin(p.x * 70.0 + p.y * 40.0) * smoothstep(1.24, 1.08, p.y), thickness: 0.004, smooth: 26, color: global::GI }), "gi");
@@ -44,8 +45,8 @@ fn jacket(o, h) {
     for q in [[0.022, [[-0.092, 1.362], [-0.090, 1.310], [-0.052, 1.240], [0.010, 1.180], [0.060, 1.130]]], [0.030, [[0.092, 1.362], [0.092, 1.305], [0.050, 1.220], [-0.020, 1.140], [-0.080, 1.055]]]] { let rise = q[0]; let marks = q[1]; let line = catmull_rom(marks.map(|e| f::cast(h, e[0], e[1], 1, rise)), 7); o.strap(line, line.map(|p| vec3(p.x * 1.2, 0.15, 1)), 0.052, 0.006, "gi", #{ color: global::LAPEL }); }
     let nape = linspace(-50, 50, 15).map(|a| { let q = h.skin_point(h.rest_trunk(180 + a, 1.375)); q.point + q.normal * 0.018 }); o.strap(nape, nape.map(|p| vec3(p.x, 0.2, p.z - h.joint("neck_01").z)), 0.045, 0.005, "gi", #{ color: global::LAPEL });
     // Skirt: one turn that starts and ends in front, a little to his right.
-    let c = vec3(0, 0.88, h.joint("spine_01").z); o.sheet(linspace(0, 1, 18).map(|v| linspace(-18, 346, 121).map(|a| { let pleat = 0.007 * v * sin(radians(a * 7.0)) + 0.005 * v * sin(radians(a * 13.0 + 40.0)); let over = 0.012 * smoothstep(330.0, 346.0, a); f::around(h, a, lerp(1.005, 0.752 + 0.008 * cos(radians(a * 2.0)), v), 0.004 + pleat + 0.010 - over) })), 0.004, "gi", #{ away: c, color: global::GI });
-    o.sheet(linspace(0, 1, 12).map(|v| linspace(-19, -8, 4).map(|a| f::around(h, a, lerp(1.0, 0.752, v), 0.022))), 0.003, "gi", #{ away: c, color: global::LAPEL });
+    let c = vec3(0, 0.88, h.joint("spine_01").z); hem.sheet(linspace(0, 1, 18).map(|v| linspace(-18, 346, 121).map(|a| { let pleat = 0.007 * v * sin(radians(a * 7.0)) + 0.005 * v * sin(radians(a * 13.0 + 40.0)); let over = 0.012 * smoothstep(330.0, 346.0, a); f::around(h, a, lerp(1.005, 0.752 + 0.008 * cos(radians(a * 2.0)), v), 0.004 + pleat + 0.010 - over) })), 0.004, "gi", #{ away: c, color: global::GI });
+    hem.sheet(linspace(0, 1, 12).map(|v| linspace(-19, -8, 4).map(|a| f::around(h, a, lerp(1.0, 0.752, v), 0.022))), 0.003, "gi", #{ away: c, color: global::LAPEL });
 }
 // Cape as drawn: closed under the cowl, open over the chest, behind the arms from the elbow down, wide at the hem.
 // Every height gives the front edge [x, z] and the depth of the back; the cloth is an arc from edge to edge.
@@ -62,33 +63,36 @@ fn cape_at(h, u, v) {
     for s in ["l", "r"] { let a = h.joint("upperarm_" + s); let b = h.joint("lowerarm_" + s); let t = clamp(dot(p - a, b - a) / dot(b - a, b - a), 0.0, 1.0); let q = a + (b - a) * t; let far = length(p - q); let need = lerp(0.084, 0.072, t) * smoothstep(0.95, 0.35, t); if far < need { let d = p - q; d = if far > 0.01 { d } else { vec3(0, 1, 0) }; if d.y < 0.0 && t < 0.3 { d.y = 0.0 - d.y; } p = q + normalize(d) * need; } }
     #{ p: p, dark: smoothstep(-0.25, -0.55, wave) * k * edge + 0.7 * smoothstep(-0.004, -0.0075, swag) }
 }
-fn cape(o, h) { let z = h.joint("neck_01").z; let rows = []; let colors = []; let inner = [];
-    for v in linspace(0, 1, 64) { let row = []; let under = []; for u in linspace(-1, 1, 201) { let q = cape_at(h, u, v); row.push(q.p); under.push(q.p - normalize(vec3(q.p.x, 0, q.p.z - z - 0.02)) * 0.0050); colors.push(mix(global::WHITE, [0.66, 0.70, 0.78], q.dark)); } rows.push(row); inner.push(under); }
-    // Outside white, inside gray: two skins a few millimeters apart.
-    let c = vec3(0, 1.0, z + 0.02); o.grid(rows, "cape", #{ away: c, colors: colors }); o.grid(inner, "cape", #{ toward: c, color: [0.60, 0.64, 0.71] }); }
+// One layer, seen from both sides: two would cut through each other when the cloth folds in a fight.
+fn cape(o, h) { let z = h.joint("neck_01").z; let rows = []; let colors = [];
+    for v in linspace(0, 1, 64) { let row = []; for u in linspace(-1, 1, 201) { let q = cape_at(h, u, v); row.push(q.p); colors.push(mix(global::WHITE, [0.66, 0.70, 0.78], q.dark)); } rows.push(row); }
+    o.grid(rows, "cape", #{ away: vec3(0, 1.0, z + 0.02), colors: colors }); }
 // Cowl: three loose turns of cloth that sag in front.
-fn cowl(o, h) {
+fn cowl(o, h) { cowl_of(o, h, global::WHITE); }
+fn cowl_of(o, h, light) {
     let z = h.joint("neck_01").z;
     for q in [[0.142, 0.122, 1.396, 0.034, 0.062, 0.0], [0.122, 0.108, 1.428, 0.032, 0.056, 1.9], [0.106, 0.098, 1.458, 0.025, 0.056, 3.7]] { let rows = [];
         for i in 0..=72 { let a = radians(5.0 * i); let s = sin(a); let c = cos(a); let out = normalize(vec3(s / q[0], 0, c / q[1])); let mid = vec3(s * q[0], q[2] - q[4] * smoothstep(-0.2, 1.0, c) + 0.007 * sin(a * 2.0 + q[5]), z + 0.022 + c * q[1] * (1.0 + 0.10 * fmax(0.0, c)));
             rows.push(linspace(0, 352, 28).map(|b| { let e = radians(b); let crease = 0.10 * sin(e * 3.0 + a * 2.0 + q[5]) + 0.06 * sin(e * 5.0 - a * 3.0 + q[5]); let r = q[3] * (1.0 + crease) * (1.0 + 0.12 * sin(a * 3.0 + q[5])); mid + out * (r * 0.86 * cos(e)) + vec3(0, r * 1.05 * sin(e), 0) })); }
-        o.rings(rows, "cape", #{ cap: false, color: shade(global::WHITE, if q[2] > 1.45 { 0.96 } else { 1.0 }) }); }
+        o.rings(rows, "cape", #{ cap: false, color: shade(light, if q[2] > 1.45 { 0.96 } else { 1.0 }) }); }
 }
-fn person_at(pose) {
-    let h = f::body(pose); let at = f::head_at(h); let body = object("body"); let cloth = object("clothes"); let cloak = object("cape"); let arm = f::on_arm(h);
+fn cape_lines(h) { [-105, -70, -35, 0, 35, 70, 105].map(|a| [0.12, 0.35, 0.56, 0.78, 1.0].map(|v| cape_at(h, a / 112.0, v).p)) }
+fn ice_person(pose) {
+    let h = f::body(pose); let at = f::head_at(h); let body = object("body"); let cloth = object("tunic"); let legs = object("legs"); let sash = object("sash"); let hem = object("hem"); let wraps = object("wraps"); let cloak = object("cape"); let arm = f::on_arm(h);
     f::bare(body, h, |p, region| if region.starts_with("arm") || region.starts_with("hand") { 1.0 } else if region == "torso" { p.y - 1.12 } else if region == "head" { 1.405 - p.y } else { -1.0 }); f::neck(body, h, at, 1.40, 0.045);
-    jacket(cloth, h); f::trousers(cloth, h, "gi", shade(global::GI, 0.94)); f::sash(cloth, h, 0.982, 1.062, "gi", global::DEEP, 0.020);
-    for s in ["l", "r"] { f::wrap(cloth, h, s, "arm", 1.36, 1.92, 5, 0.014, "wrap", global::NAVY); f::wrap(cloth, h, s, "leg", 0.300, 0.105, 6, 0.018, "wrap", global::SHIN); f::shoe(cloth, h, s, 20, "boot", global::BOOT, [0.17, 0.13, 0.15]); }
+    jacket(cloth, h, hem); f::trousers(legs, h, "gi", shade(global::GI, 0.94)); f::sash(sash, h, 0.982, 1.062, "gi", global::DEEP, 0.020);
+    for s in ["l", "r"] { f::wrap(wraps, h, s, "arm", 1.36, 1.92, 5, 0.014, "wrap", global::NAVY); f::wrap(legs, h, s, "leg", 0.300, 0.105, 6, 0.018, "wrap", global::SHIN); f::shoe(legs, h, s, 20, "boot", global::BOOT, [0.17, 0.13, 0.15]); }
     cape(cloak, h); let roll = object("cowl"); cowl(roll, h); roll.finish(#{ ao: 0.25, ao_distance: 0.06, sharp_angle: 85 });
-    body.finish(#{ sharp_angle: 80 }); cloth.finish(#{ ao: 0.35, ao_distance: 0.05, sharp_angle: 75 }); cloak.finish(#{ ao: 0.25, ao_distance: 0.08, sharp_angle: 85 });
-    let lines = [-105, -70, -35, 0, 35, 70, 105].map(|a| [0.12, 0.35, 0.56, 0.78, 1.0].map(|v| cape_at(h, a / 112.0, v).p));
-    #{ human: h, head: at, big: f::BIG, lines: lines, objects: [body, cloth, roll, cloak, f::sized(f::head(global::LOOK, 1.0, 0.0), "head", at), f::sized(hair(), "hair", at)], faces: #{ blink: [f::sized(f::head(global::LOOK, 0.0, 0.0), "head", at)], shout: [f::sized(f::head(global::LOOK, 1.0, 1.0), "head", at)] } }
+    body.finish(#{ sharp_angle: 80 }); for o in [cloth, legs, sash, hem, wraps] { o.finish(#{ ao: 0.35, ao_distance: 0.05, sharp_angle: 75 }); } cloak.finish(#{ ao: 0.25, ao_distance: 0.08, sharp_angle: 85 });
+    let lines = cape_lines(h);
+    #{ human: h, head: at, big: f::BIG, lines: lines, objects: [body, cloth, legs, sash, hem, wraps, roll, cloak, f::sized(f::head(global::LOOK, 1.0, 0.0), "head", at), f::sized(ice_hair(), "hair", at)], faces: #{ blink: [f::sized(f::head(global::LOOK, 0.0, 0.0), "head", at)], shout: [f::sized(f::head(global::LOOK, 1.0, 1.0), "head", at)] } }
 }
 // Bones for what hangs loose: hair and cape.
-fn chains(p) {
-    let c = p.head; let k = p.big; let lock = |name, a, b, stiff| #{ name: name, from: "head", path: [0.25, 0.5, 0.75, 1.0].map(|t| c + lerp(vec3(a), vec3(b), t) * k), stiff: stiff, drag: 7, hang: 0.05, wind: 0.5 }; let n = -1;
-    #{ hair: [lock.call("crown", [0, 0.05, 0], [0.02, 0.22, -0.05], 480), lock.call("back", [0, 0.02, -0.05], [0, 0.07, -0.18], 420), lock.call("nape", [0, -0.02, -0.05], [0, -0.07, -0.12], 420), lock.call("brow", [0, 0.05, 0.05], [0, -0.03, 0.11], 900)],
-        cape: p.lines.map(|l| { n += 1; #{ name: "cape_" + n, from: "spine_03", path: l, stiff: 26, drag: 5.5, hang: 0.9, wind: 1.0 } }) }
-}
-fn person() { person_at(POSE) }
-fn build() { person_at(POSE).objects }
+fn ice_chains(p) { f::hair_chains(p) + #{ cape: cape_chains(p), hem: f::hem_chains(p.human, "hem", [0, 45, 90, 135, 180, 225, 270, 315], 0.752) } }
+// The bones each piece may follow: cloth beside a hanging hand never belongs to the hand.
+fn ice_on() { #{ tunic: f::TRUNK, cowl: ["spine_03", "neck", "clavicle"], sash: ["pelvis", "spine_01"], legs: f::LEGS, wraps: ["lowerarm", "hand"] } }
+fn cape_chains(p) { let n = -1; p.lines.map(|l| { n += 1; #{ name: "cape_" + n, from: "spine_03", path: l, stiff: 75, drag: 9, hang: 0.85, wind: 1.0 } }) }
+// The skeleton is bound with open hands: in a closed fist fingers and palm touch, and would share bones.
+const BIND = POSE + #{ hand_l: #{ fingers: [0.10, -0.97, 0.12], palm: [-0.95, -0.05, 0.1], curl: 0.15, spread: 0.3 }, hand_r: #{ fingers: [-0.10, -0.97, 0.12], palm: [0.95, -0.05, 0.1], curl: 0.15, spread: 0.3 } };
+fn person() { ice_person(global::BIND) }
+fn build() { ice_person(POSE).objects }

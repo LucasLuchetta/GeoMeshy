@@ -971,6 +971,22 @@ fn build_animations(skin) {
     assert_eq!(meta.film.unwrap()["shots"][0]["clip"], "nod");
     let at = |t: f64| skin.posed(&clips[0].sample(t, false).unwrap()).unwrap();
     let (a, b) = (at(0.0), at(0.5));
+    // Two actors in one file, each with clips of its own.
+    let pair = src.replace("fn build_skin() {", "fn build_skin() { [one(), one()] }\nfn one() {").replace("fn build_animations(skin) {", "fn build_animations(all) { [clips(all[0]), []] }\nfn clips(skin) {");
+    let two = dir.join("two.rhai");
+    std::fs::write(&two, &pair).unwrap();
+    let (actors, _) = crate::load_actors(&two).unwrap();
+    assert_eq!(actors.iter().map(|a| a.clips.len()).collect::<Vec<_>>(), [1, 0]);
+    assert!(load_performance(&two).err().unwrap().contains("2 actors"));
+    // A cloth beside the hand follows the hand unless it is kept to other bones.
+    let near = src.replace("tail.box([0, 1.0, -0.3], [0.04, 0.4, 0.01], \"wood\");", "tail.box(hand + [0, 0, 0.06], [0.04, 0.04, 0.01], \"wood\");");
+    let near = near.split("loose:").next().unwrap().to_string() + "on: #{ tail: [\"thigh\"] } }) }";
+    std::fs::write(&two, &near).unwrap();
+    let kept = crate::load_skin(&two).unwrap();
+    let tail = kept.mesh().grp().into_iter().find(|g| g.name.starts_with("tail")).unwrap();
+    for &i in kept.mesh().f[tail.start..tail.end].iter().flatten() {
+        assert!(kept.rig().bones()[kept.weights()[i as usize].joints[0] as usize].name.starts_with("thigh"));
+    }
     let mesh = skin.mesh();
     let span = |name: &str| {
         let g = mesh.grp().into_iter().find(|g| g.name.starts_with(name)).unwrap();

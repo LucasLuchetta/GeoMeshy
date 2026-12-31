@@ -476,9 +476,22 @@ pub fn load_animated_skin(path:&Path)->Result<(geomeshy_mesh::rig::Skin,Vec<geom
     load_performance(path).map(|(skin,clips,_)|(skin,clips))
 }
 
-/// The same, with the constants of the file. `build_animations` can take the skin as argument,
-/// which saves building it again.
+/// The same, with the constants of the file. The file must have one actor.
 pub fn load_performance(path:&Path)->Result<(geomeshy_mesh::rig::Skin,Vec<geomeshy_mesh::rig::AnimationClip>,Meta),String>{
+    let (mut actors,meta)=load_actors(path)?;
+    if actors.len()>1{return Err(located(path,format!("build_skin() returns {} actors; choose one",actors.len())));}
+    let a=actors.remove(0);
+    Ok((a.skin,a.clips,meta))
+}
+
+/// A skin with the clips made for it.
+pub struct Actor{pub skin:geomeshy_mesh::rig::Skin,pub clips:Vec<geomeshy_mesh::rig::AnimationClip>}
+
+/// All actors of a file: `build_skin` returns a Skin or a list of them. `build_animations` can take
+/// what `build_skin` returned as argument, which saves building it again, and gives a list of clips,
+/// or for several actors one such list for each.
+pub fn load_actors(path:&Path)->Result<(Vec<Actor>,Meta),String>{
+    use geomeshy_mesh::rig::{AnimationClip,Skin};
     let src=std::fs::read_to_string(path).map_err(|e|located(path,e))?;
     let dir=path.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||Path::new("."));
     let e=engine_limited(Some(dir),Some(Duration::from_secs(300)));
@@ -487,21 +500,31 @@ pub fn load_performance(path:&Path)->Result<(geomeshy_mesh::rig::Skin,Vec<geomes
     let mut scope=Scope::new();
     e.run_ast_with_scope(&mut scope,&ast).map_err(|e|fmt_err(e,&src))?;
     let meta=read_meta(&scope).map_err(|e|located(path,e))?;
-    let skin=e.call_fn::<Dynamic>(&mut scope,&ast,"build_skin",())
-        .map_err(|e|fmt_err(e,&src))?.try_cast::<geomeshy_mesh::rig::Skin>()
-        .ok_or_else(||located(path,"build_skin() must return a Skin"))?;
+    let built=e.call_fn::<Dynamic>(&mut scope,&ast,"build_skin",()).map_err(|e|fmt_err(e,&src))?;
+    let several=built.is_array();
+    let list=if several{built.clone().cast::<rhai::Array>()}else{vec![built.clone()]};
+    if list.is_empty()||list.len()>8{return Err(located(path,"build_skin() must return 1 to 8 actors"));}
+    let skins=list.into_iter().map(|v|v.try_cast::<Skin>()
+        .ok_or_else(||located(path,"build_skin() must return a Skin or a list of them"))).collect::<Result<Vec<_>,_>>()?;
     let with_skin=has_fn(&ast,"build_animations",1);
-    let clips=if with_skin||has_fn(&ast,"build_animations",0){
-        let args=if with_skin{vec![Dynamic::from(skin.clone())]}else{Vec::new()};
+    let mut clips:Vec<Vec<AnimationClip>>=vec![Vec::new();skins.len()];
+    if with_skin||has_fn(&ast,"build_animations",0){
+        let args=if with_skin{vec![built]}else{Vec::new()};
         let values=e.call_fn::<Dynamic>(&mut scope,&ast,"build_animations",args)
             .map_err(|e|fmt_err(e,&src))?.try_cast::<rhai::Array>()
             .ok_or_else(||located(path,"build_animations() must return an array of AnimationClip"))?;
-        if values.len()>32{return Err(located(path,"at most 32 animation clips"));}
-        values.into_iter().map(|v|v.try_cast::<geomeshy_mesh::rig::AnimationClip>()
-            .ok_or_else(||located(path,"build_animations() must contain AnimationClip values")))
-            .collect::<Result<Vec<_>,_>>()?
-    }else{Vec::new()};
-    Ok((skin,clips,meta))
+        let rows=if several{
+            values.into_iter().map(|v|v.try_cast::<rhai::Array>()
+                .ok_or_else(||located(path,"build_animations() must return one list of clips for each actor"))).collect::<Result<Vec<_>,_>>()?
+        }else{vec![values]};
+        if rows.len()!=skins.len(){return Err(located(path,format!("build_animations() has {} lists of clips for {} actors",rows.len(),skins.len())));}
+        for (to,row) in clips.iter_mut().zip(rows){
+            if row.len()>32{return Err(located(path,"at most 32 animation clips"));}
+            *to=row.into_iter().map(|v|v.try_cast::<AnimationClip>()
+                .ok_or_else(||located(path,"build_animations() must contain AnimationClip values"))).collect::<Result<_,_>>()?;
+        }
+    }
+    Ok((skins.into_iter().zip(clips).map(|(skin,clips)|Actor{skin,clips}).collect(),meta))
 }
 
 #[cfg(test)]

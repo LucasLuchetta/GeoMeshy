@@ -147,6 +147,10 @@ chest late behind the hips, breathing in every hold, and steps that land on one 
 - Adults only, bare anatomy without detail. No teeth, tongue or toe bones: a wide open mouth shows a hollow.
 - Linear skinning: bends over about 100 degrees lose volume. `garment` layers do not collide with
   each other: give each a larger `gap`.
+- `on: #{ tunic: ["pelvis", "spine", "upperarm"] }` lets an object follow only bones whose names start so.
+  Without it the closest skin counts, and a skirt beside a hanging hand is bound to the hand.
+- `geomeshy flex model.rhai` plays every clip and names the parts whose edges stretch most, and between
+  which bones. Test with extreme poses, as in [moves](../examples/battle_remaster/moves.rhai), and bind with open hands.
 - A puppet keeps the folds of the pose in which its clothes were draped. Build it close to the pose of the
   close-ups; an elbow far from it shows creases.
 - `human_skin` binds the body. Transfer its weights to garments with `transfer_weights`.

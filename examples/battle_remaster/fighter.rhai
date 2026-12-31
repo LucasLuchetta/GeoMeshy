@@ -179,3 +179,12 @@ fn ribbon(o, path, wide, mat, tint, fold) { let p = catmull_rom(path.map(|q| vec
 fn cast(h, x, y, side, lift) { let q = (); for k in 0..12 { try { q = h.skin_cast([x * (1.0 - 0.04 * k), y, side], [0, 0, -side]); } catch { q = (); } if q != () { break; } } q.point + q.normal * lift }
 fn band(o, h, center, normal, wide, gap, thick, mat) { let s = h.section(center, normal, 64); o.strap(s.points, s.normals, wide, thick, mat, #{ gap: gap, closed: true }); #{ points: s.points.map(|p| p), normals: s.normals } }
 fn rim(o, h, center, normal, gap, r, mat) { let s = h.section(center, normal, 72); let p = []; for i in 0..72 { p.push(s.points[i] + s.normals[i] * gap); } p.push(p[0]); o.tube(p, r, mat, #{ segs: 8 }); }
+// Chains that let the hair swing.
+fn hair_chains(p) {
+    let c = p.head; let k = p.big; let lock = |name, a, b, stiff| #{ name: name, from: "head", path: [0.25, 0.5, 0.75, 1.0].map(|t| c + lerp(vec3(a), vec3(b), t) * k), stiff: stiff, drag: 20, hang: 0.05, wind: 0.5 };
+    #{ hair: [lock.call("crown", [0, 0.05, 0], [0.02, 0.22, -0.05], 2000), lock.call("back", [0, 0.02, -0.05], [0, 0.07, -0.18], 1900), lock.call("nape", [0, -0.02, -0.05], [0, -0.07, -0.12], 1900), lock.call("brow", [0, 0.05, 0.05], [0, -0.03, 0.11], 1800)] }
+}
+export const TRUNK = ["pelvis", "spine", "neck", "clavicle", "upperarm"];
+export const LEGS = ["pelvis", "thigh", "calf", "foot", "ball"];
+// Rows of bones around the hips for a skirt that ends at height low; the thighs push them away.
+fn hem_chains(h, name, angles, low) { angles.map(|a| #{ name: name + "_" + a, from: "pelvis", path: [1.0, 0.92, 0.84, low].map(|y| around(h, a, y, 0.012)), stiff: 700, drag: 28, hang: 0.30, wind: 0.5 }) }

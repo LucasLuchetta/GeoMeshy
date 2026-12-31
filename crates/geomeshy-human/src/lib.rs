@@ -1075,20 +1075,30 @@ impl Body {
     }
 
     /// Bones of the closest skin for points around the posed body, for a rig of `posed_rig`.
-    pub fn follow(&self, points: &[Vec3]) -> Result<Vec<Vec<(usize, f64)>>> {
-        let skin = Mesh::new(self.posed.clone(), Self::skin_faces().to_vec(), [1.0; 3]);
+    /// `only` keeps to the skin of bones whose names start with one of these: a skirt next to a
+    /// hanging hand must not follow the hand. Empty for the whole body.
+    pub fn follow(&self, points: &[Vec3], only: &[String]) -> Result<Vec<Vec<(usize, f64)>>> {
+        let b = base();
+        if let Some(n) = only.iter().find(|n| !b.bones.iter().any(|b| b.name.starts_with(n.as_str()))) {
+            return Err(format!("human: no bone starts with \"{n}\""));
+        }
+        let on: Vec<bool> = b.bones.iter().map(|b| only.is_empty() || only.iter().any(|n| b.name.starts_with(n.as_str()))).collect();
+        let faces: Vec<[u32; 3]> = Self::skin_faces().iter().copied()
+            .filter(|f| f.iter().all(|&i| b.weights[i as usize].iter().filter(|w| on[w.0]).map(|w| w.1).sum::<f64>() > 0.5))
+            .collect();
+        let skin = Mesh::new(self.posed.clone(), faces.clone(), [1.0; 3]);
         let index = Bvh::new(&skin)?;
         let threads = std::thread::available_parallelism().map_or(1, |x| x.get());
         let one = |p: &Vec3| -> Result<Vec<(usize, f64)>> {
             let hit = index.nearest(*p, 10.0)?.ok_or("human: the point is too far from the body")?;
-            let t = Self::skin_faces()[hit.face].map(|i| i as usize);
+            let t = faces[hit.face].map(|i| i as usize);
             let [a, b, c] = t.map(|i| self.posed[i]);
             let n = (b - a).cross(c - a);
             let area = n.dot(n).max(1e-30);
             let u = ((c - b).cross(hit.point - b).dot(n) / area).clamp(0.0, 1.0);
             let v = ((a - c).cross(hit.point - c).dot(n) / area).clamp(0.0, 1.0);
             let w = [u, v, (1.0 - u - v).max(0.0)];
-            Ok(t.iter().zip(w).flat_map(|(&i, k)| base().weights[i].iter().map(move |x| (x.0 + 1, x.1 * k))).collect())
+            Ok(t.iter().zip(w).flat_map(|(&i, k)| base().weights[i].iter().filter(|x| on[x.0]).map(move |x| (x.0 + 1, x.1 * k))).collect())
         };
         std::thread::scope(|s| {
             let jobs: Vec<_> = points

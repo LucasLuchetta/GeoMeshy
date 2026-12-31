@@ -22,9 +22,10 @@ has a default; an unknown name is an error that lists the valid ones.
 | `sky` | `top`, `horizon`, `stars`; `smoke`: `color`, `power`, `size`, `seed`; `eclipse`: `at` `[azimuth, elevation]`, `size`, `color`, `disk`, `power`; `aurora`: a list of `color`, `tip`, `at`, `width`, `base`, `height` (degrees), `power`, `seed`. Azimuth 0 is -Z, positive toward +X |
 | `floor` | `color`, `mirror` 0 to 1, `ripple`, `cracks`: `color`, `cell`, `width`, `at`, `reach` |
 | `fog` | `color`, `near`, `far`. Take the color from the horizon |
+| `shafts` | Light beams through the air, off unless given. `dir` toward their source, `color`, `power` 0.5, `reach` 1 (times the height of the picture), `seed`. They fan out from the source, so keep it above the frame; near things take less of them |
 | `sparks` | `count`, `color`, `size`, `low`, `high` (corners of a box), `seed` |
 | `time` | Seconds. Moves sparks, ripples, smoke and aurora |
-| `post` | `bloom`, `blur` past `focus` meters, `vignette`, `line` |
+| `post` | `bloom`, `blur` past `focus` meters, `vignette`, `line`; `plain`: parts of names of layers without ink inside the picture, such as leaves and grass |
 
 Materials with `glow` shine and bloom; their center turns hotter and their edge deeper. Put a lamp
 next to them, since glow alone does not light its neighbors. `painted` faces take the color of the
@@ -83,6 +84,9 @@ const FILM = #{ fps: 24, shots: [
 `stage` is laid over `STAGE` for this shot, and its numbers travel to those of `end`: camera, lamps, the
 reach of the cracks. `at` and `speed` read the clip; `ease: true` starts and stops gently.
 
+- Several actors: `build_skin()` returns a list of skins and `build_animations(skins)` one list of clips
+  for each. Clips of the same name play together; who has none for a shot stays out of it. Example:
+  [battle](../examples/battle_remaster/battle.rhai). `geomeshy skin --actor N` exports one of them.
 - Check stills first: `--at 0.5,2,3.5 --size 360x640 --ss 1`. Then the whole film at that size.
 - A folder as output gets PNG frames, `--from` and `--to` a part. MP4 needs `ffmpeg`.
 - A frame of 1080x1920 takes about 3.5 GB. `--jobs 1` draws one at a time when memory is short.
