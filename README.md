@@ -18,7 +18,7 @@ You do not need to learn a program or open a 3D editor. If your AI agent can run
 like Claude Code or Codex, the chat you already use is enough. Paste this and change the last line:
 
 ```text
-Install GeoMeshy from https://github.com/LucasLuchetta/GeoMeshy with cargo (install Rust first if it is missing).
+Install GeoMeshy with the install script of https://github.com/LucasLuchetta/GeoMeshy (install.sh, or install.ps1 on Windows).
 Read the AGENTS.md of that repository and use GeoMeshy for the 3D work.
 Show me a picture after each round and give me the GLB at the end.
 
@@ -30,9 +30,8 @@ would answer a person:
 
 > *"Bigger rear wheel, and make the seat worn leather."*
 
-The GLB lands in your project folder, ready for the engine. The first install compiles for a few minutes;
-after that GeoMeshy runs on your machine, with no account or key of its own. Its scripts run with your
-permissions, so use it in a folder you trust.
+The GLB lands in your project folder, ready for the engine. GeoMeshy runs on your machine, with no account or
+key of its own. Its scripts run with your permissions, so use it in a folder you trust.
 
 ## One tool for the whole game
 
@@ -66,11 +65,20 @@ these. For characters it measures against your drawing at the same scale; the
 ## Connect it once, use it in every chat
 
 The message above is enough to start. To give the agent GeoMeshy as native tools, with the pictures arriving
-inside the conversation, register it in your project. You need [stable Rust](https://rustup.rs). For Claude Code:
+inside the conversation, install it and register it in your project. On Linux and macOS:
 
 ```bash
-cargo install --locked --git https://github.com/LucasLuchetta/GeoMeshy geomeshy-cli --bin geomeshy
+curl -fsSL https://raw.githubusercontent.com/LucasLuchetta/GeoMeshy/main/install.sh | sh
 ```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/LucasLuchetta/GeoMeshy/main/install.ps1 | iex
+```
+
+The scripts download a ready file from the latest release. When there is none for your system, they compile it
+with [Rust](https://rustup.rs), which takes a few minutes. Then, for Claude Code:
 
 ```bash
 claude mcp add geomeshy -- geomeshy mcp --workspace "$PWD" --allow-build

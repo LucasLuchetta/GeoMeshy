@@ -3,9 +3,9 @@ on:
   push:
     tags: ['v*']
     branches: ['**']
-    paths: ['studio/**', 'crates/**', 'Cargo.*', '.github/workflows/studio.yml']
+    paths: ['studio/**', 'crates/**', 'Cargo.*', '.github/workflows/studio.yml', 'install.*']
   pull_request:
-    paths: ['studio/**', 'crates/**', 'Cargo.*', '.github/workflows/studio.yml']
+    paths: ['studio/**', 'crates/**', 'Cargo.*', '.github/workflows/studio.yml', 'install.*']
 permissions:
   contents: read
 jobs:
@@ -88,9 +88,57 @@ jobs:
             studio/src-tauri/target/release/bundle/deb/*.deb
             studio/src-tauri/target/release/bundle/appimage/*.AppImage
             studio/src-tauri/target/release/bundle/nsis/*-setup.exe
+  # The command alone, for people who only use the chat. install.sh and install.ps1 expect these names.
+  command:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Ubuntu, so that the file also runs on older systems.
+          - { os: ubuntu-22.04, name: linux-x86_64 }
+          - { os: ubuntu-22.04-arm, name: linux-aarch64 }
+          - { os: macos-15, name: macos-aarch64 }
+          - { os: macos-15-intel, name: macos-x86_64 }
+          - { os: windows-latest, name: windows-x86_64 }
+    runs-on: ${{ matrix.os }}
+    env:
+      # No Visual C++ runtime to install on Windows.
+      RUSTFLAGS: ${{ matrix.name == 'windows-x86_64' && '-C target-feature=+crt-static' || '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+      - run: cargo build --release --locked -p geomeshy-cli --bin geomeshy
+      - if: runner.os != 'Windows'
+        name: Pack, install with the script and build a model
+        run: |
+          mkdir pack && cp target/release/geomeshy LICENSE pack
+          tar -czf geomeshy-${{ matrix.name }}.tar.gz -C pack geomeshy LICENSE
+          GEOMESHY_URL="file://$PWD" GEOMESHY_BIN="$RUNNER_TEMP/bin" sh ./install.sh
+          cmp target/release/geomeshy "$RUNNER_TEMP/bin/geomeshy"
+          "$RUNNER_TEMP/bin/geomeshy" build crates/geomeshy-service/demo/lantern.rhai -o "$RUNNER_TEMP/demo"
+      - if: runner.os == 'Windows'
+        name: Pack, install with the script and build a model
+        shell: powershell
+        run: |
+          Compress-Archive target/release/geomeshy.exe, LICENSE geomeshy-${{ matrix.name }}.zip
+          $env:GEOMESHY_URL = 'file:///' + $PWD.Path.Replace('\', '/')
+          $env:GEOMESHY_BIN = "$env:RUNNER_TEMP\bin"
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          if ((Get-FileHash target/release/geomeshy.exe).Hash -ne (Get-FileHash $env:GEOMESHY_BIN\geomeshy.exe).Hash) { throw 'another file was installed' }
+          geomeshy build crates/geomeshy-service/demo/lantern.rhai -o "$env:RUNNER_TEMP/demo"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geomeshy-${{ matrix.name }}
+          retention-days: 30
+          if-no-files-found: error
+          path: geomeshy-${{ matrix.name }}.*
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: studio
+    needs: [studio, command]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -100,7 +148,7 @@ jobs:
           path: files
           merge-multiple: true
       # The tag may come from a release made on the GitHub page: then only the files are missing.
-      - name: Add the installers to the release, or draft one for a person to publish
+      - name: Add the files to the release, or draft one for a person to publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

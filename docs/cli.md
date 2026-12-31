@@ -9,6 +9,9 @@ Install it with [stable Rust](https://rustup.rs):
 cargo install --locked --git https://github.com/LucasLuchetta/GeoMeshy geomeshy-cli --bin geomeshy
 ```
 
+Or let [`install.sh`](../install.sh) (Linux, macOS) or [`install.ps1`](../install.ps1) (Windows) download the ready
+file of the latest release; they compile it when there is none. `GEOMESHY_BIN` chooses the folder.
+
 From a clone of the repository, build a model, then render a still and a turntable:
 
 ```bash
