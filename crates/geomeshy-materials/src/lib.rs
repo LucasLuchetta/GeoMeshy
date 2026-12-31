@@ -36,6 +36,45 @@ pub struct Material {
     /// The whole text of a material that is not in the catalog.
     recipe: Option<String>,
     paint: assign::Kept,
+    relief: OnceLock<Relief>,
+}
+
+/// What a surface is at one point of a material.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Texel {
+    /// sRGB, without baked light.
+    pub color: [f32; 3],
+    /// Rise of the surface to the right and down, meters per meter.
+    pub slope: [f32; 2],
+    pub roughness: f32,
+    pub metal: f32,
+    pub glow: f32,
+}
+
+/// The maps of a material unencoded, for renderers that read them point by point.
+pub struct Relief {
+    size: usize,
+    px: Vec<Texel>,
+}
+
+impl Relief {
+    /// Interpolated value at texture coordinates; it repeats.
+    pub fn at(&self, uv: [f64; 2]) -> Texel {
+        let n = self.size;
+        let [x, y] = uv.map(|x| x.rem_euclid(1.0) * n as f64 - 0.5 + n as f64);
+        let (i, j) = (x as usize, y as usize);
+        let (a, b) = (x.fract() as f32, y.fract() as f32);
+        let mut o = Texel::default();
+        for (dx, dy, w) in [(0, 0, (1.0 - a) * (1.0 - b)), (1, 0, a * (1.0 - b)), (0, 1, (1.0 - a) * b), (1, 1, a * b)] {
+            let t = &self.px[(j + dy) % n * n + (i + dx) % n];
+            (0..3).for_each(|k| o.color[k] += t.color[k] * w);
+            (0..2).for_each(|k| o.slope[k] += t.slope[k] * w);
+            o.roughness += t.roughness * w;
+            o.metal += t.metal * w;
+            o.glow += t.glow * w;
+        }
+        o
+    }
 }
 
 /// Encoded PNG files, in the layout glTF expects.
@@ -85,6 +124,7 @@ fn parse(text: &'static str) -> Vec<Material> {
                 values: values.split_whitespace().filter_map(|v| v.split_once('=')).filter_map(|(k, v)| Some((k.to_string(), v.parse().ok()?))).collect(),
                 recipe: None,
                 paint: Default::default(),
+                relief: OnceLock::new(),
             });
         }
     }
@@ -252,6 +292,29 @@ impl Material {
             emission: emission.is_some().then(next),
             average: sum.map(|x| (x / p.len() as f64) as f32),
         }
+    }
+
+    /// Unencoded maps of 1024 pixels, made once.
+    pub fn relief(&self) -> &Relief {
+        self.relief.get_or_init(|| {
+            let n = 1024;
+            let p = self.pixels(n);
+            let k = self.depth / self.meters * n as f32 * 0.5;
+            let h = |x: usize, y: usize| p[y % n * n + x % n].h;
+            let px = (0..n * n)
+                .map(|i| {
+                    let (x, y, q) = (i % n, i / n, p[i]);
+                    Texel {
+                        color: q.c.map(|c| c.clamp(0.0, 1.0)),
+                        slope: [(h(x + 1, y) - h(x + n - 1, y)) * k, (h(x, y + 1) - h(x, y + n - 1)) * k],
+                        roughness: q.r.clamp(0.04, 1.0),
+                        metal: q.m.clamp(0.0, 1.0),
+                        glow: q.e.iter().fold(0.0f32, |a, b| a.max(*b)).min(1.0),
+                    }
+                })
+                .collect();
+            Relief { size: n, px }
+        })
     }
 
     /// Mean color in sRGB without making the maps.

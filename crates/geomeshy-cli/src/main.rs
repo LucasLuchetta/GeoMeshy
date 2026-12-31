@@ -47,7 +47,9 @@ USAGE
       Fast contact sheet without exports. --focus zooms on matching parts.
   geomeshy photo <model.geo|model.rhai> -o <file.png> [--yaw D] [--pitch D] [--size WxH] [--samples N]
                  [--zoom K] [--fov D] [--bg R,G,B] [--sun X,Y,Z] [--exposure K] [--object NAME] [--focus PART] [--no-floor]
-      Presentation render on the CPU: soft shadows, sky light, metals, glow.
+                 [--light day|studio] [--lens K]
+      Presentation render on the CPU: soft shadows, sky light, metals, glow. --light studio is a dark
+      set with soft boxes, a polished floor and the relief of materials; --lens 0.02 blurs the distance.
   geomeshy turntable <model.geo|model.rhai> -o <file.gif> [--frames N] [--seconds S] [photo options]
       Looping GIF of the model turning.
   geomeshy vary <model.rhai> -o <sheet.png> --set NAME=A,B,C|LOW..HIGH ... [--count N] [photo options]
@@ -477,7 +479,7 @@ fn cmd_look(a: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-const PHOTO_FLAGS: [&str; 13] = ["out", "yaw", "pitch", "size", "samples", "zoom", "fov", "bg", "sun", "exposure", "object", "focus", "no-floor"];
+const PHOTO_FLAGS: [&str; 15] = ["light", "lens", "out", "yaw", "pitch", "size", "samples", "zoom", "fov", "bg", "sun", "exposure", "object", "focus", "no-floor"];
 
 /// Camera, light and quality flags shared by `photo`, `turntable` and `vary`.
 fn photo_options(a: &Args, mut o: PhotoOptions) -> Result<PhotoOptions, String> {
@@ -488,6 +490,19 @@ fn photo_options(a: &Args, mut o: PhotoOptions) -> Result<PhotoOptions, String> 
     o.exposure = a.number("exposure", o.exposure)?;
     o.samples = a.number("samples", o.samples as f64)? as usize;
     o.floor = !a.has("no-floor");
+    o.lens = a.number("lens", o.lens)?.clamp(0.0, 0.5);
+    if let Some(l) = a.one("light") {
+        o.light = match l {
+            "day" => geomeshy_render::photo::Light::Day,
+            "studio" => geomeshy_render::photo::Light::Studio,
+            _ => return Err("--light: day or studio".into()),
+        };
+        if o.light == geomeshy_render::photo::Light::Studio {
+            // Dark backdrop and more samples, unless the flags below say otherwise.
+            o.background = [0.17, 0.19, 0.23];
+            o.samples = o.samples.max(a.number("samples", 160.0)? as usize);
+        }
+    }
     if let Some(s) = a.one("size") {
         o.size = size(s)?;
     }

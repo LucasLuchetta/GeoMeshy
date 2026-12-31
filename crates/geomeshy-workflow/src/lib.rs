@@ -247,15 +247,22 @@ pub fn photo_scene(model: &Model, only: Option<&str>) -> Result<Scene, String> {
                 .mats
                 .iter()
                 .map(|name| {
-                    if let Some(u) = pick(&model.meta.textures, &format!("{}/{name}", o.name)) {
-                        return scene.look(textured(u));
-                    }
                     let m = a.materials.iter().find(|m| &m.name == name);
+                    let clear = m.map_or(0.0, |m| m.clear);
+                    if let Some(u) = pick(&model.meta.textures, &format!("{}/{name}", o.name)) {
+                        let mut look = textured(u);
+                        if let Some(m) = m.filter(|m| m.clear > 0.0) {
+                            // The material keeps its color; the texture gives the ripples.
+                            (look.clear, look.tint, look.roughness) = (clear, m.color.map(|x| x.powf(2.2)), m.roughness);
+                        }
+                        return scene.look(look);
+                    }
                     scene.look(m.map_or(Look::default(), |m| Look {
                         tint: m.color.map(|x| x.powf(2.2)),
                         metallic: m.metallic,
                         roughness: m.roughness,
                         glow: m.glow,
+                        clear,
                         texture: None,
                     }))
                 })
@@ -287,6 +294,7 @@ pub fn photo_scene(model: &Model, only: Option<&str>) -> Result<Scene, String> {
         Some(Look {
             tint,
             metallic: f("metallic", 0.0),
+            clear: 0.0,
             roughness: f("roughness", 0.85),
             glow: if model.mesh.glow.contains(part) { glow.max(1.0) } else { glow },
             texture: None,
@@ -297,7 +305,7 @@ pub fn photo_scene(model: &Model, only: Option<&str>) -> Result<Scene, String> {
 
 fn textured(u: &Use) -> Look {
     let p = u.material.paint();
-    Look { tint: u.tint.map(|x| f64::from(x).powf(2.2)), metallic: p.metal.into(), roughness: p.roughness.into(), glow: 0.0, texture: Some(u.clone()) }
+    Look { tint: u.tint.map(|x| f64::from(x).powf(2.2)), metallic: p.metal.into(), roughness: p.roughness.into(), glow: 0.0, clear: 0.0, texture: Some(u.clone()) }
 }
 
 /// Compare a model with the pictures of its `const REFERENCE`. Writes sheets and likeness.json

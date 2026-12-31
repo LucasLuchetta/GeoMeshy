@@ -611,13 +611,14 @@ pub(crate) fn finish(objects: Vec<Object>, materials: Option<&Value>) -> Result<
                     "metallic" => look.metallic = unit()?,
                     "roughness" => look.roughness = unit()?,
                     "glow" => look.glow = unit()?,
+                    "clear" => look.clear = unit()?,
                     "double_sided" | "painted" => {
                         let on = v.as_bool().ok_or_else(|| format!("MATERIALS.{name}.{k} must be true or false"))?;
                         *if k == "painted" { &mut look.painted } else { &mut look.double_sided } = on;
                     }
                     _ => {
                         return Err(format!(
-                            "MATERIALS.{name}: unknown key \"{k}\"; keys: color, metallic, roughness, glow, double_sided, painted"
+                            "MATERIALS.{name}: unknown key \"{k}\"; keys: color, metallic, roughness, glow, clear, double_sided, painted"
                         ))
                     }
                 }
