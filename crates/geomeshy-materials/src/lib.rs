@@ -8,12 +8,14 @@
 mod assign;
 mod custom;
 mod noise;
+mod tile;
 mod patterns;
 
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
 
 pub use assign::{pick, project, side, uses, Paint, Use};
+pub use tile::{Spot, Tile};
 pub use custom::{custom, guide, saved};
 use patterns::{finish, surface, Params, Px, FINISHES};
 use serde_json::{json, Value};

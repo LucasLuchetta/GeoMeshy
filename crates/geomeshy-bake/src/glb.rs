@@ -44,6 +44,20 @@ impl Buffer {
     }
 }
 
+/// The model with its light in the color, shown as it is: no other light changes it.
+pub fn lit_glb(base: &[u8], parts: &[Part], bake: &Bake) -> Result<Vec<u8>> {
+    let maps = crate::Maps { color: bake.maps.lit.clone(), ..Default::default() };
+    let raw = textured_glb(base, parts, &Bake { maps, ..bake.clone() })?;
+    let (mut doc, bin) = unpack_glb(&raw).map_err(|e| e.to_string())?;
+    for m in doc.get_mut("materials").and_then(Value::as_array_mut).into_iter().flatten() {
+        m["extensions"]["KHR_materials_unlit"] = json!({});
+        m.as_object_mut().map(|m| m.remove("emissiveFactor"));
+    }
+    let used = doc["extensionsUsed"].as_array().cloned().unwrap_or_default();
+    doc["extensionsUsed"] = used.into_iter().filter(|x| x != "KHR_materials_unlit").chain([json!("KHR_materials_unlit")]).collect();
+    Ok(pack_glb(doc, bin))
+}
+
 /// `base` is the vertex-colored GLB of the same model: its primitives, in order, are
 /// `parts`, the model given to [`crate::bake`].
 pub fn textured_glb(base: &[u8], parts: &[Part], bake: &Bake) -> Result<Vec<u8>> {
@@ -131,8 +145,11 @@ pub fn textured_glb(base: &[u8], parts: &[Part], bake: &Bake) -> Result<Vec<u8>>
         images.push(json!({"name": name, "mimeType": "image/png", "bufferView": b.view(&map.png()?, None)}));
         Ok(Some(json!({"index": images.len() - 1})))
     };
-    let (color, normal, ao) =
-        (texture(&bake.maps.color, "color")?, texture(&bake.maps.normal, "normal")?, texture(&bake.maps.ao, "occlusion")?);
+    let (color, normal) = (texture(&bake.maps.color, "color")?, texture(&bake.maps.normal, "normal")?);
+    // Occlusion has its place in the red of the shared map.
+    let orm = texture(&bake.maps.orm, "occlusion_roughness_metal")?;
+    let ao = if bake.maps.ao.is_some() && orm.is_some() { orm.clone() } else { texture(&bake.maps.ao, "occlusion")? };
+    let glow = texture(&bake.maps.glow, "glow")?;
     for m in doc.get_mut("materials").and_then(Value::as_array_mut).into_iter().flatten() {
         if let Some(t) = &color {
             let pbr = &mut m["pbrMetallicRoughness"];
@@ -140,6 +157,15 @@ pub fn textured_glb(base: &[u8], parts: &[Part], bake: &Bake) -> Result<Vec<u8>>
             // The material color is already in the texture.
             pbr["baseColorFactor"] = json!([1.0, 1.0, 1.0, alpha]);
             pbr["baseColorTexture"] = t.clone();
+        }
+        if let Some(t) = &orm {
+            let pbr = &mut m["pbrMetallicRoughness"];
+            (pbr["metallicFactor"], pbr["roughnessFactor"]) = (json!(1.0), json!(1.0));
+            pbr["metallicRoughnessTexture"] = t.clone();
+        }
+        if let Some(t) = &glow {
+            m["emissiveFactor"] = json!([1.0, 1.0, 1.0]);
+            m["emissiveTexture"] = t.clone();
         }
         if let Some(t) = &normal {
             m["normalTexture"] = t.clone();
