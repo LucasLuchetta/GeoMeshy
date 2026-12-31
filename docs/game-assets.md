@@ -98,7 +98,7 @@ Any `Mesh` from the rest of the API (SDF, terrain, anatomy, cloth) joins an obje
 - `rings`: closed sections with the same number of points, one after another; `cap: false` leaves the ends open. `sheet`: rows of the outer face,
   as in `grid`; the thickness goes inward and `lining` colors it.
 - `lathe`: write the profile from either end. `flip: true` keeps the order as written and turns it once.
-- No transparency: glass, gauze and glow are pale colors, light edges and gaps between strips.
+- Without `clear` there is no transparency: gauze and glow are pale colors, light edges and gaps between strips.
 - Rhai keeps some words for itself; as names they are errors: `thread`, `new`, `use`, `with`, `match`, `case`, `default`, `static`, `shared`, `sync`,
   `spawn`, `go`, `var`, `void`, `null`, `nil`, `module`, `package`, `public`, `super`, `exit`, `goto`, `async`, `await`, `yield`.
 - `1 / 4` is `0` in Rhai. Write `1.0 / 4.0` or `frac(1, 4)`.
@@ -107,6 +107,13 @@ Any `Mesh` from the rest of the API (SDF, terrain, anatomy, cloth) joins an obje
 - The report lists triangles, open edges and inverted shells per object. Open edges are
   normal for sheets such as feathers and sails.
 - `photo` is a presentation render with two light bounces, not a reference renderer.
+- `photo --light studio` is the picture for a portfolio: dark set, soft boxes, rim lights, a polished floor, and the relief,
+  roughness and metal of library materials at every point. Parts with `glow` light their surroundings. `--lens 0.02`
+  blurs what is out of focus. It takes 160 samples unless `--samples` says otherwise; draft with 16.
+- `clear: 0..1` in `MATERIALS` makes water, glass and gems in that light: refraction, reflection, and `color` deepens with
+  the way inside. Use 0.94 for a pool, 0.98 for a pane, 0.6 for a small gem. Panes and drops must be closed bodies; an open sheet
+  is the surface of a body, so model the bed under it. A library texture on a clear part gives only its ripples.
+  The GLB carries it as `KHR_materials_transmission`; other renders draw the part solid. Clear parts are slower.
 
 Examples: [supply airship](../examples/game_assets/supply_airship.rhai),
 [sky rock](../examples/game_assets/sky_rock.rhai),

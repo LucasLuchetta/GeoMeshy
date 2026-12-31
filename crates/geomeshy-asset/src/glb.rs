@@ -17,6 +17,8 @@ pub struct Material {
     pub roughness: f64,
     /// 0 to 1, emits `color`.
     pub glow: f64,
+    /// 0 to 1: water, glass and gems. 1 lets light through without losing any with depth.
+    pub clear: f64,
     /// Light is already in the colors; toon renders add no shading or shadow.
     pub painted: bool,
     pub double_sided: bool,
@@ -30,6 +32,7 @@ impl Material {
             metallic: 0.0,
             roughness: 0.8,
             glow: 0.0,
+            clear: 0.0,
             painted: false,
             double_sided: true,
         }
@@ -163,18 +166,24 @@ pub fn to_glb(objects: &[Baked], materials: &[Material]) -> Vec<u8> {
             if m.glow > 0.0 {
                 v["emissiveFactor"] = json!(c.map(|x| x * m.glow));
             }
+            if m.clear > 0.0 {
+                v["extensions"] = json!({"KHR_materials_transmission": {"transmissionFactor": m.clear}, "KHR_materials_ior": {"ior": 1.33}});
+            }
             v
         })
         .collect();
     while b.bin.len() % 4 != 0 {
         b.bin.push(0);
     }
-    let doc = json!({
+    let mut doc = json!({
         "asset": {"version": "2.0", "generator": "GeoMeshy"},
         "scene": 0, "scenes": [{"nodes": (0..nodes.len()).collect::<Vec<_>>()}],
         "nodes": nodes, "meshes": meshes, "materials": mats,
         "buffers": [{"byteLength": b.bin.len()}],
         "bufferViews": b.views, "accessors": b.accessors,
     });
+    if doc["materials"].as_array().is_some_and(|m| m.iter().any(|m| m.get("extensions").is_some())) {
+        doc["extensionsUsed"] = json!(["KHR_materials_ior", "KHR_materials_transmission"]);
+    }
     pack_glb(doc, b.bin)
 }
