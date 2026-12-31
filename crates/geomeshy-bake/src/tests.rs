@@ -12,7 +12,7 @@ fn parts(m: &Mesh) -> Vec<Part> {
             fn three<T: Copy>(v: &[T]) -> Vec<[T; 3]> {
                 v.chunks(3).map(|t| [t[0], t[1], t[2]]).collect()
             }
-            Part { name, slot: String::new(), space: 0, p: three(&p), n: three(&n), c: three(&c), tint: [1.0; 3], ao: 1.0 }
+            Part { name, slot: String::new(), space: 0, p: three(&p), n: three(&n), c: three(&c), ..Default::default() }
         })
         .collect()
 }
@@ -50,7 +50,7 @@ fn color_follows_faces_and_material() {
 fn occlusion_darkens_contacts_only() {
     let floor = plane(4.0, 4.0, [0.5; 3]).named("floor");
     let block = box_(1.0, 1.0, 1.0, [0.5; 3]).move_by(0.0, 0.5, 0.0).named("block");
-    let b = bake(&parts(&Mesh::join([&floor, &block])), &[], &[Space { ao_distance: Some(1.0), ground: None }], &small(256)).unwrap();
+    let b = bake(&parts(&Mesh::join([&floor, &block])), &[], &[Space { ao_distance: Some(1.0), ground: None, ..Default::default() }], &small(256)).unwrap();
     let ao = b.maps.ao.as_ref().unwrap();
     let tri = floor.tri(0);
     // Solve for the weights of a point on the first floor triangle.
@@ -211,4 +211,192 @@ fn output_does_not_depend_on_threads_and_bad_options_fail() {
     assert!(go(&BakeOptions { rays: 0, ..small(64) }).is_err());
     assert!(go(&BakeOptions { cage: Some(-1.0), ..small(64) }).is_err());
     assert!(go(&small(8192)).is_err());
+}
+
+fn light(v: serde_json::Value) -> Light {
+    Light::parse(&v).unwrap()
+}
+
+/// Light at a point of a face, for a model without noise to speak of.
+fn lit(m: &Mesh, glow: f64, l: Light, rays: usize, face: usize) -> f64 {
+    let mut low = parts(m);
+    low.iter_mut().for_each(|p| p.glow = [glow; 3]);
+    let o = BakeOptions { light: Some(l), light_size: Some(64), light_rays: rays, ao: false, ..small(64) };
+    let b = bake(&low, &[], &[Space::default()], &o).unwrap();
+    let uv: [f64; 2] = std::array::from_fn(|k| b.uv.uv[face].iter().map(|c| c[k]).sum::<f64>() / 3.0);
+    b.maps.light.unwrap().at(uv)[0]
+}
+
+/// Every face looks the other way.
+fn turned(mut m: Mesh) -> Mesh {
+    m.f.iter_mut().for_each(|t| t.swap(1, 2));
+    m
+}
+
+/// The face of a plane that looks up.
+fn floor() -> Mesh {
+    let m = plane(0.02, 0.02, [0.5; 3]).named("floor");
+    if m.f.iter().any(|t| (m.v[t[1] as usize] - m.v[t[0] as usize]).cross(m.v[t[2] as usize] - m.v[t[0] as usize]).y < 0.0) { turned(m) } else { m }
+}
+
+#[test]
+fn lamps_give_the_light_of_the_formulas() {
+    let pi = std::f64::consts::PI;
+    let near = |got: f64, want: f64, what: &str| assert!((got - want).abs() < want * 0.01, "{what}: {got} instead of {want}");
+    let one = |lamp: serde_json::Value| lit(&floor(), 0.0, light(json!({"lights": [lamp], "bounces": 1})), 256, 0);
+    near(lit(&floor(), 0.0, light(json!({"sky": {"power": 1.0}})), 64, 0), 1.0, "sky");
+    near(one(json!({"kind": "sun", "dir": [0, 1, 0], "angle": 0, "power": pi})), 1.0, "sun overhead");
+    near(one(json!({"kind": "sun", "dir": [3f64.sqrt(), 1, 0], "power": pi})), 0.5, "low sun");
+    near(one(json!({"kind": "point", "at": [0, 2, 0], "power": 100.0})), 100.0 / (4.0 * pi * pi * 4.0), "point");
+    near(one(json!({"kind": "spot", "at": [0, 2, 0], "target": [0, 0, 0], "power": 100.0})), 100.0 / (4.0 * pi * pi * 4.0), "spot");
+    near(one(json!({"kind": "area", "at": [0, 5, 0], "target": [0, 0, 0], "size": [0.2, 0.1], "power": 100.0})), 100.0 / (pi * pi * 25.0), "area");
+    assert_eq!(one(json!({"kind": "spot", "at": [0, 2, 0], "target": [0, 4, 0]})), 0.0, "looks away");
+    assert_eq!(one(json!({"kind": "sun", "dir": [0, -1, 0]})), 0.0, "sun below");
+}
+
+/// In a closed room whose walls glow by `e` and give back `a`, light is e (1 + a + a^2 + ...).
+#[test]
+fn bounces_add_up_in_a_closed_room() {
+    let room = turned(box_(2.0, 2.0, 2.0, [0.5; 3])).named("room");
+    let a = parts(&room)[0].c[0][0][0];
+    for bounces in [1, 2, 4] {
+        let want: f64 = (0..bounces).map(|k| 0.2 * a.powi(k)).sum();
+        for f in [0, 5, 11] {
+            let got = lit(&room, 0.2, light(json!({"bounces": bounces})), 64, f);
+            assert!((got - want).abs() < want * 0.02, "{bounces}: {got} instead of {want}");
+        }
+    }
+}
+
+#[test]
+fn a_roof_keeps_the_sun_out_and_colors_reach_the_neighbor() {
+    let ground = plane(4.0, 4.0, [0.8; 3]).named("ground");
+    let wall = box_(0.1, 2.0, 3.0, [0.9, 0.05, 0.05]).move_by(-1.0, 1.0, 0.0).named("wall");
+    let low = parts(&Mesh::join([&ground, &wall]));
+    let sun = light(json!({"lights": [{"kind": "sun", "dir": [1, 1, 0], "angle": 0, "power": 3.0}], "bounces": 2}));
+    let o = BakeOptions { light: Some(sun), light_size: Some(256), ..small(256) };
+    let b = bake(&low, &[], &[Space::default()], &o).unwrap();
+    let map = b.maps.light.as_ref().unwrap();
+    let at = |x: f64, z: f64| {
+        (0..2).find_map(|f| {
+            let t = low[0].p[f];
+            let (e1, e2, q) = (t[1] - t[0], t[2] - t[0], Vec3::new(x, t[0].y, z) - t[0]);
+            let d = e1.cross(e2);
+            let (v, w) = (q.cross(e2).dot(d) / d.dot(d), e1.cross(q).dot(d) / d.dot(d));
+            (v >= 0.0 && w >= 0.0 && v + w <= 1.0)
+                .then(|| map.at(std::array::from_fn(|k| b.uv.uv[f][0][k] * (1.0 - v - w) + b.uv.uv[f][1][k] * v + b.uv.uv[f][2][k] * w)))
+        })
+        .unwrap()
+    };
+    let (front, behind, open) = (at(-0.8, 0.1), at(-1.6, 0.1), at(1.6, 0.1));
+    assert!(behind[0] < 0.1 && open[0] > 0.6, "{behind:?} {open:?}");
+    assert!(front[0] - open[0] > 0.05 && front[1] - open[1] < 0.02, "the red wall colors the ground: {front:?} {open:?}");
+    // The foot of the wall is not a dark line: light goes on under it.
+    assert!(b.lit.0 > 1000 && b.maps.lit.is_some());
+    let glb = lit_glb(&geomeshy_export::to_glb(&Mesh::join([&ground, &wall])), &low, &b).unwrap();
+    let (doc, _) = unpack_glb(&glb).unwrap();
+    assert!(doc["materials"].as_array().unwrap().iter().all(|m| m["extensions"]["KHR_materials_unlit"].is_object()));
+    assert_eq!(doc["images"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn objects_light_each_other_at_their_places() {
+    let tile = |space| Part { space, ..parts(&floor()).remove(0) };
+    let lid = Part { p: parts(&box_(1.0, 0.1, 1.0, [0.5; 3])).remove(0).p, space: 1, ..parts(&box_(1.0, 0.1, 1.0, [0.5; 3])).remove(0) };
+    let sun = light(json!({"lights": [{"kind": "sun", "dir": [0, 1, 0]}]}));
+    let o = BakeOptions { light: Some(sun), light_size: Some(64), ..small(64) };
+    let at = |x: f64| {
+        let spaces = [Space::default(), Space { at: Vec3::new(x, 1.0, 0.0), ..Default::default() }];
+        let b = bake(&[tile(0), lid.clone()], &[], &spaces, &o).unwrap();
+        b.maps.light.unwrap().at(std::array::from_fn(|k| b.uv.uv[0].iter().map(|c| c[k]).sum::<f64>() / 3.0))[0]
+    };
+    assert!(at(0.0) < 0.05 && at(3.0) > 0.3, "{} {}", at(0.0), at(3.0));
+}
+
+#[test]
+fn a_skin_paints_every_map() {
+    let mut low = parts(&box_(1.0, 1.0, 1.0, [0.5; 3]).named("a"));
+    low[0].skin = Some(Skin(Arc::new(|p, n, _| Look {
+        color: if p.y > 0.0 { [1.0, 0.0, 0.0] } else { [0.0, 0.0, 1.0] },
+        relief: Vec3::new(0.0, 0.6, 0.8),
+        // Up of the picture is up in space, on the sides.
+        axes: [Vec3::Y.cross(n), Vec3::Y],
+        open: 0.5,
+        roughness: 0.25,
+        metal: 1.0,
+        glow: [0.0, 1.0, 0.0],
+    })));
+    let b = bake(&low, &[], &[Space::default()], &small(128)).unwrap();
+    let (color, normal, orm) = (b.maps.color.as_ref().unwrap(), b.maps.normal.as_ref().unwrap(), b.maps.orm.as_ref().unwrap());
+    let mut sides = 0;
+    for f in 0..12 {
+        let (n, t) = (low[0].n[f][0], b.tangents[f][0]);
+        if n.y.abs() > 0.5 {
+            continue;
+        }
+        sides += 1;
+        let top = blend(&low[0].p[f], MID).y > 0.0;
+        assert_eq!(sample(&b, color, f, MID), if top { vec![1.0, 0.0, 0.0] } else { vec![0.0, 0.0, 1.0] });
+        let l = sample(&b, normal, f, MID).iter().map(|x| x * 2.0 - 1.0).collect::<Vec<_>>();
+        let world = (t * l[0] + n.cross(t) * l[1] + n * l[2]).normalize();
+        assert!(world.dot(Vec3::Y * 0.6 + n * 0.8) > 0.999, "{world:?}");
+        let v = sample(&b, orm, f, MID);
+        assert!((v[0] - 0.5).abs() < 0.02 && (v[1] - 0.25).abs() < 0.01 && v[2] == 1.0, "{v:?}");
+    }
+    assert_eq!(sides, 8);
+    let (doc, _) = unpack_glb(&textured_glb(&geomeshy_export::to_glb(&box_(1.0, 1.0, 1.0, [0.5; 3]).named("a")), &low, &b).unwrap()).unwrap();
+    let m = &doc["materials"][0];
+    assert_eq!(m["occlusionTexture"], m["pbrMetallicRoughness"]["metallicRoughnessTexture"]);
+    assert!(m["emissiveTexture"].is_object() && doc["images"].as_array().unwrap().len() == 4, "{doc}");
+}
+
+#[test]
+fn hdr_holds_bright_and_dark_values() {
+    let size = 64;
+    let map = Glow { size, data: (0..size * size).map(|i| if i < 200 { [7.5; 3] } else { [i as f32 * 0.01, 0.001, 1.0] }).collect() };
+    let raw = map.hdr();
+    let head = b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 64 +X 64\n";
+    assert_eq!(&raw[..head.len()], head);
+    let (mut at, mut px) = (head.len(), vec![[0u8; 4]; size * size]);
+    for y in 0..size {
+        assert_eq!(raw[at..at + 4], [2, 2, 0, 64]);
+        at += 4;
+        for c in 0..4 {
+            let mut x = 0;
+            while x < size {
+                let n = raw[at] as usize;
+                at += 1;
+                if n > 128 {
+                    (0..n - 128).for_each(|i| px[y * size + x + i][c] = raw[at]);
+                    (at, x) = (at + 1, x + n - 128);
+                } else {
+                    (0..n).for_each(|i| px[y * size + x + i][c] = raw[at + i]);
+                    (at, x) = (at + n, x + n);
+                }
+            }
+            assert_eq!(x, size);
+        }
+    }
+    assert_eq!(at, raw.len());
+    for (p, want) in px.iter().zip(&map.data) {
+        let k = 2f32.powi(p[3] as i32 - 136);
+        let top = want.iter().fold(0f32, |a, b| a.max(*b));
+        assert!((0..3).all(|c| (p[c] as f32 * k - want[c]).abs() <= top / 200.0), "{p:?} {want:?}");
+    }
+}
+
+#[test]
+fn mistakes_in_light_say_what_to_write() {
+    for (v, want) in [
+        (json!([]), "must be a map"),
+        (json!({"lamps": []}), "keys: sky, lights"),
+        (json!({"lights": [{"kind": "lamp"}]}), "light 1 (lamp): kind must be"),
+        (json!({"lights": [{"kind": "point"}]}), "at must be [x, y, z]"),
+        (json!({"lights": [{"kind": "point", "at": [0, 1, 0], "size": 2}]}), "unknown key \"size\""),
+        (json!({"bounces": 0}), "bounces must be"),
+        (json!({"sky": {"color": "red"}}), "color must be"),
+    ] {
+        let e = Light::parse(&v).unwrap_err();
+        assert!(e.contains(want), "{e}");
+    }
 }

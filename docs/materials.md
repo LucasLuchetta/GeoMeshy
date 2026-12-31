@@ -79,7 +79,7 @@ color of the material instead, and STL has no color.
 
 - On round surfaces the projection changes side at 45°, and the pattern breaks there.
 - Vertex colors of a textured part are not used.
-- `geomeshy bake` and `build_skin()` ignore `TEXTURES`.
+- `build_skin()` ignores `TEXTURES`. [`geomeshy bake`](texture-baking.md#library-materials) paints them into its atlas.
 - `.geo` files cannot hold them.
 - Every version in a Studio project stores its GLB with the maps in it.
 

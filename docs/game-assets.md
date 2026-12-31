@@ -80,6 +80,8 @@ Choose by looking at the sheet, then write the winning numbers back as the defau
 | Apply scale | not needed: coordinates are final, in meters |
 | Object origin | model around the pivot, then `o.place([x, y, z])` |
 | Smart UV Project | `geomeshy bake`, or `geomeshy uv` for the layout and report |
+| Text object | `text("OPEN", #{ size: 0.3, depth: 0.03 })`, on an object with `o.mesh(text(...), mat, #{ at })` |
+| Bake light (Cycles) | `const LIGHT` + `geomeshy bake` ([guide](texture-baking.md#light)) |
 | Bake high to low | `fn build_high()` + `geomeshy bake` ([guide](texture-baking.md)) |
 | Delete interior faces | `o.remove_hidden()` |
 

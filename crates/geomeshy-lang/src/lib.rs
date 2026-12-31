@@ -13,6 +13,7 @@
 //! const VIEWS = ["front", "side", "three_quarter"];
 //! const MATERIALS = #{ base: #{ metallic: 0.7, roughness: 0.3 } };
 //! const TEXTURES = #{ base: #{ material: "brushed-steel", scale: 1.0 } };  // docs/materials.md
+//! const LIGHT = #{ sky: #{ power: 0.5 }, lights: [#{ kind: "point", at: [0, 2, 0], power: 60 }] };  // docs/texture-baking.md
 //! const RIG = #{ joints: #{ arm: #{ parent: "base", pivot: [0, 0.2, 0] } }, animations: [] };
 //!
 //! fn build() { box(0.6, 0.2, 0.5).move(0, 0.1, 0).named("base") }
@@ -71,6 +72,8 @@ pub struct Meta {
     pub reference: Option<Value>,
     /// Library materials on parts (docs/materials.md).
     pub textures: Vec<Use>,
+    /// Sun, lamps and sky for `geomeshy bake` (docs/texture-baking.md#light).
+    pub light: Option<Value>,
 }
 
 /// A built model.
@@ -182,6 +185,7 @@ fn read_meta(scope: &Scope) -> Result<Meta, String> {
             Some(d) => geomeshy_materials::uses(&to_json(&d)?)?,
             None => Vec::new(),
         },
+        light: scope_value(scope, "LIGHT").map(|d| to_json(&d)).transpose()?,
     })
 }
 

@@ -264,6 +264,7 @@ dependencies = [
  "geomeshy-core",
  "geomeshy-export",
  "geomeshy-mesh",
+ "geomeshy-render",
  "png",
  "serde_json",
 ]

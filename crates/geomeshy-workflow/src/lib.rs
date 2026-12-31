@@ -92,7 +92,7 @@ pub fn model_glb_at(model: &Model, limit: usize) -> Result<Vec<u8>, String> {
     geomeshy_export::texture_glb_at(&plain_glb(model)?, &model.meta.textures, limit).map_err(|e| e.to_string())
 }
 
-fn plain_glb(model: &Model) -> Result<Vec<u8>, String> {
+pub(crate) fn plain_glb(model: &Model) -> Result<Vec<u8>, String> {
     let (m, meta) = (&model.mesh, &model.meta);
     if let Some(a) = &model.asset {
         Ok(a.glb())
