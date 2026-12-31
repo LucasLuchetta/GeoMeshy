@@ -11,6 +11,8 @@ This is a presentation pass, not a geometry operator or a shader export.
 **A character, or anything from a reference picture / um personagem a partir de uma referência:** read
 [character from a reference](character-from-reference.md) first. The tools below are for its single parts.
 
+**First model, or a simple prop:** the one-page [quick reference](quick-reference.md) (`geomeshy guide quick`) is usually enough.
+
 ## Search by intent
 
 CLI (from the repository root):

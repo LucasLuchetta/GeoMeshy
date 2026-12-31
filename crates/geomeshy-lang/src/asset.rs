@@ -82,6 +82,14 @@ fn ok<T>(r: Result<T, String>) -> Res<T> {
     r.map_err(|e| e.into())
 }
 
+/// The message of an error raised here, without Rhai's prefix.
+fn reason(e: EvalAltResult) -> String {
+    match e {
+        EvalAltResult::ErrorRuntime(d, _) => d.to_string(),
+        e => e.to_string(),
+    }
+}
+
 /// Option map with every accepted key declared up front.
 struct Opts<'a> {
     what: &'static str,
@@ -116,11 +124,7 @@ impl<'a> Opts<'a> {
         match self.get(k) {
             None => Ok(default),
             Some(d) => f(d).map_err(|e| {
-                let m = match *e {
-                    EvalAltResult::ErrorRuntime(d, _) => d.to_string(),
-                    e => e.to_string(),
-                };
-                format!("{}: option {k}: {m}", self.what).into()
+                format!("{}: option {k}: {}", self.what, reason(*e)).into()
             }),
         }
     }
@@ -187,9 +191,10 @@ fn list<T>(d: &Dynamic, what: &str, f: impl Fn(&Dynamic) -> Res<T>) -> Res<Vec<T
 }
 
 fn pair(d: &Dynamic) -> Res<(f64, f64)> {
-    match list(d, "pair", num)?[..] {
-        [a, b] => Ok((a, b)),
-        _ => err("expected [a, b]"),
+    let two = d.read_lock::<Array>().filter(|a| a.len() == 2);
+    match two {
+        Some(a) => Ok((num(&a[0])?, num(&a[1])?)),
+        None => err(format!("expected [a, b], got {}", d.type_name())),
     }
 }
 
@@ -328,7 +333,8 @@ pub fn register_asset(e: &mut Engine) {
     // the second one looks to; square below 1 makes it boxier.
     part!("sweep", |o, path: Dynamic, sizes: Dynamic, material: &str; m| {
         let s = Opts::new("sweep", m, &["front", "segs", "square", "cap"])?;
-        let sizes = pair(&sizes).map(|p| vec![p]).or_else(|_| list(&sizes, "sweep sizes", pair))?;
+        let sizes = pair(&sizes).map(|p| vec![p]).or_else(|_| list(&sizes, "sweep sizes", pair))
+            .map_err(|e| format!("sweep: sizes are half widths, one [side, front] or a list with one [side, front] per point; {}", reason(*e)))?;
         ok(o.borrow_mut().sweep(&list(&path, "sweep", pt)?, &sizes, material, &s.colors()?, s.with("front", Vec3::Z, pt)?,
             s.count("segs", 14)?, s.num("square", 1.0)?, s.flag("cap", true)?, &s.place(Vec3::ZERO)?))
     });

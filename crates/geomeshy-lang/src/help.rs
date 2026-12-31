@@ -23,25 +23,50 @@ pub struct Signature {
     pub params: Option<Vec<String>>,
     /// Keys accepted by an option map.
     pub options: Vec<String>,
+    /// What each option takes and its default, where the source says so: `("smooth", "int", "6")`.
+    pub kinds: Vec<(String, &'static str, String)>,
+    /// The function refuses any option that is not listed.
+    pub strict: bool,
     /// Comment directly above the registration.
     pub note: String,
     pub source: &'static str,
     pub line: usize,
 }
 
+impl Signature {
+    /// What an option takes, when known.
+    pub fn kind(&self, option: &str) -> Option<&'static str> {
+        self.kinds.iter().find(|k| k.0 == option).map(|k| k.1)
+    }
+
+    /// Options with types and defaults. Those shared by all parts are only named.
+    fn options_text(&self) -> String {
+        let common = crate::asset::COMMON.iter().all(|c| self.options.iter().any(|o| o == c));
+        let mut out: Vec<String> = Vec::new();
+        for o in self.options.iter().filter(|o| !common || !crate::asset::COMMON.contains(&o.as_str())) {
+            out.push(match self.kinds.iter().find(|k| k.0 == *o) {
+                Some((_, kind, default)) if default.is_empty() => format!("{o}: {kind}"),
+                Some((_, kind, default)) => format!("{o}: {kind} = {default}"),
+                None => o.clone(),
+            });
+        }
+        if common {
+            out.push(format!("common ({})", crate::asset::COMMON.join(", ")));
+        }
+        out.join(", ")
+    }
+
+    fn call_text(&self) -> String {
+        let on = self.receiver.as_ref().map_or(String::new(), |r| r.to_lowercase() + ".");
+        format!("{on}{}({})", self.name, self.params.as_ref().map_or("...".into(), |p| p.join(", ")))
+    }
+}
+
 impl std::fmt::Display for Signature {
     fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
-        if let Some(r) = &self.receiver {
-            write!(f, "{}.", r.to_lowercase())?;
-        }
-        write!(f, "{}(", self.name)?;
-        match &self.params {
-            None => write!(f, "...")?,
-            Some(p) => write!(f, "{}", p.join(", "))?,
-        }
-        write!(f, ")")?;
+        write!(f, "{}", self.call_text())?;
         if !self.options.is_empty() {
-            write!(f, "  options: {}", self.options.join(", "))?;
+            write!(f, "  options: {}", self.options_text())?;
         }
         Ok(())
     }
@@ -87,6 +112,103 @@ fn keys_in(body: &str) -> Vec<String> {
     out
 }
 
+/// Text between the parenthesis that closes just before `s` and its partner.
+fn arguments(s: &str) -> &str {
+    let mut depth = 1;
+    for (i, c) in s.char_indices() {
+        depth += match c {
+            '(' => 1,
+            ')' => -1,
+            _ => 0,
+        };
+        if depth == 0 {
+            return &s[..i];
+        }
+    }
+    s
+}
+
+/// `f(` as a whole word.
+fn calls(s: &str, f: &str) -> bool {
+    s.match_indices(f).any(|(i, _)| {
+        !s[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_')
+            && !s[i + f.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+    })
+}
+
+/// What a conversion in the source accepts.
+fn converted(s: &str) -> Option<&'static str> {
+    let has = |f| calls(s, f);
+    Some(match () {
+        _ if s.contains("<Map>") => "#{ name: number }",
+        _ if has("num") && has("pt") => "number or point",
+        _ if has("count") || has("whole") || has("as_int") => "int",
+        _ if has("as_bool") => "bool",
+        _ if has("rotation") => "[x, y, z] degrees",
+        _ if has("rgb") => "color",
+        _ if has("pt") => "point",
+        _ if has("num") => "number",
+        _ => return None,
+    })
+}
+
+/// Types and defaults of the options that `body` reads.
+fn kinds_in(body: &str, keys: &[String]) -> Vec<(String, &'static str, String)> {
+    let mut out = Vec::new();
+    for k in keys {
+        let read = [(".num(", "number"), (".count(", "int"), (".flag(", "bool"), (".with(", "")].iter().find_map(|(f, kind)| {
+            let call = format!("{f}\"{k}\",");
+            let args = arguments(&body[body.find(&call)? + call.len()..]);
+            let default = args.split(',').next().unwrap_or("").trim();
+            let kind = if kind.is_empty() { converted(args.split_once(',').map_or("", |a| a.1))? } else { kind };
+            let default = default.strip_suffix(".0").unwrap_or(default);
+            Some((kind, if default.parse::<f64>().is_ok() || default == "true" { default } else { "" }))
+        });
+        let arm = || {
+            let (_, arm) = body.split_once(&format!("\"{k}\""))?;
+            let arm = arm.trim_start().strip_prefix("=>")?;
+            Some((converted(arm.lines().next()?.split(",\"").next()?)?, ""))
+        };
+        let shared = || match k.as_str() {
+            _ if !body.contains("Opts::") => None,
+            "at" | "away" | "toward" | "along" => Some(("point", "")),
+            "rot" => Some(("[x, y, z] degrees", "")),
+            "color" => Some(("color", "")),
+            "colors" => Some(("colors", "")),
+            "flat" | "flip" => Some(("bool", "")),
+            _ => None,
+        };
+        if let Some((kind, default)) = read.or_else(arm).or_else(shared) {
+            out.push((k.clone(), kind, default.to_string()));
+        }
+    }
+    out
+}
+
+/// What an untyped parameter takes, unless that is just a number.
+fn argument_kind(name: &str, body: &str) -> Option<&'static str> {
+    let with = |f: &str| calls(body, &format!("{f}(&{name}"));
+    let list = body.split_once(&format!("list(&{name},")).map(|(_, r)| arguments(r));
+    let each = list.and_then(|a| a.split_once(',')).map(|a| a.1.trim());
+    Some(match each {
+        Some("pair") if with("pair") => "[a, b] or one per point",
+        Some("pair") => "[[a, b], ...]",
+        Some("pt") if with("pt") => "point or one per point",
+        Some("pt") => "points",
+        Some(e) if e.contains("list(r") => "rows of points",
+        Some(_) => return None,
+        None if with("radii") => "number or one per point",
+        None if with("points") => "points",
+        None if with("num") => return None,
+        None if with("pt") => "point",
+        None if with("rgb") => "color",
+        None if with("count") => "int",
+        None => return None,
+    })
+}
+
+type Keys = (Vec<String>, Vec<(String, &'static str, String)>);
+
 fn type_label(t: &str) -> Option<String> {
     let t = t.trim().trim_start_matches('&').trim_start_matches("mut ").trim();
     Some(match t {
@@ -105,7 +227,7 @@ fn type_label(t: &str) -> Option<String> {
 fn parse(source: &'static str, text: &str, out: &mut Vec<Signature>) {
     const CALLS: [&str; 4] = [".register_fn(", "reg!(", "part!(", ".set_native_fn("];
     // Helpers that read option maps: name -> keys.
-    let mut helpers: Vec<(String, Vec<String>)> = Vec::new();
+    let mut helpers: Vec<(String, Keys)> = Vec::new();
     for origin in SOURCES.map(|s| s.1) {
         for (at, _) in origin.match_indices("fn ") {
             // Another file only lends the helpers it shares.
@@ -127,7 +249,10 @@ fn parse(source: &'static str, text: &str, out: &mut Vec<Signature>) {
                     .chain(rest[brace..].find("register_fn("))
                     .min()
                     .unwrap_or(rest.len() - brace);
-                helpers.push((rest[..open].trim().into(), keys_in(&rest[brace..brace + end])));
+                let body = &rest[brace..brace + end];
+                let keys = keys_in(body);
+                let kinds = kinds_in(body, &keys);
+                helpers.push((rest[..open].trim().into(), (keys, kinds)));
             }
         }
     }
@@ -198,6 +323,12 @@ fn parse(source: &'static str, text: &str, out: &mut Vec<Signature>) {
                     "#{...}" => "#{...}".into(),
                     t => format!("{name}: {t}"),
                 }));
+                if ty == "Dynamic" {
+                    if let Some(kind) = argument_kind(name, rest).filter(|k| *k != name) {
+                        let last = p.len() - 1;
+                        p[last] = format!("{name}: {kind}");
+                    }
+                }
             }
             if part {
                 p.push("[#{...}]".into());
@@ -205,13 +336,18 @@ fn parse(source: &'static str, text: &str, out: &mut Vec<Signature>) {
             p
         });
         let mut options = Vec::new();
+        let mut kinds = Vec::new();
+        // Written with `Opts`, which knows every key; other maps may come from helpers.
+        let strict = map && rest.contains("Opts::") && name != "drawing";
         if map {
             options = keys_in(rest);
-            for (h, keys) in &helpers {
+            kinds = kinds_in(rest, &options);
+            for (h, (keys, more)) in helpers.iter().filter(|_| !strict) {
                 let word = |i: usize| !rest[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_');
                 if rest.match_indices(&format!("{h}(")).any(|(i, _)| word(i)) {
                     for k in keys {
                         if !options.contains(k) {
+                            kinds.extend(more.iter().filter(|m| m.0 == *k).cloned());
                             options.push(k.clone());
                         }
                     }
@@ -231,6 +367,8 @@ fn parse(source: &'static str, text: &str, out: &mut Vec<Signature>) {
             receiver,
             params,
             options,
+            kinds,
+            strict,
             note: note.join(" "),
             source,
             line: text[..at].matches('\n').count() + 1,
@@ -275,7 +413,7 @@ pub fn nearest<'a>(word: &str, all: impl Iterator<Item = &'a str>) -> Option<&'a
 }
 
 /// Names used by other tools for something that exists here.
-const ALIASES: [(&str, &str); 17] = [
+pub(crate) const ALIASES: [(&str, &str); 17] = [
     ("translate", "move"), ("rotate_x", "rotate"), ("rotate_y", "rotate"), ("rotate_z", "rotate"),
     ("color", "paint"), ("colour", "paint"), ("set_color", "paint"), ("cube", "box"),
     ("name", "named"), ("union", "mesh_union"), ("difference", "mesh_difference"), ("subtract", "mesh_difference"),
@@ -346,6 +484,23 @@ pub(crate) fn explain(message: &str, pos: Position, src: &str) -> String {
     out
 }
 
+/// Long option lists that many functions share are written once in an answer.
+#[derive(Default)]
+pub(crate) struct Lists(Vec<(String, &'static str)>);
+
+impl Lists {
+    pub fn text(&mut self, s: &'static Signature) -> String {
+        let options = s.options_text();
+        match self.0.iter().find(|l| l.0 == options) {
+            Some((_, first)) if s.options.len() > 8 && *first != s.name => format!("{}  options: as {first}", s.call_text()),
+            _ => {
+                self.0.push((options, &s.name));
+                s.to_string()
+            }
+        }
+    }
+}
+
 /// Compact text reference. An empty query lists everything; otherwise groups or names
 /// containing the text.
 pub fn reference(query: &str) -> String {
@@ -356,6 +511,7 @@ pub fn reference(query: &str) -> String {
     }
     let mut group = "";
     let mut last = String::new();
+    let mut lists = Lists::default();
     for s in signatures() {
         let hit = q.is_empty() || s.group == q || s.name.to_lowercase().contains(&q);
         let text = s.to_string();
@@ -366,12 +522,17 @@ pub fn reference(query: &str) -> String {
             group = &s.group;
             out += &format!("\n[{group}]\n");
         }
-        out += &text;
+        out += &lists.text(s);
         if !s.note.is_empty() {
             out += &format!("  // {}", s.note);
         }
         out.push('\n');
         last = text;
+    }
+    let spelled = format!("common ({})", crate::asset::COMMON.join(", "));
+    if out.contains(&spelled) {
+        out = out.replace(&spelled, "common");
+        out += "\ncommon: at: point; rot: [x, y, z] degrees; color: 0xRRGGBB; colors: list; flat, flip: bool\n";
     }
     if out.is_empty() {
         if let Some(a) = ALIASES.iter().find(|a| a.0 == q) {
@@ -409,12 +570,13 @@ mod tests {
         let has = |s: &str| assert!(all.iter().any(|x| x == s), "{s} missing from {all:#?}");
         has("box(width, height, depth)");
         has("mesh.rotate(axis_name: string, degrees)");
-        has("sdf::sphere(center, radius)");
-        has("object.finish(#{...})  options: ao, ao_distance, rays, sharp_angle, ground, ao_scale");
+        has("sdf::sphere(center: point, radius)");
+        has("object.finish(#{...})  options: ao: number, ao_distance: number, rays: int, sharp_angle: number, ground: number, ao_scale: #{ name: number }");
+        has("blob(balls: list, voxel, #{...})  options: smooth: int = 6, triangles: int = 1600");
         let unknown = signatures().iter().filter(|s| s.params.is_none()).count();
         assert!(unknown * 20 < all.len(), "{unknown} of {} without parameters", all.len());
         let tube = overloads("tube");
-        assert!(tube.iter().any(|s| s.contains("options: segs, cap, at, rot")), "{tube:?}");
+        assert!(tube.iter().any(|s| s.contains("options: segs: int = 8, cap: bool = true, common (at, rot")), "{tube:?}");
         assert!(reference("").len() > 8000);
         assert!(reference("lathee").contains("lathe"));
     }

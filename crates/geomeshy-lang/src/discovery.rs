@@ -128,19 +128,24 @@ pub fn discover(query: &str) -> Value {
                 let n = normalized(name);
                 let s = score(&tokens, name) * 10 + if n == norm { 1000 } else { 0 };
                 if s > 0 {
-                    let forms: Vec<_> = entries.iter().filter(|e| e.name == name).collect();
+                    let forms: Vec<_> = entries.iter().copied().filter(|e| e.name == name).collect();
                     let lines: Vec<_> = forms.iter().map(|e| e.line).collect();
-                    let mut calls: Vec<_> = forms.iter().map(|e| e.to_string()).collect();
-                    calls.dedup();
-                    matches.push((s, json!({"name":name,"signatures":calls,"category":group,"source":forms[0].source,"lines":lines})));
+                    matches.push((s, forms.clone(), json!({"name":name,"signatures":[],"category":group,"source":forms[0].source,"lines":lines})));
                 }
             }
         }
     }
     categories.sort_by(|a,b| b.0.cmp(&a.0));
     matches.sort_by(|a,b| b.0.cmp(&a.0));
-    let category_total = categories.len();
+    let mut lists = crate::help::Lists::default();
     let match_total = matches.len();
+    let matches: Vec<_> = matches.into_iter().take(MAX_MATCHES).map(|(_, forms, mut item)| {
+        let mut calls: Vec<_> = forms.into_iter().map(|e| lists.text(e)).collect();
+        calls.dedup();
+        item["signatures"] = json!(calls);
+        item
+    }).collect();
+    let category_total = categories.len();
     // A whole character starts with the method, not with an operator.
     let start = (query.is_empty() || score(&tokens, CHARACTER) > 0).then(|| json!({
         "task": "a character, or anything rebuilt from a reference picture",
@@ -163,7 +168,7 @@ pub fn discover(query: &str) -> Value {
         "query": query, "kind": "rhai_registration_source_index",
         "note": "Signatures come from the registration source of this build. Parameters without a type accept numbers, points or colors as named; see the linked docs and example for limits. `geomeshy api ID` or MCP api_reference with a category id lists all its functions.",
         "categories": categories.into_iter().take(category_limit).map(|(_,v)|v).collect::<Vec<_>>(),
-        "matches": matches.into_iter().take(MAX_MATCHES).map(|(_,v)|v).collect::<Vec<_>>(),
+        "matches": matches,
         "category_total": category_total, "match_total": match_total,
         "truncated": category_total > category_limit || match_total > MAX_MATCHES,
         "guides": ["docs/character-from-reference.md", "docs/tool-discovery.md", "docs/agent-tools.md", "docs/mesh-modifiers.md"],
