@@ -58,6 +58,8 @@ pub struct Stage {
     blur: (f64, f64),
     vignette: f64,
     line: f64,
+    /// Parts of names of layers that get no ink inside the picture.
+    plain: Vec<String>,
 }
 
 /// Reads one map and names the keys it does not know.
@@ -130,7 +132,7 @@ impl Stage {
         let f = Fields::new("STAGE.floor", part("floor"), &["color", "mirror", "ripple", "cracks"])?;
         let fog = Fields::new("STAGE.fog", part("fog"), &["color", "near", "far"])?;
         let e = Fields::new("STAGE.sparks", part("sparks"), &["count", "color", "size", "low", "high", "seed"])?;
-        let p = Fields::new("STAGE.post", part("post"), &["bloom", "blur", "focus", "vignette", "line"])?;
+        let p = Fields::new("STAGE.post", part("post"), &["bloom", "blur", "focus", "vignette", "line", "plain"])?;
         let cracks = match part("floor").get("cracks") {
             None => None,
             Some(v) => {
@@ -240,6 +242,9 @@ impl Stage {
             blur: (p.num("blur", 0.0)?.max(0.0), p.num("focus", 8.0)?),
             vignette: p.num("vignette", 0.25)?.clamp(0.0, 1.0),
             line: p.num("line", 1.4)?.clamp(0.0, 4.0),
+            plain: p.each("plain", |v| {
+                v.as_str().filter(|n| !n.is_empty()).map(str::to_string).ok_or("STAGE.post.plain must be a list of part names".into())
+            })?,
         };
         if !(5.0..=120.0).contains(&out.fov) {
             return Err("STAGE.camera.fov must be from 5 to 120 degrees".into());
@@ -442,6 +447,8 @@ struct View<'a> {
     ss: f64,
     corners: &'a [[Vec3; 3]],
     masks: [&'a [bool]; 3],
+    /// Faces without ink; empty when every face takes it.
+    plain: &'a [bool],
     /// Of the stage and of its fires.
     lamps: &'a [Lamp],
     flames: &'a [fire::Flame<'a>],
@@ -498,7 +505,7 @@ impl View<'_> {
         let (mut color, light): (Vec<Rgb>, Vec<Rgb>) = shaded.into_iter().unzip();
         if s.line > 0.0 && !mirrored {
             let gap = |i: usize| (3.0 * far[i] / self.focal).max(0.0016);
-            anime::lines((w, h), s.line * self.ss, 0.75, m, &z, &fid, gap, &world, &normal, &mut color);
+            anime::lines((w, h), s.line * self.ss, 0.75, m, &z, &fid, gap, &world, &normal, self.plain, &mut color);
         }
         let color = each(w * h, |i| if fid[i] < 0 { color[i] } else { self.haze(color[i], far[i]) });
         Pass { color, light, far }
@@ -602,6 +609,7 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
     let axes = basis(s.from - s.to);
     let corners = smooth.normals(m);
     let [metal, glow, painted] = [&m.metal, &m.glow, &m.painted].map(|x| layer_mask(m, x));
+    let plain = if s.plain.is_empty() { Vec::new() } else { layer_mask(m, &m.grp().into_iter().map(|g| g.name).filter(|n| s.plain.iter().any(|p| crate::layer_matches(n, p))).collect()) };
     let view = View {
         m,
         s,
@@ -613,6 +621,7 @@ pub fn render_posed(m: &Mesh, smooth: &Smooth, s: &Stage, ss: usize) -> Image {
         ss: ss as f64,
         corners: &corners,
         masks: [&metal, &glow, &painted],
+        plain: &plain,
         lamps: &lamps,
         flames: &flames,
     };

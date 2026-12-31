@@ -238,7 +238,7 @@ pub(crate) fn paint(s: &Scene, out: &mut [Rgb]) {
     }
     if s.outline && s.line > 0.0 {
         let gap = (3.0 / s.scale).max(0.0016);
-        lines(s.size, s.line, s.ink, s.m, s.zbuf, s.fid, |_| gap, &world, &normal, out);
+        lines(s.size, s.line, s.ink, s.m, s.zbuf, s.fid, |_| gap, &world, &normal, &[], out);
     }
 }
 
@@ -254,8 +254,10 @@ pub(crate) fn lines(
     gap: impl Fn(usize) -> f64,
     world: &[Vec3],
     normal: &[Vec3],
+    plain: &[bool],
     out: &mut [Rgb],
 ) {
+    let bare = |i: usize| fid[i] >= 0 && plain.get(fid[i] as usize).is_some_and(|p| *p);
     let (mut outer, mut inner) = (vec![false; w * h], vec![false; w * h]);
     for (dy, dx) in [(0usize, 1usize), (1, 0)] {
         for y in 0..h - dy {
@@ -265,7 +267,8 @@ pub(crate) fn lines(
                     (true, true) => {}
                     (false, false) => continue,
                     (seen, _) => {
-                        outer[if seen { a } else { b }] = true;
+                        let front = if seen { a } else { b };
+                        outer[front] = !bare(front);
                         continue;
                     }
                 }
@@ -273,7 +276,8 @@ pub(crate) fn lines(
                 let d = world[b] - world[a];
                 let far = d.dot(normal[a]).abs().min(d.dot(normal[b]).abs());
                 if far > gap(a).max(gap(b)) {
-                    inner[if zbuf[a] > zbuf[b] { a } else { b }] = true;
+                    let front = if zbuf[a] > zbuf[b] { a } else { b };
+                    inner[front] = !bare(front);
                 }
             }
         }
@@ -292,7 +296,7 @@ pub(crate) fn lines(
     let outer = dilate(&outer, w, h, radius(0.5));
     let inner = dilate(&inner, w, h, radius(0.22));
     for i in 0..w * h {
-        if !(outer[i] || inner[i]) {
+        if !(outer[i] || inner[i]) || bare(i) {
             continue;
         }
         let c = if fid[i] >= 0 { m.c[fid[i] as usize] } else { [0.15, 0.08, 0.10] };
