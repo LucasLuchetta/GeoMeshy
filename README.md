@@ -2,8 +2,8 @@
 
 <a href="#one-tool-for-the-whole-game"><img src="docs/img/brand/hero.webp" alt="GeoMeshy. Your AI agent can make all of this: a dragon, a war mech, a motorcycle, a ramen shop and a temple, written as code." width="100%"></a>
 
-<a href="https://github.com/LucasLuchetta/GeoMeshy/releases/latest"><img src="docs/img/brand/btn-studio.svg" alt="Download the Studio" height="44"></a> &nbsp;&nbsp;
-<a href="#start-in-five-minutes"><img src="docs/img/brand/btn-start.svg" alt="Quick start" height="44"></a> &nbsp;&nbsp;
+<a href="#just-ask-in-the-chat"><img src="docs/img/brand/btn-chat.svg" alt="Use it in your chat" height="44"></a> &nbsp;&nbsp;
+<a href="#want-to-watch-there-is-a-studio"><img src="docs/img/brand/btn-studio.svg" alt="Studio (optional)" height="44"></a> &nbsp;&nbsp;
 <a href="https://buymeacoffee.com/lucasluchetta"><img src="docs/img/brand/btn-coffee.svg" alt="Buy me a coffee" height="44"></a>
 
 </div>
@@ -11,6 +11,28 @@
 GeoMeshy lets an AI agent build 3D the way it works best: by writing a script, looking at the render and
 fixing what is wrong. Vehicles, creatures, buildings, props, places and characters all come out of the same
 tool, as a GLB your game can load and a text file you can read, diff and edit.
+
+## Just ask in the chat
+
+You do not need to learn a program or open a 3D editor. If your AI agent can run commands on your computer,
+like Claude Code or Codex, the chat you already use is enough. Paste this and change the last line:
+
+```text
+Install GeoMeshy from https://github.com/LucasLuchetta/GeoMeshy with cargo (install Rust first if it is missing).
+Read the AGENTS.md of that repository and use GeoMeshy for the 3D work.
+Show me a picture after each round and give me the GLB at the end.
+
+Make a red motorcycle for my game.
+```
+
+The agent writes the model, renders it, looks at the picture and fixes what is wrong. You answer the way you
+would answer a person:
+
+> *"Bigger rear wheel, and make the seat worn leather."*
+
+The GLB lands in your project folder, ready for the engine. The first install compiles for a few minutes;
+after that GeoMeshy runs on your machine, with no account or key of its own. Its scripts run with your
+permissions, so use it in a folder you trust.
 
 ## One tool for the whole game
 
@@ -41,27 +63,33 @@ None of this is one-shot. The agent renders, compares and corrects, so expect se
 these. For characters it measures against your drawing at the same scale; the
 [guide](docs/character-from-reference.md) shows how.
 
-## Start in five minutes
+## Connect it once, use it in every chat
 
-**With the Studio, nothing to compile.** [Download it](https://github.com/LucasLuchetta/GeoMeshy/releases/latest)
-for Windows or Linux, create the demo project and choose **Connect agent**. You watch the agent work, compare
-versions and adjust the model yourself.
-
-![The ember mage in the Studio, with sliders for the body and pickers for the colors](docs/img/studio-character.webp)
-
-**With your agent in the terminal.** You need [stable Rust](https://rustup.rs). For Claude Code:
+The message above is enough to start. To give the agent GeoMeshy as native tools, with the pictures arriving
+inside the conversation, register it in your project. You need [stable Rust](https://rustup.rs). For Claude Code:
 
 ```bash
 cargo install --locked --git https://github.com/LucasLuchetta/GeoMeshy geomeshy-cli --bin geomeshy
+```
+
+```bash
 claude mcp add geomeshy -- geomeshy mcp --workspace "$PWD" --allow-build
 ```
 
-Then ask: *"Build a supply airship for my game with GeoMeshy."* Codex, Antigravity and
-other MCP clients are in the [Studio guide](docs/studio.md#follow-your-agent).
+Open a new chat in that folder and ask: *"Build a supply airship for my game with GeoMeshy."* Codex,
+Antigravity and other MCP clients are in the [setup guide](docs/studio.md#claude-code).
 
 > [!IMPORTANT]
 > `--allow-build` lets the agent write files. Scripts run with your own permissions and there is no
 > sandbox, so use it only in workspaces you trust.
+
+## Want to watch? There is a Studio
+
+The Studio is optional. It is a desktop window that follows the agent while you talk to it: see the model in
+3D as it grows, compare versions and move sliders yourself.
+[Download it](https://github.com/LucasLuchetta/GeoMeshy/releases/latest) for Windows or Linux; nothing to compile.
+
+![The ember mage in the Studio, with sliders for the body and pickers for the colors](docs/img/studio-character.webp)
 
 ## Six times faster than Blender at this one job
 
