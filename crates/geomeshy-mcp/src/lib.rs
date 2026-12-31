@@ -165,8 +165,8 @@ impl Server {
                     json!({"model": s, "out": s, "view": s}), &["model"]),
                 tool("build_model", "Build a .geo or .rhai file and write GLB, OBJ, STL, viewer, sheet and report into `out` (default: `out` next to the model). Returns the sheet and the report. `note`: one line on what changed, shown in the history of GeoMeshy Studio. If the reply says `kept_aside`, the user locked parts that this build changed.",
                     json!({"model": s, "out": s, "note": s}), &["model"]),
-                tool("bake_model", "Unwrap a model and bake color, ambient occlusion and, when the file defines fn build_high(), a tangent-space normal map. Writes a textured GLB, PNG maps, the UV layout and a quality report into `out`. Returns the report and the layout image.",
-                    json!({"model": s, "out": s, "size": {"type": "integer", "minimum": 64, "maximum": 4096}, "remove_hidden": {"type": "boolean"}, "ao_in_color": {"type": "boolean"}}), &["model"]),
+                tool("bake_model", "Unwrap a model and bake color, ambient occlusion and, when the file defines fn build_high() or const TEXTURES, normal, roughness and metal maps. A file with const LIGHT (sun, lamps, sky) also gets a light map with bounces, _light.hdr, and _lit.glb, which shows it. Writes a textured GLB, the maps, the UV layout and a quality report into `out`. Returns the report and the layout image.",
+                    json!({"model": s, "out": s, "size": {"type": "integer", "minimum": 64, "maximum": 4096}, "light_size": {"type": "integer", "minimum": 64, "maximum": 4096}, "remove_hidden": {"type": "boolean"}, "ao_in_color": {"type": "boolean"}}), &["model"]),
                 tool("init_project", "Make this workspace a GeoMeshy project, so that GeoMeshy Studio can follow your work live and every build_model is kept as a version. Creates a .geomeshy folder. Call it only when the user wants to use the Studio or keep history.", json!({"name": s}), &[]),
                 tool("duplicate_model", "Make an independent copy of a model that is tracked as a project asset, to try an alternative without touching the original. Copies the current version, or `version`, to a new model file and returns its path; edit and build that file. Locked parts stay locked in the copy.", json!({"model": s, "version": s, "name": s}), &["model"]),
                 tool("export_model", "Write a version kept by GeoMeshy Studio for a destination, after checking it. `profile`: glb, gltf, obj, stl, godot (collision included as a -colonly node), unity or unreal (LODs and collision as separate files). `folder` is inside the workspace, default exports/<model>/<profile>. Nothing is written when a check fails (`state: failed`) or when files would be replaced (`state: conflict`); ask the user before setting `overwrite`.",
@@ -354,9 +354,10 @@ impl Server {
                 let size = a.get("size").and_then(Value::as_u64).unwrap_or(1024) as usize;
                 let mut o = geomeshy_bake::BakeOptions { ao_in_color: flag("ao_in_color"), ..Default::default() };
                 (o.uv.size, o.uv.padding) = (size, o.uv.padding.min(size / 128).max(1));
+                o.light_size = a.get("light_size").and_then(Value::as_u64).map(|s| s as usize);
                 let hidden = flag("remove_hidden").then(Default::default);
                 let op = self.track("bake", Some(&model));
-                let baked = geomeshy_workflow::bake::bake_model(&model, &out, &o, hidden.as_ref());
+                let baked = geomeshy_workflow::bake::bake_model(&model, &out, &o, true, hidden.as_ref());
                 if let Some(op) = op {
                     match &baked {
                         Ok(rep) => {

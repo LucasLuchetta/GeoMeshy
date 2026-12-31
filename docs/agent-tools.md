@@ -26,7 +26,7 @@ For an explicit request to reconstruct a reference mesh from an RGBA image on CP
 | [geomeshy-validation](../crates/geomeshy-validation/src/lib.rs) | Geometry reports, quality comparisons, plan gates, image critic |
 | [geomeshy-export](../crates/geomeshy-export/src/lib.rs) | GLB/OBJ/STL; assets.rs for authored rigs/LODs/collision |
 | [geomeshy-materials](../crates/geomeshy-materials/src/lib.rs) | Native PBR material library: catalog, generated maps, search, `TEXTURES` |
-| [geomeshy-bake](../crates/geomeshy-bake/src/lib.rs) | Color, occlusion and normal maps, textured GLB; the UV atlas is in geomeshy-mesh `uv.rs` |
+| [geomeshy-bake](../crates/geomeshy-bake/src/lib.rs) | Color, occlusion, normal, roughness and light maps, textured GLB; the UV atlas is in geomeshy-mesh `uv.rs` |
 | [geomeshy-workflow](../crates/geomeshy-workflow/src/lib.rs) | Build outputs; run.rs for revisions, studio.rs for inspection |
 | [geomeshy-project](../crates/geomeshy-project/src/lib.rs) | Tracked projects: versions, operations, events. No geometry |
 | [geomeshy-service](../crates/geomeshy-service/src/lib.rs) | Requests, permissions and workers behind the [Studio](studio.md) in `studio/` |
@@ -47,7 +47,7 @@ From the repository root, run `cargo run --locked -p geomeshy-cli --bin geomeshy
 | `beauty MODEL -o out/beauty.png` | Browser-based PBR shot (Chrome/Edge, GEOMESHY_BROWSER); draws the full scene when the model declares `SCENE` ([scenes](scene.md)) |
 | `materials --query "mossy stone" --out sheet.png` | Ids and a picture of [native materials](materials.md) |
 | `uv MODEL -o out/layout.png` | Automatic UV layout and quality report ([texture baking](texture-baking.md)) |
-| `bake MODEL --out out --remove-hidden` | Textured GLB, color/AO/normal PNGs and report; the normal map needs `fn build_high()` |
+| `bake MODEL --out out --remove-hidden` | Textured GLB, color/AO/normal PNGs and report; the normal map needs `fn build_high()` or `TEXTURES`; `const LIGHT` adds a light map |
 | `beauty MODEL.glb -o out/beauty.png` | PBR shot of a finished GLB with its own materials and textures |
 | `eval 'box(1, 1, 1)' -o out/cube.glb` | Quick Rhai expression; optional --png FILE |
 | `compare BEFORE.json AFTER.json --allow-change PART` | Part regression; repeat allow-change or use allow-removal explicitly |
@@ -84,7 +84,7 @@ MCP: initialize, call tools/list and use the advertised schemas. All file argume
 | compare_reference | model against the pictures of its `const REFERENCE`: [likeness](likeness.md) | `--allow-build` |
 | preview_model | inline source or path; returns a PNG and the report, exports nothing | `--allow-build` |
 | build_model | path; writes GLB, OBJ, STL, HTML, PNG, JSON | `--allow-build` |
-| bake_model | model (out, size, remove_hidden, ao_in_color); writes the textured GLB, maps and report, returns the UV layout | `--allow-build` |
+| bake_model | model (out, size, light_size, remove_hidden, ao_in_color); writes the textured GLB, maps and report, returns the UV layout | `--allow-build` |
 | quality_report | model; optional version: errors, warnings and what does not apply in the stored GLB, LODs and collision | Read |
 | export_model | model, profile (glb, gltf, obj, stl, godot, unity, unreal); optional version, folder, overwrite | Write |
 | next_request, finish_request | What the user asked for in the Studio, with parts, a spot and a picture; then the answer | Write |
@@ -114,7 +114,7 @@ Use [api.rs](../crates/geomeshy-lang/src/api.rs) to check overloaded signatures 
 | --- | --- |
 | Math / vector / color | vec3, dot, cross, length, normalize, radians, degrees, clamp, lerp, smoothstep, linspace, interp, hx, mix |
 | Seeded variation | rng, fbm, value_noise, hash2 |
-| Primitives / profiles | box, roundbox, sphere, icosphere, cylinder, cone, capsule, torus, lathe, tube, plane, mesh |
+| Primitives / profiles | box, roundbox, sphere, icosphere, cylinder, cone, capsule, torus, lathe, tube, plane, text, mesh |
 | Assembly / metadata | join, named, layer, layer_names, copy, move, scale, rotate, mirror_x, bounds, center, vertices |
 | Material / surface | paint, paint_where, paint_by, drop_where, flip_where, map_vertices, metallic, glowing, shade_smooth |
 | Deformation / placement | twist, taper, bend, align, place_on, mirror_at, pattern_linear, pattern_radial |
@@ -148,6 +148,7 @@ Recipe selection:
 | Armor and separate equipment | [paladin](../examples/paladin/iter_02_paladin.rhai) |
 | Organic creature | [guardian](../examples/guardian/guardiao.rhai), [animals](../examples/animals/) |
 | Baked textures from a detailed version | [baked shield](../examples/game_assets/baked_shield.rhai) |
+| Library materials and light baked into one atlas, letters | [lit room](../examples/game_assets/lit_room.rhai) |
 | Modifier demos | [showcase](../examples/mesh_modifiers/showcase.rhai), [topology](../examples/mesh_modifiers/topology.rhai) |
 | Terrain / village | [island](../examples/island/island.rhai), [diorama](../examples/diorama/diorama.rhai) |
 | Architecture | [pagoda](../examples/pagoda/pagoda.rhai) |

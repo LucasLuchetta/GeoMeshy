@@ -353,6 +353,46 @@ impl Scene {
     }
 }
 
+/// What a ray of [`Rays`] met.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    /// Index in the list the rays were made from.
+    pub triangle: usize,
+    pub distance: f64,
+    pub barycentric: [f64; 3],
+    /// The ray came from the side the triangle faces.
+    pub front: bool,
+}
+
+/// Triangles for many rays, in the single precision of the photo renderer.
+pub struct Rays(Scene);
+
+impl Rays {
+    /// Triangles without area are left out and keep their number.
+    pub fn new(triangles: impl Iterator<Item = [Vec3; 3]>) -> Rays {
+        let mut s = Scene::default();
+        triangles.enumerate().for_each(|(i, p)| s.push(p, [Vec3::ZERO; 3], [[0.0; 3]; 3], i as u32));
+        s.index();
+        Rays(s)
+    }
+
+    /// Closest hit of a ray with a unit direction, from either side.
+    pub fn trace(&self, from: Vec3, d: Vec3, far: f64) -> Option<Hit> {
+        if self.0.is_empty() {
+            return None;
+        }
+        let d = V::of(d);
+        let (x, k, u, v) = self.0.hit(V::of(from), d, far as f32, false)?;
+        let (t, u, v) = (&self.0.tris[k as usize], f64::from(u), f64::from(v));
+        Some(Hit { triangle: t.look as usize, distance: x.into(), barycentric: [1.0 - u - v, u, v], front: t.e1.cross(t.e2).dot(d) < 0.0 })
+    }
+
+    /// Whether anything lies closer than `far`.
+    pub fn blocked(&self, from: Vec3, d: Vec3, far: f64) -> bool {
+        !self.0.is_empty() && self.0.hit(V::of(from), V::of(d), far as f32, true).is_some()
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct PhotoOptions {
     pub size: (usize, usize),
@@ -1184,6 +1224,24 @@ mod tests {
             let got = s.hit(o, d, 1e30, false).map_or(f32::INFINITY, |h| h.0);
             assert!(want == got || (want - got).abs() < 1e-5, "{want} {got}");
         }
+    }
+
+    #[test]
+    fn rays_name_the_triangle_they_met() {
+        let m = geomeshy_mesh::prims::icosphere(1.0, 3, [0.5; 3]);
+        // One without area first: the others keep their numbers.
+        let tris: Vec<[Vec3; 3]> = std::iter::once([Vec3::ZERO; 3]).chain((0..m.f.len()).map(|f| m.tri(f))).collect();
+        let r = Rays::new(tris.iter().copied());
+        for i in 0..200 {
+            let from = Vec3::new((i as f64 * 0.83).sin() * 0.5, (i as f64 * 0.42).cos() * 0.5, 0.2);
+            let d = Vec3::new((i as f64 * 1.7).cos(), (i as f64 * 2.3).sin(), -0.4).normalize();
+            let h = r.trace(from, d, 9.0).unwrap();
+            let (t, b) = (tris[h.triangle], h.barycentric);
+            assert!((t[0] * b[0] + t[1] * b[1] + t[2] * b[2] - from - d * h.distance).length() < 1e-5);
+            assert!(!h.front && r.trace(from + d * 5.0, -d, 9.0).unwrap().front);
+            assert!(r.blocked(from, d, 9.0) && !r.blocked(from, d, h.distance * 0.99));
+        }
+        assert!(Rays::new(std::iter::empty()).trace(Vec3::ZERO, Vec3::X, 1.0).is_none());
     }
 
     #[test]
