@@ -42,6 +42,7 @@ mod body;
 mod puppet;
 mod asset;
 mod declarative;
+mod check;
 pub mod discovery;
 pub mod guides;
 pub mod help;
@@ -206,8 +207,10 @@ fn fmt_err(err: Box<rhai::EvalAltResult>, src: &str) -> String {
             }
             _ => {
                 // Positions inside imported files do not refer to `src`.
-                let src = if local { src } else { "" };
-                return help::explain(&err.to_string(), cur.position(), src);
+                let main = help::explain(&err.to_string(), cur.position(), if local { src } else { "" });
+                let line = cur.position().line().filter(|_| local);
+                let others = check::others(src, &main, line);
+                return format!("{main}{others}");
             }
         }
     }

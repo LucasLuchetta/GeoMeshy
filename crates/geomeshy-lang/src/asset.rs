@@ -82,6 +82,14 @@ fn ok<T>(r: Result<T, String>) -> Res<T> {
     r.map_err(|e| e.into())
 }
 
+/// The message of an error raised here, without Rhai's prefix.
+fn reason(e: EvalAltResult) -> String {
+    match e {
+        EvalAltResult::ErrorRuntime(d, _) => d.to_string(),
+        e => e.to_string(),
+    }
+}
+
 /// Option map with every accepted key declared up front.
 struct Opts<'a> {
     what: &'static str,
@@ -116,11 +124,7 @@ impl<'a> Opts<'a> {
         match self.get(k) {
             None => Ok(default),
             Some(d) => f(d).map_err(|e| {
-                let m = match *e {
-                    EvalAltResult::ErrorRuntime(d, _) => d.to_string(),
-                    e => e.to_string(),
-                };
-                format!("{}: option {k}: {m}", self.what).into()
+                format!("{}: option {k}: {}", self.what, reason(*e)).into()
             }),
         }
     }
@@ -187,9 +191,10 @@ fn list<T>(d: &Dynamic, what: &str, f: impl Fn(&Dynamic) -> Res<T>) -> Res<Vec<T
 }
 
 fn pair(d: &Dynamic) -> Res<(f64, f64)> {
-    match list(d, "pair", num)?[..] {
-        [a, b] => Ok((a, b)),
-        _ => err("expected [a, b]"),
+    let two = d.read_lock::<Array>().filter(|a| a.len() == 2);
+    match two {
+        Some(a) => Ok((num(&a[0])?, num(&a[1])?)),
+        None => err(format!("expected [a, b], got {}", d.type_name())),
     }
 }
 
@@ -198,6 +203,55 @@ fn radii(d: &Dynamic) -> Res<Vec<f64>> {
         Ok(r) => Ok(vec![r]),
         Err(_) => list(d, "radius", num),
     }
+}
+
+/// Parts with enough vertices for a color that changes along them.
+const PAINTED: [&str; 9] = ["lathe", "tube", "sweep", "rings", "strap", "sheet", "plate", "raw", "grid"];
+
+/// Marks the vertices that wait for the color function; a lining keeps its own color.
+const UNPAINTED: Rgb = [0.123_456_789, 0.987_654_321, 0.192_837_465];
+
+/// Take `color: |position, normal| color` out of the options of a part.
+fn color_function(name: &str, mut options: Map) -> Res<(Map, Option<FnPtr>)> {
+    let f = options.get("color").and_then(|d| d.clone().try_cast::<FnPtr>()).filter(|_| PAINTED.contains(&name));
+    if f.is_some() {
+        if options.get("colors").is_some_and(|d| !d.is_unit()) {
+            return err(format!("{name}: give color or colors, not both"));
+        }
+        let mark = UNPAINTED.iter().map(|x| Dynamic::from_float(*x)).collect::<Array>();
+        options.insert("color".into(), mark.into());
+    }
+    Ok((options, f))
+}
+
+/// Color the vertices added since `first`. Like `mesh`, the function sees the part before `at` and `rot`.
+fn paint(ctx: &NativeCallContext, name: &'static str, o: &Handle, first: usize, options: &Map, f: &FnPtr) -> Res<()> {
+    let place = Opts { what: name, map: options }.place(Vec3::ZERO)?;
+    let r = &place.rot.0;
+    let back = |p: Vec3| Vec3::from_fn(|i| r[0][i] * p.x + r[1][i] * p.y + r[2][i] * p.z);
+    // The function may read the object, so it is not held borrowed while the function runs.
+    let (points, normals, waiting) = {
+        let o = o.borrow();
+        let mut normals = vec![Vec3::ZERO; o.v.len() - first];
+        for face in o.f.iter().filter(|f| f.v.iter().all(|i| *i as usize >= first)) {
+            let at = |k: usize| o.v[face.v[k % face.v.len()] as usize];
+            let n = (1..face.v.len() - 1).fold(Vec3::ZERO, |n, k| n + (at(k) - at(0)).cross(at(k + 1) - at(0)));
+            for i in &face.v {
+                normals[*i as usize - first] = normals[*i as usize - first] + n;
+            }
+        }
+        let waiting: Vec<bool> = o.c[first..].iter().map(|c| *c == UNPAINTED).collect();
+        (o.v[first..].to_vec(), normals, waiting)
+    };
+    for i in (0..points.len()).filter(|i| waiting[*i]) {
+        let n = if normals[i].length() > 0.0 { back(normals[i]).normalize() } else { Vec3::ZERO };
+        let c = f.call_within_context::<Dynamic>(ctx, (back(points[i] - place.at), n))?;
+        let c = rgb(&c).map_err(|e| format!("{name}: option color: the function must return a color: {}", reason(*e)))?;
+        if let Some(x) = o.borrow_mut().c.get_mut(first + i) {
+            *x = c.map(|x| x.clamp(0.0, 1.0));
+        }
+    }
+    Ok(())
 }
 
 pub fn register_asset(e: &mut Engine) {
@@ -303,9 +357,18 @@ pub fn register_asset(e: &mut Engine) {
                 let $opts = &Map::new();
                 $body
             });
-            e.register_fn($name, |$o: &mut Handle, $($a: $t),+, options: Map| -> Res<()> {
-                let $opts = &options;
-                $body
+            e.register_fn($name, |ctx: NativeCallContext, $o: &mut Handle, $($a: $t),+, options: Map| -> Res<()> {
+                let (options, color) = color_function($name, options)?;
+                let first = $o.borrow().v.len();
+                let done: Res<()> = {
+                    let $opts = &options;
+                    $body
+                };
+                done?;
+                match color {
+                    Some(f) => paint(&ctx, $name, $o, first, &options, &f),
+                    None => Ok(()),
+                }
             });
         };
     }
@@ -328,7 +391,8 @@ pub fn register_asset(e: &mut Engine) {
     // the second one looks to; square below 1 makes it boxier.
     part!("sweep", |o, path: Dynamic, sizes: Dynamic, material: &str; m| {
         let s = Opts::new("sweep", m, &["front", "segs", "square", "cap"])?;
-        let sizes = pair(&sizes).map(|p| vec![p]).or_else(|_| list(&sizes, "sweep sizes", pair))?;
+        let sizes = pair(&sizes).map(|p| vec![p]).or_else(|_| list(&sizes, "sweep sizes", pair))
+            .map_err(|e| format!("sweep: sizes are half widths, one [side, front] or a list with one [side, front] per point; {}", reason(*e)))?;
         ok(o.borrow_mut().sweep(&list(&path, "sweep", pt)?, &sizes, material, &s.colors()?, s.with("front", Vec3::Z, pt)?,
             s.count("segs", 14)?, s.num("square", 1.0)?, s.flag("cap", true)?, &s.place(Vec3::ZERO)?))
     });

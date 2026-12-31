@@ -78,6 +78,22 @@ const CHARACTER: &str = "character characters personagem personagens humanoid hu
 /// Words of what `const STAGE` draws and `const SCENE` does not.
 const STAGE: &str = "stage palco night noite aurora eclipse reflection reflexo fire fires flame flames bonfire torch fogo chama chamas fogueira tocha sparks faiscas";
 
+/// Categories and name matches in one answer. Agents pay for every line, and
+/// `api_reference` with a category id lists the rest.
+const MAX_CATEGORIES: usize = 3;
+const MAX_MATCHES: usize = 8;
+
+/// The conventions of the script API and its categories, without signatures.
+pub fn api_index() -> String {
+    let mut out = String::from(crate::help::CONVENTIONS);
+    out += "\nCategories. Query one of these ids, or part of a function name, for signatures; * prints all of them.\n";
+    for (group, entries) in inventory() {
+        let names: BTreeSet<_> = entries.iter().map(|e| e.name.as_str()).collect();
+        out += &format!("{group} ({}): {}\n", names.len(), route(&group).title);
+    }
+    out
+}
+
 /// Return a compact category index, or ranked categories and literal registration
 /// locations for a query. No scripts run and no workspace files are read.
 pub fn discover(query: &str) -> Value {
@@ -100,7 +116,6 @@ pub fn discover(query: &str) -> Value {
                 "docs": info.docs, "examples": info.examples, "source": entries[0].source
             });
             if !query.is_empty() {
-                item["functions"] = json!(names);
                 if group == "scene" && score(&tokens, STAGE) > 0 {
                     item["docs"] = json!("docs/stage.md");
                     item["examples"] = json!(["examples/ember_mage/cinder_ring.rhai"]);
@@ -113,19 +128,24 @@ pub fn discover(query: &str) -> Value {
                 let n = normalized(name);
                 let s = score(&tokens, name) * 10 + if n == norm { 1000 } else { 0 };
                 if s > 0 {
-                    let forms: Vec<_> = entries.iter().filter(|e| e.name == name).collect();
+                    let forms: Vec<_> = entries.iter().copied().filter(|e| e.name == name).collect();
                     let lines: Vec<_> = forms.iter().map(|e| e.line).collect();
-                    let mut calls: Vec<_> = forms.iter().map(|e| e.to_string()).collect();
-                    calls.dedup();
-                    matches.push((s, json!({"name":name,"signatures":calls,"category":group,"source":forms[0].source,"lines":lines})));
+                    matches.push((s, forms.clone(), json!({"name":name,"signatures":[],"category":group,"source":forms[0].source,"lines":lines})));
                 }
             }
         }
     }
     categories.sort_by(|a,b| b.0.cmp(&a.0));
     matches.sort_by(|a,b| b.0.cmp(&a.0));
-    let category_total = categories.len();
+    let mut lists = crate::help::Lists::default();
     let match_total = matches.len();
+    let matches: Vec<_> = matches.into_iter().take(MAX_MATCHES).map(|(_, forms, mut item)| {
+        let mut calls: Vec<_> = forms.into_iter().map(|e| lists.text(e)).collect();
+        calls.dedup();
+        item["signatures"] = json!(calls);
+        item
+    }).collect();
+    let category_total = categories.len();
     // A whole character starts with the method, not with an operator.
     let start = (query.is_empty() || score(&tokens, CHARACTER) > 0).then(|| json!({
         "task": "a character, or anything rebuilt from a reference picture",
@@ -134,15 +154,23 @@ pub fn discover(query: &str) -> Value {
         "example": "examples/from_reference/lesson.rhai",
         "then": "compare after every part: CLI `geomeshy likeness`, MCP compare_reference"
     }));
-    let category_limit = if query.is_empty() { usize::MAX } else { 6 };
+    // Without a match by name, the best categories still say what they have.
+    if !query.is_empty() && matches.is_empty() {
+        let best = categories.first().map_or(0, |c| c.0);
+        for (_, item) in categories.iter_mut().take(MAX_CATEGORIES).filter(|c| c.0 == best) {
+            let names: BTreeSet<_> = signatures().iter().filter(|s| item["id"] == s.group.as_str()).map(|s| s.name.as_str()).collect();
+            item["functions"] = json!(names);
+        }
+    }
+    let category_limit = if query.is_empty() { usize::MAX } else { MAX_CATEGORIES };
     json!({
         "start_here": start,
         "query": query, "kind": "rhai_registration_source_index",
-        "note": "Signatures come from the registration source of this build. Parameters without a type accept numbers, points or colors as named; see the linked docs and example for limits.",
+        "note": "Signatures come from the registration source of this build. Parameters without a type accept numbers, points or colors as named; see the linked docs and example for limits. `geomeshy api ID` or MCP api_reference with a category id lists all its functions.",
         "categories": categories.into_iter().take(category_limit).map(|(_,v)|v).collect::<Vec<_>>(),
-        "matches": matches.into_iter().take(24).map(|(_,v)|v).collect::<Vec<_>>(),
+        "matches": matches,
         "category_total": category_total, "match_total": match_total,
-        "truncated": category_total > category_limit || match_total > 24,
+        "truncated": category_total > category_limit || match_total > MAX_MATCHES,
         "guides": ["docs/character-from-reference.md", "docs/tool-discovery.md", "docs/agent-tools.md", "docs/mesh-modifiers.md"],
         "cli": ["geomeshy --help", "geomeshy tools", "geomeshy tools --query facial_surface", "geomeshy guide", "geomeshy api"]
     })
@@ -176,6 +204,13 @@ mod tests {
         }
         assert_eq!(discover("normal map")["start_here"], Value::Null);
         assert!(crate::guides::guide("character").unwrap().contains("The cycle") && crate::guides::guide("x").unwrap_err().contains("likeness"));
+        let named = discover("smooth face");
+        assert!(named["categories"].as_array().unwrap().len() <= MAX_CATEGORIES && named["matches"].as_array().unwrap().len() <= MAX_MATCHES);
+        assert_eq!((&named["truncated"], &named["categories"][0]["functions"]), (&json!(true), &Value::Null));
+        let by_intent = discover("rosto");
+        assert!(by_intent["matches"].as_array().unwrap().is_empty() && by_intent["categories"].as_array().unwrap().iter().any(|c| c["id"] == "facial" && c["functions"].as_array().is_some_and(|f| f.contains(&json!("facial_surface")))), "{by_intent}");
+        let index = api_index();
+        assert!(inventory().keys().all(|g| index.contains(&format!("\n{g} ("))) && index.len() < 5000, "{}", index.len());
         assert_eq!(discover("zzzznotatool")["category_total"], json!(0));
         assert_eq!(discover("normal_polish")["matches"][0]["lines"].as_array().unwrap().len(), 2);
     }

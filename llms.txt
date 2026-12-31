@@ -63,6 +63,7 @@ Read the tool map to distinguish main features from unmerged PRs. Never assume p
 - `geomeshy look model.rhai -o look.png`, `geomeshy photo model.rhai -o photo.png`, `geomeshy turntable model.rhai -o spin.gif`
 - `geomeshy bake model.rhai --out out`: textured GLB and maps; `geomeshy uv model.rhai -o layout.png`: UV report
 - `geomeshy likeness model.rhai -o out/likeness`: model against its reference; `geomeshy guide character`: the method
+- `geomeshy guide quick`: one page with the most used functions ([docs/quick-reference.md](docs/quick-reference.md))
 - `geomeshy api box`: exact signatures
 - `cargo test --locked --workspace`
 

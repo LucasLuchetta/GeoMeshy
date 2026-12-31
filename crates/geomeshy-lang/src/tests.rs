@@ -883,6 +883,31 @@ fn hidden_faces_and_uv_report_from_scripts() {
 }
 
 #[test]
+fn parts_take_a_color_function() {
+    let colors = |body: &str| {
+        let src = format!("fn build() {{ let o = object(\"o\"); {body} o.finish(#{{ ao: 0.0 }}); o }}");
+        run_model(&src, None).map(|m| m.asset.unwrap().objects.remove(0))
+    };
+    // Same picture with `at` and `rot`: the function sees the part before them.
+    let half = "color: |p, n| if p.y > 0.5 { 0xFF0000 } else { 0x0000FF }";
+    for more in ["", ", at: [3, 0, 0], rot: [0, 0, 90]"] {
+        let o = colors(&format!("o.tube([[0, 0, 0], [0, 1, 0]], 0.1, \"m\", #{{ {half}{more} }});")).unwrap();
+        let red = |v: &geomeshy_core::Vec3| if more.is_empty() { v.y > 0.5 } else { v.x < 2.5 };
+        assert!(o.v.iter().zip(&o.c).all(|(v, c)| (c[0] > 0.5) == red(v)), "{more}");
+    }
+    // The normal points outward, and earlier parts keep their color.
+    let o = colors("o.box([0, 5, 0], [1, 1, 1], \"m\", #{ color: 0x00FF00 }); o.sweep([[0, 0, 0], [0, 1, 0]], [0.1, 0.1], \"m\", #{ cap: false, color: |p, n| if n.x * p.x + n.z * p.z > 0.0 { 0xFF0000 } else { 0x0000FF } });").unwrap();
+    assert!(o.v.iter().zip(&o.c).all(|(v, c)| if v.y > 2.0 { c[1] > 0.5 } else { c[0] > 0.5 }));
+    // The lining stays.
+    let o = colors("o.sheet([[[0, 0, 0], [1, 0, 0]], [[0, 1, 0], [1, 1, 0]]], 0.1, \"m\", #{ lining: 0x00FF00, color: |p, n| 0xFF0000 });").unwrap();
+    assert!(o.c.iter().any(|c| c[1] > 0.5) && o.c.iter().any(|c| c[0] > 0.5));
+    let e = colors("o.tube([[0, 0, 0], [0, 1, 0]], 0.1, \"m\", #{ color: |p, n| \"red\" });").unwrap_err();
+    assert!(e.contains("must return a color"), "{e}");
+    let e = colors("o.tube([[0, 0, 0], [0, 1, 0]], 0.1, \"m\", #{ color: |p, n| 0, colors: [0, 0] });").unwrap_err();
+    assert!(e.contains("not both"), "{e}");
+}
+
+#[test]
 fn hidden_and_uv_options_are_listed_apart() {
     let options = |name: &str| {
         let all = help::signatures().iter().filter(|s| s.name == name);

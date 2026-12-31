@@ -121,14 +121,14 @@ impl Server {
         let list = json!({"type": "array", "items": {"type": "string"}});
         let mut t = vec![
             tool("discover_tools", "Discover native Rhai geometry capabilities before writing a model. Search by intent (face, smoothing, repair, hair, cloth, animation) or exact function name; returns documentation, examples and registration lines. Empty query lists categories. Read-only; does not execute geometry.", json!({"query": {"type":"string"}}), &[]),
-            tool("read_guide", "Read a guide. For a character, or anything made from a reference picture, read `character` before writing the first line: how to measure, which technique to choose for each part, how to check it and the mistakes to avoid. Others: lesson, likeness, human, sewing, stage, scene, assets. Without a name it lists them.",
+            tool("read_guide", "Read a guide. For a character, or anything made from a reference picture, read `character` before writing the first line: how to measure, which technique to choose for each part, how to check it and the mistakes to avoid. For anything else read `quick`, one page that is enough for most models. Others: lesson, likeness, human, sewing, stage, scene, assets. Without a name it lists them.",
                 json!({"name": s}), &[]),
             tool("search_materials", "Find native PBR materials (brick, stone, wood, metal, fabric, scales, lava, sci-fi panels...; about 1200) and see them: returns ids and one picture with the materials in the same order, row by row. Put them on parts in the model with const TEXTURES = #{ wall: \"red-brick\", floor: #{ material: \"oak-planks\", scale: 2.0, turned: true, tint: 0xD8D0C0 } }; keys are part names, or object/material for asset models. No UVs are needed. Empty query lists the categories. Materials the user saved come first, and category Mine holds only those; their id is a whole recipe, to be copied exactly. Read-only.",
                 json!({"query": s, "category": s, "finish": {"type": "string", "description": "plain, or a finish such as mossy, wet, rusty"}, "limit": {"type": "integer", "minimum": 1, "maximum": 48}}), &[]),
             tool("create_material", "Design a new PBR material when search_materials has nothing that fits, and see it. Call it with nothing to get the patterns, their number of colors and the range of their values. Returns `material`, a text to put in const TEXTURES = #{ part: #{ material: \"...\" } } exactly as it is. It writes no file. Give it a clear name in the user's language: in GeoMeshy Studio the user can save it to their own library from the part that wears it.",
                 json!({"name": s, "pattern": s, "colors": {"type": "array", "items": {"type": "string"}, "description": "Hex colors such as 8A3B26. In many patterns the last one is the gap or mortar"}, "values": {"type": "object", "additionalProperties": {"type": "number"}},
                     "meters": {"type": "number", "description": "Real size of one tile; default 1"}, "depth": {"type": "number", "description": "Relief in meters; default 0.01"}, "finish": s, "tags": s}), &[]),
-            tool("api_reference", "Exact signatures and options of the .rhai script API, taken from the source. Filter by function name or category (box, sdf, asset, refinement); empty returns everything (about 10k tokens), which is worth reading once before writing a model.", json!({"query": s}), &[]),
+            tool("api_reference", "Exact signatures and options of the .rhai script API, taken from the source. Filter by function name or category (box, sdf, asset, refinement); empty returns the script conventions and the list of categories; * returns everything (about 10k tokens), rarely needed.", json!({"query": s}), &[]),
             tool(
                 "run_status",
                 "Inspect the accepted and pending revisions of a local run.",
@@ -273,7 +273,11 @@ impl Server {
             }
             "api_reference" => {
                 let q = a.get("query").and_then(Value::as_str).unwrap_or("");
-                Ok(json!(geomeshy_lang::help::reference(q)))
+                Ok(json!(match q.trim() {
+                    "" => geomeshy_lang::discovery::api_index(),
+                    "*" => geomeshy_lang::help::reference(""),
+                    q => geomeshy_lang::help::reference(q),
+                }))
             }
             "preview_model" => {
                 let file = a.get("model").and_then(Value::as_str).map(|m| self.scoped(m)).transpose()?;
@@ -501,7 +505,7 @@ impl Server {
                 Ok(
                     json!({"protocolVersion": version, "capabilities": {"tools": {"listChanged": false}},
                           "serverInfo": {"name": "GeoMeshy", "version": env!("CARGO_PKG_VERSION")},
-                          "instructions": "For a character or a reference picture read_guide `character` first, build one part at a time and call compare_reference after each. Otherwise read api_reference once, write a complete .rhai model, look at it with preview_model, zoom with focus, fix what you see, then build_model. discover_tools finds examples for faces, bodies, cloth, hair and scenery; search_materials finds textures for the parts and create_material designs new ones. Paths are workspace-relative. Write the few numbers and colors a person may want to adjust as top-level constants (const HEIGHT = 1.8; const CLOTH = 0x316C71;) or vary(\"height\", 1.8), and give each part a clear name: GeoMeshy Studio lets the user select parts and change those values. next_request returns what the user asked for there."}),
+                          "instructions": "For a character or a reference picture read_guide `character` first, build one part at a time and call compare_reference after each. Otherwise read_guide `quick` once, call api_reference only for functions it lacks, write a complete .rhai model, look at it with preview_model, zoom with focus, fix what you see, then build_model. discover_tools finds examples for faces, bodies, cloth, hair and scenery; search_materials finds textures for the parts and create_material designs new ones. Paths are workspace-relative. Write the few numbers and colors a person may want to adjust as top-level constants (const HEIGHT = 1.8; const CLOTH = 0x316C71;) or vary(\"height\", 1.8), and give each part a clear name: GeoMeshy Studio lets the user select parts and change those values. next_request returns what the user asked for there."}),
                 )
             }
             "ping" => Ok(json!({})),
@@ -519,7 +523,7 @@ impl Server {
                         let image = v.as_object_mut().and_then(|o| o.remove(IMAGE));
                         let text = match &v {
                             Value::String(s) => s.clone(),
-                            v => serde_json::to_string_pretty(v).unwrap_or_default(),
+                            v => v.to_string(),
                         };
                         let mut content = vec![json!({"type": "text", "text": text})];
                         let images = match image {
@@ -531,7 +535,12 @@ impl Server {
                             let kind = if d.as_str().is_some_and(|d| d.starts_with("/9j/")) { "image/jpeg" } else { "image/png" };
                             json!({"type": "image", "data": d, "mimeType": kind})
                         }));
-                        json!({"content": content, "structuredContent": if v.is_object() { v } else { json!({"result": v}) }, "isError": false})
+                        let mut result = json!({"content": content, "isError": false});
+                        // Plain text is already whole in `content`; a second copy only costs tokens.
+                        if !v.is_string() {
+                            result["structuredContent"] = if v.is_object() { v } else { json!({"result": v}) };
+                        }
+                        result
                     }
                     Err(e) => json!({"content": [{"type": "text", "text": e}], "isError": true}),
                 })
@@ -626,6 +635,10 @@ mod tests {
         let src = r#"fn build() { let o = object("crate"); o.box([0, 0.5, 0], [1, 1, 1], "wood", #{ bevel: 0.05 }); o }"#;
         let ro = Server::new(&d, false).unwrap();
         assert_eq!(call(&ro, "preview_model", json!({"source": src}))["isError"], json!(true));
+        let index = call(&ro, "api_reference", json!({}));
+        let text = |r: &Value| r["content"][0]["text"].as_str().unwrap().to_string();
+        assert!(index.get("structuredContent").is_none() && text(&index).contains("Meters, Y up") && !text(&index).contains("object.lathe(profile"));
+        assert!(text(&call(&ro, "api_reference", json!({"query": "*"}))).contains("object.lathe(profile"));
         assert!(call(&ro, "api_reference", json!({"query": "lathe"}))["content"][0]["text"].as_str().unwrap().contains("object.lathe(profile"));
         let rw = Server::new(&d, true).unwrap();
         let r = call(&rw, "preview_model", json!({"source": src, "size": 128, "focus": "wood", "views": ["front", "20,-30"]}));

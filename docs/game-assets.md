@@ -86,7 +86,8 @@ Choose by looking at the sheet, then write the winning numbers back as the defau
 | Delete interior faces | `o.remove_hidden()` |
 
 Any `Mesh` from the rest of the API (SDF, terrain, anatomy, cloth) joins an object with
-`o.mesh(mesh, mat, #{ color: |p, n| ... })`.
+`o.mesh(mesh, mat, #{ color: |p, n| ... })`. Parts with many vertices (`lathe`, `tube`, `sweep`, `rings`,
+`strap`, `sheet`, `plate`, `raw`, `grid`) take the same function: position and normal before `at` and `rot`.
 
 ## Notes
 
