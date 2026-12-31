@@ -83,6 +83,8 @@ export interface Request {
   model: string | null;
   /** A model of another program that was on screen. */
   file?: string | null;
+  /** The picture in the project that a new model is made from. */
+  reference?: string | null;
   parts: string[];
   /** Name of the only agent that may take it. */
   to?: string | null;

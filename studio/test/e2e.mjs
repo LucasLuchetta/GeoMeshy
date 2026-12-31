@@ -209,6 +209,26 @@ fn build() {
     await page.locator(".chat .answer", { hasText: "Next step." }).waitFor();
     await page.locator(".chat .latest").click();
   });
+  await step("something new is asked for with only a picture", async () => {
+    const bar = page.locator(".chat");
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==", "base64");
+    const input = bar.locator("input[type=file]");
+    await input.setInputFiles({ name: "chair.png", mimeType: "image/png", buffer: png });
+    await bar.getByText("chair.png").waitFor();
+    await shot("from-picture");
+    await bar.getByRole("button", { name: "Remove the picture" }).click();
+    assert(await bar.getByRole("button", { name: "Send", exact: true }).isDisabled(), "nothing to send");
+    await input.setInputFiles({ name: "chair.png", mimeType: "image/png", buffer: png });
+    await bar.getByText("chair.png").waitFor();
+    await bar.getByRole("button", { name: "Send", exact: true }).click();
+    const r = await claude.tool("next_request", { wait_seconds: 5 });
+    const q = r.structuredContent;
+    assert.deepEqual([q.text, q.model, q.reference, q.rules.length], ["Make a new model from this reference picture.", undefined, "references/reference.png", 2]);
+    assert.equal(r.content[1].data, png.toString("base64"), "the agent sees the picture");
+    assert(fs.readFileSync(path.join(work, q.reference)).equals(png));
+    await claude.tool("finish_request", { request: q.request, reply: "Seen." });
+    await bar.locator(".answer", { hasText: "Seen." }).waitFor();
+  });
   await step("an agent build becomes a version", async () => {
     fs.writeFileSync(path.join(work, "crate.rhai"), crate(0.1));
     const r = await claude.tool("build_model", { model: "crate.rhai" });
@@ -439,7 +459,6 @@ fn build() {
   await step("a library material is found, tried, kept and removed", async () => {
     await page.locator(".parts .row", { hasText: "foot" }).click();
     const library = right.locator(".materials");
-    const texture = () => page.evaluate(() => [...window.viewer.parts.get("foot")][0].userData.base.map?.name ?? null);
     const before = fs.readFileSync(post, "utf8");
     await library.getByLabel(/^Search/).fill("tijolo vermelho");
     await library.getByRole("button", { name: "Red Brick", exact: true }).click();
@@ -455,7 +474,8 @@ fn build() {
     await right.getByRole("button", { name: "Keep" }).click();
     await right.locator(".row", { hasText: "v3 current" }).waitFor();
     assert.match(fs.readFileSync(post, "utf8"), /const TEXTURES = #\{\n    "foot": #\{ scale: 0\.5, material: "red-brick" \},\n\};\n$/);
-    assert.equal(await texture(), "red-brick_base_color");
+    // The row of the new version can appear before its model is on screen.
+    await page.waitForFunction(() => [...(window.viewer.parts.get("foot") ?? [])][0]?.userData.base.map?.name === "red-brick_base_color");
     // Every page of a large list can be reached, and pictures come only when seen.
     await library.getByLabel(/^Search/).fill("");
     await library.getByLabel("Finish").selectOption("");
