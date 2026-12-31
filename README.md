@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="#one-tool-for-the-whole-game"><img src="docs/img/brand/hero.webp" alt="GeoMeshy. Your AI agent can make all of this: a dragon, a war mech, a motorcycle, a ramen shop and a temple, written as code." width="100%"></a>
+<a href="#one-toolkit-for-the-whole-game"><img src="docs/img/brand/hero.webp" alt="GeoMeshy. Your AI agent can make all of this: a dragon, a war mech, a motorcycle, a ramen shop and a temple, written as code." width="100%"></a>
 
 <a href="#just-ask-in-the-chat"><img src="docs/img/brand/btn-chat.svg" alt="Use it in your chat" height="44"></a> &nbsp;&nbsp;
 <a href="#want-to-watch-there-is-a-studio"><img src="docs/img/brand/btn-studio.svg" alt="Studio (optional)" height="44"></a> &nbsp;&nbsp;
@@ -8,9 +8,11 @@
 
 </div>
 
-GeoMeshy lets an AI agent build 3D the way it works best: by writing a script, looking at the render and
-fixing what is wrong. Vehicles, creatures, buildings, props, places and characters all come out of the same
-tool, as a GLB your game can load and a text file you can read, diff and edit.
+**GeoMeshy is a toolkit that helps AI agents make better 3D.** Agents write code well, but they usually model
+blind: they stack boxes and spheres and never see the result. GeoMeshy gives them real modeling tools, a
+render to look at and measurements to correct against.
+
+You ask in the chat. What comes back is a GLB your game can load and a script you can read, diff and edit.
 
 ## Just ask in the chat
 
@@ -34,7 +36,21 @@ The GLB lands in your project folder, ready for the engine. The first install co
 after that GeoMeshy runs on your machine, with no account or key of its own. Its scripts run with your
 permissions, so use it in a folder you trust.
 
-## One tool for the whole game
+## What the toolkit gives your agent
+
+| Your agent needs to | GeoMeshy gives it |
+| --- | --- |
+| **Know what is possible** | A search over the modeling tools by task, with exact signatures and examples: `geomeshy tools --query "hair"` |
+| **Model beyond boxes** | Bevels, sculpting, distance fields, sewn clothes, hair, rigs and a posable human base |
+| **See its work** | Views from any angle and close-ups of a single part, rendered on the CPU |
+| **Match a reference** | The model drawn over your picture at the same scale, with the differences in meters |
+| **Catch mistakes** | Dimensions and topology for each build, and a comparison between two versions |
+| **Work by a method** | Written guides: build one part, look, fix the largest differences, repeat |
+
+It works with any agent that can run commands, and with MCP clients as native tools. The agent brings the
+eye and the decisions, so a stronger model still makes better models.
+
+## One toolkit for the whole game
 
 Everything below is a script in this repository, modeled and rendered by GeoMeshy on a CPU. No downloaded
 models, no image generator, no Blender.
@@ -112,7 +128,7 @@ one to try is [`supply_airship.rhai`](examples/game_assets/supply_airship.rhai).
 
 </details>
 
-## What you get
+## What comes out
 
 - **Any kind of model.** Hard surfaces with bevels, sculpted creatures, buildings, terrain, plants, cloth, hair and people.
 - **Files your engine loads.** GLB, OBJ and STL, with named parts, PBR materials and pivots.
@@ -120,7 +136,6 @@ one to try is [`supply_airship.rhai`](examples/game_assets/supply_airship.rhai).
 - **Things that move.** Pivots for machines; skeletons, weights, clips and 51 facial expressions for characters.
 - **Pictures.** Studio photos, turntables, lit scenes and short films, without a graphics card.
 - **The same result every time.** One script and one seed give one mesh.
-- **Checks.** Each build reports its dimensions and topology, with renders from several views.
 
 ## Documentation
 

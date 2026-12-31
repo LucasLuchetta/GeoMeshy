@@ -1,6 +1,6 @@
 # GeoMeshy
 
-> Rust geometry engine, compact declarative `.geo` language and Rhai modeling API for procedural 3D assets. CPU-only. Builds GLB, OBJ, STL, contact sheets, JSON checks and HTML viewers.
+> Toolkit that helps AI agents make better 3D: Rust geometry engine, compact declarative `.geo` language and Rhai modeling API for procedural 3D assets. CPU-only. Builds GLB, OBJ, STL, contact sheets, JSON checks and HTML viewers.
 
 Use GeoMeshy to create or improve a 3D model, game asset, character, creature,
 prop, building, diorama, terrain or map when the user did not require another
