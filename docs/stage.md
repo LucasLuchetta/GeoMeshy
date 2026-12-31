@@ -87,8 +87,12 @@ reach of the cracks. `at` and `speed` read the clip; `ease: true` starts and sto
 - `--fast` is for previews and quick clips: it draws at half the width and height with one sample per
   pixel, lighter shadows and reflections, and enlarges the MP4 to the full size. Small details, such
   as a distant face, come out softer. PNG frames and `--at` pictures stay at the size drawn.
-- After a film, the time to build the model and to draw the frames is printed. Building is the same in
-  a fast film, so render several shots at once.
+- The built model is kept, so the next film or `geomeshy skin` of it starts at once. Edits to `FILM` and
+  `STAGE` keep it; any other edit, also in an imported file, builds it again. To keep it, write
+  both as plain values, without function calls, and do not name them elsewhere in the file.
+- Kept models are in `~/.cache/geomeshy` (macOS `~/Library/Caches/geomeshy`, Windows
+  `%LOCALAPPDATA%\GeoMeshy\cache`), the last 8, some 50 MB for a dressed character with its place.
+  `GEOMESHY_CACHE` names another folder; `GEOMESHY_CACHE=off` keeps none.
 - A folder as output gets PNG frames, `--from` and `--to` a part. MP4 needs `ffmpeg`.
 - A frame of 1080x1920 takes about 1.3 GB, one of a fast film far less. Frames are drawn at the same
   time, up to one per processor; `--jobs 1` draws one at a time when memory is short.

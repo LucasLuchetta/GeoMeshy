@@ -996,6 +996,26 @@ fn build_animations(skin) {
     assert!(((b[lid.0 as usize] - still).length() - lid.1.length()).abs() < 1e-9);
     let sole = span("body").into_iter().min_by(|&i, &j| mesh.v[i].y.total_cmp(&mesh.v[j].y)).unwrap();
     assert!((b[sole] - a[sole]).length() < 0.004, "the feet stay planted");
+    // Kept on disk: the same to the last bit, with the film of today.
+    let store = dir.join("cache");
+    let kept = || load_performance_kept(&file, Some(&store)).unwrap();
+    let bytes = |x: &(geomeshy_mesh::rig::Skin, Vec<geomeshy_mesh::rig::AnimationClip>, Meta)| geomeshy_mesh::rig::store::write(&x.0, &x.1).unwrap();
+    let first = kept();
+    let entry = std::fs::read_dir(&store).unwrap().next().unwrap().unwrap().path();
+    let saved = || std::fs::metadata(&entry).unwrap().modified().unwrap();
+    let old = saved();
+    std::fs::write(&file, src.replace("clip: \"nod\"", "clip: \"nap\"")).unwrap();
+    let again = kept();
+    assert_eq!(again.2.film.as_ref().unwrap()["shots"][0]["clip"], "nap");
+    assert!(bytes(&first) == bytes(&again) && saved() == old, "read, not built");
+    // Damaged files and other sources build again.
+    let whole = std::fs::read(&entry).unwrap();
+    for bad in [&whole[..whole.len() / 2], &[&whole[..whole.len() - 99], &[7; 99]].concat(), &[]] {
+        std::fs::write(&entry, bad).unwrap();
+        assert!(bytes(&kept()) == bytes(&first) && std::fs::read(&entry).unwrap() == whole);
+    }
+    std::fs::write(&file, src.replace("head: [30 * t", "head: [31 * t")).unwrap();
+    assert!(bytes(&kept()) != bytes(&first));
     let fails = |from: &str, to: &str| {
         std::fs::write(&file, src.replace(from, to)).unwrap();
         load_performance(&file).err().expect("must fail")

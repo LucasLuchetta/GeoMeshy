@@ -6,11 +6,11 @@ use geomeshy_core::{Vec3,Mat3,Transform};
 pub enum Interpolation { Linear, Step }
 #[derive(Clone,Debug)]
 pub struct AnimationClip {
-    name:String,
-    rig:Rig,
-    duration:f64,
-    interpolation:Interpolation,
-    keys:Vec<(f64,Pose)>,
+    pub(super) name:String,
+    pub(super) rig:Rig,
+    pub(super) duration:f64,
+    pub(super) interpolation:Interpolation,
+    pub(super) keys:Vec<(f64,Pose)>,
 }
 impl AnimationClip {
     pub fn new(name:&str,rig:&Rig,duration:f64,interpolation:Interpolation)->Result<Self,String>{

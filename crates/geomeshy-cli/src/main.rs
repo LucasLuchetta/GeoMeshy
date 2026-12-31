@@ -207,6 +207,19 @@ fn cmd_build(a: &Args) -> Result<ExitCode, String> {
     })
 }
 
+/// Where built skins wait for the next run: `GEOMESHY_CACHE`, or the cache folder of the user.
+/// `GEOMESHY_CACHE=off` keeps none.
+fn cache_dir() -> Option<std::path::PathBuf> {
+    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(std::path::PathBuf::from);
+    match var("GEOMESHY_CACHE") {
+        Some(d) if d == Path::new("off") => None,
+        Some(d) => Some(d),
+        None if cfg!(windows) => var("LOCALAPPDATA").map(|d| d.join("GeoMeshy").join("cache")),
+        None if cfg!(target_os = "macos") => var("HOME").map(|d| d.join("Library/Caches/geomeshy")),
+        None => var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|d| d.join(".cache"))).map(|d| d.join("geomeshy")),
+    }
+}
+
 fn cmd_skin(a:&Args)->Result<ExitCode,String>{
     a.check(&["out","smooth"])?;
     let [src]=a.pos.as_slice() else{return Err("skin: give one Rhai model file".into());};
@@ -214,7 +227,7 @@ fn cmd_skin(a:&Args)->Result<ExitCode,String>{
     if !out.extension().is_some_and(|e|e.eq_ignore_ascii_case("glb")){
         return Err("skin: output must be .glb".into());
     }
-    let (skin,clips)=geomeshy_lang::load_animated_skin(Path::new(src))?;
+    let (skin,clips,_)=geomeshy_lang::load_performance_kept(Path::new(src),cache_dir().as_deref())?;
     let mut bytes=geomeshy_export::to_animated_glb(&skin,&clips).map_err(|e|e.to_string())?;
     if a.has("smooth"){bytes=geomeshy_export::weld_glb(&bytes,55.0).map_err(|e|e.to_string())?;}
     if let Some(dir)=out.parent().filter(|p|!p.as_os_str().is_empty()){
@@ -382,7 +395,7 @@ fn cmd_film(a: &Args) -> Result<ExitCode, String> {
     let src = a.pos.first().ok_or("film: give a model file")?;
     let out = Path::new(a.one("out").ok_or("film: give -o <file.mp4> or a folder")?);
     let clock = std::time::Instant::now();
-    let (skin, clips, meta) = geomeshy_lang::load_performance(Path::new(src))?;
+    let (skin, clips, meta) = geomeshy_lang::load_performance_kept(Path::new(src), cache_dir().as_deref())?;
     let built = clock.elapsed().as_secs_f64();
     let none = json!({});
     let film = geomeshy_render::film::Film::parse(

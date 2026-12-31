@@ -40,10 +40,11 @@ pub fn flatten(p: &[Vec3], nu: usize, nv: usize) -> Vec<P2> {
             }
         }
     }
+    let links: Vec<_> = links.into_iter().map(|(a, b, w)| (a, b, w, d(a, b))).collect();
     for round in 0..1500 {
         let calm = if round < 1000 { 0.5 } else { 0.25 };
-        for &(a, b, w) in &links {
-            let (v, want) = (sub(q[b], q[a]), d(a, b));
+        for &(a, b, w, want) in &links {
+            let v = sub(q[b], q[a]);
             let l = len2(v);
             if l < 1e-12 || want < 1e-12 {
                 continue;

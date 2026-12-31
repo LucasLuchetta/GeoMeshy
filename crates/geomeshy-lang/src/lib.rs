@@ -38,6 +38,7 @@ use geomeshy_mesh::Mesh;
 
 mod api;
 mod body;
+mod cache;
 mod puppet;
 mod asset;
 mod declarative;
@@ -475,14 +476,24 @@ pub fn load_animated_skin(path:&Path)->Result<(geomeshy_mesh::rig::Skin,Vec<geom
 /// The same, with the constants of the file. `build_animations` can take the skin as argument,
 /// which saves building it again.
 pub fn load_performance(path:&Path)->Result<(geomeshy_mesh::rig::Skin,Vec<geomeshy_mesh::rig::AnimationClip>,Meta),String>{
+    load_performance_kept(path,None)
+}
+
+/// [`load_performance`], with the built skin and clips kept in the folder `cache`. They are built
+/// again when the model, a file it imports or this program changes, but not for `FILM` and `STAGE`.
+pub fn load_performance_kept(path:&Path,cache:Option<&Path>)->Result<(geomeshy_mesh::rig::Skin,Vec<geomeshy_mesh::rig::AnimationClip>,Meta),String>{
     let src=std::fs::read_to_string(path).map_err(|e|located(path,e))?;
     let dir=path.parent().filter(|p|!p.as_os_str().is_empty()).unwrap_or_else(||Path::new("."));
-    let e=engine_limited(Some(dir),Some(Duration::from_secs(300)));
+    let mut e=engine_limited(None,Some(Duration::from_secs(300)));
+    let sources=tracked_imports::Sources::default();
+    e.set_module_resolver(tracked_imports::RecordingResolver::new(dir,sources.clone()));
     let ast=e.compile(&src).map_err(|e|located(path,e))?;
     if !has_fn(&ast,"build_skin",0){return Err(located(path,"model must define fn build_skin()"));}
     let mut scope=Scope::new();
     e.run_ast_with_scope(&mut scope,&ast).map_err(|e|fmt_err(e,&src))?;
     let meta=read_meta(&scope).map_err(|e|located(path,e))?;
+    let kept=cache.and_then(|c|cache::Entry::new(c,path,dir,&src));
+    if let Some((skin,clips))=kept.as_ref().and_then(|k|k.read()){return Ok((skin,clips,meta));}
     let skin=e.call_fn::<Dynamic>(&mut scope,&ast,"build_skin",())
         .map_err(|e|fmt_err(e,&src))?.try_cast::<geomeshy_mesh::rig::Skin>()
         .ok_or_else(||located(path,"build_skin() must return a Skin"))?;
@@ -497,6 +508,7 @@ pub fn load_performance(path:&Path)->Result<(geomeshy_mesh::rig::Skin,Vec<geomes
             .ok_or_else(||located(path,"build_animations() must contain AnimationClip values")))
             .collect::<Result<Vec<_>,_>>()?
     }else{Vec::new()};
+    if let Some(k)=kept{k.write(&sources.borrow(),&skin,&clips);}
     Ok((skin,clips,meta))
 }
 
