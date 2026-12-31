@@ -390,7 +390,7 @@ pub fn to_json(s: &Signature) -> Value {
     json!({"signature": s.to_string(), "source": s.source, "line": s.line})
 }
 
-const CONVENTIONS: &str = "\
+pub(crate) const CONVENTIONS: &str = "\
 GeoMeshy script API (.rhai). Meters, Y up, front is +Z, degrees.
 Points: [x, y, z] or vec3(x, y, z). Colors: 0xRRGGBB or [r, g, b] from 0 to 1 (sRGB).
 A model defines fn build() returning a mesh (join([...])), an object, or a list of objects.

@@ -80,7 +80,7 @@ MCP: initialize, call tools/list and use the advertised schemas. All file argume
 | --- | --- | --- |
 | discover_tools | (query: string) | Read |
 | read_guide | (name: string): `character` before any character; also likeness, human, sewing, stage | Read |
-| api_reference | (query: string): exact signatures and options | Read |
+| api_reference | (query: string): exact signatures and options; empty lists categories, `*` everything | Read |
 | compare_reference | model against the pictures of its `const REFERENCE`: [likeness](likeness.md) | `--allow-build` |
 | preview_model | inline source or path; returns a PNG and the report, exports nothing | `--allow-build` |
 | build_model | path; writes GLB, OBJ, STL, HTML, PNG, JSON | `--allow-build` |

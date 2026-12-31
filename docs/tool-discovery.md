@@ -32,7 +32,8 @@ at compile time, including `reg!`, `register_fn`, and the existing static
 modules. It is not runtime reflection: dynamic registrations, properties,
 built-in Rhai functions, and Rust-only operations are not enumerated. Each
 result carries its `signatures`; read the linked example for constraints.
-`geomeshy api TEXT` and MCP `api_reference` print signatures alone.
+`geomeshy api TEXT` and MCP `api_reference` print signatures alone; a category
+id lists the whole category. A query shows at most 3 categories and 8 matches.
 
 ## Task-to-tool routing (works without a binary or MCP)
 
