@@ -1,15 +1,21 @@
 // What both fighters of the sheet share: body, face, locks of hair, sewn trousers, shoes, wraps.
-// Measures come from sheet.png: 0.00646 m per pixel, floor at row 346. See fighters.rhai.
+// The design comes from sheet.png, on longer legs and with a smaller head: about seven heads tall.
+// Heights of the trunk are written as on the sheet; UP is how much the longer legs lift them.
+export const UP = 0.09;
 export const SKIN = #{
     skin:   #{ color: 0xf3c69f, roughness: 0.6 },
     face:   #{ color: 0xf5caa4, roughness: 0.6, painted: true },
     paint:  #{ color: 0xffffff, roughness: 0.35, painted: true },
     glint:  #{ color: 0xffffff, glow: 0.4 },
+    gold:   #{ color: 0xd9a654, metallic: 0.7, roughness: 0.35 },
+    silver: #{ color: 0xb9c6dc, metallic: 0.7, roughness: 0.32 },
+    ember:  #{ color: 0xff7424, glow: 1.0 },
+    chillglow: #{ color: 0x5fd0ff, glow: 1.0 },
     hair:   #{ color: 0xffffff, roughness: 0.5 },
 };
-fn body(pose) { human(#{ height: 1.74, male: 1.0, muscle: 1.0, shoulders: 0.55, waist: -1.0, weight: -0.1, neck: 0.5, upper_arms: 1.0, hands: 1.5, fingers_width: 1.0, feet: 0.4, smooth: 60,
-    levels: #{ knee: 0.46, crotch: 0.80, waist: 1.03, bust: 1.21, shoulders: 1.345, neck: 1.405 }, trunk: [[0.94, 0.310, 0.215], [1.03, 0.280, 0.205], [1.10, 0.315, 0.220], [1.20, 0.385, 0.255]] } + pose) }
-export const BIG = 1.38; const CHIN = 1.420;
+fn body(pose) { human(#{ height: 1.83, male: 1.0, muscle: 0.85, shoulders: 0.45, waist: -1.0, weight: -0.3, neck: 0.3, upper_arms: 0.5, hands: -0.1, fingers_width: 0.1, feet: 0.0, smooth: 60,
+    levels: #{ knee: 0.51, crotch: 0.89, waist: 1.12, bust: 1.30, shoulders: 1.435, neck: 1.495 }, trunk: [[1.03, 0.296, 0.208], [1.12, 0.262, 0.195], [1.19, 0.300, 0.212], [1.29, 0.375, 0.248]] } + pose) }
+export const BIG = 1.22; const CHIN = 1.512;
 fn head_at(h) { vec3(0, global::CHIN + 0.112 * global::BIG, h.joint("neck_01").z + 0.045) }
 fn sized(part, name, at) { let o = object(name); o.add(part, #{ scale: global::BIG }); o.finish(#{ sharp_angle: 75 }); o.place(at); o }
 
@@ -93,7 +99,7 @@ fn mass_shell(o, m, ink, source) { let mid = vec3(m.mid); let src = normalize(ve
     o.grid(rows, "hair", #{ away: mid, colors: colors }); }
 // source: where this part of the hair grows from. start: how far along the way from the source to the tip the lock begins.
 fn lock(o, m, ink, source, tip, start, wide, layer, tone) {
-    let thick = if "sag" in m { 0.36 + 0.40 * smoothstep(0.10, 0.17, tip[1]) } else { 0.36 }; let mid = vec3(m.mid); tip = vec3(tip); let src = normalize(vec3(source) - mid); let b = normalize(tip - mid); let far = length(tip - mid); let a = between(src, b, start); let side = normalize(cross(a, b)); let n1 = 30; let path = [];
+    let thick = if "sag" in m { 0.24 + 0.14 * smoothstep(0.10, 0.17, tip[1]) } else { 0.26 }; let mid = vec3(m.mid); tip = vec3(tip); let src = normalize(vec3(source) - mid); let b = normalize(tip - mid); let far = length(tip - mid); let a = between(src, b, start); let side = normalize(cross(a, b)); let n1 = 30; let path = [];
     if "sag" in m {
         // Flame: nearly straight from its root to the tip, a little hollow so the tip flicks up; it slides over the mass where it would enter it.
         let root = mid + a * on_mass(m, a) * 0.90; let knee = lerp(root, tip, 0.55) - vec3(0, m.sag * length(tip - root), 0);
@@ -102,10 +108,13 @@ fn lock(o, m, ink, source, tip, start, wide, layer, tone) {
         for i in 0..=n1 { let t = i * 1.0 / n1; let d = normalize(between(a, b, 1.0 - (1.0 - t) ** 1.30)); let r = on_mass(m, d) * lerp(0.84, layer, smoothstep(0.0, 0.30, t)); path.push(mid + d * lerp(r, far, clamp((t - 0.18) / 0.82, 0.0, 1.0) ** 1.10)); }
     }
     let n = 40; let rows = []; let colors = [];
-    for i in 0..=n1 { let t = i * 1.0 / n1; let along = normalize(path[fmin(i + 1, n1).to_int()] - path[fmax(i - 1, 0).to_int()]); let high = cross(along, side); let w = wide * (0.35 + 0.65 * smoothstep(0.0, 0.34, t)) * (1.0 - clamp((t - 0.22) / 0.78, 0.0, 1.0) ** 1.25) + 0.0003; let row = [];
+    for i in 0..=n1 { let t = i * 1.0 / n1; let along = normalize(path[fmin(i + 1, n1).to_int()] - path[fmax(i - 1, 0).to_int()]); let high = cross(along, side); let w = wide * (0.42 + 0.44 * smoothstep(0.0, 0.40, t)) * (1.0 - clamp((t - 0.30) / 0.70, 0.0, 1.0) ** 1.35) + 0.0003; let row = [];
         for k in 0..n { let e = 2.0 * PI() * k / n; let c = cos(e); let q = sin(e); row.push(path[i] + side * (w * c) + high * (w * (if q > 0.0 { q ** 1.15 * thick } else { q * thick * 0.9 }) - 0.004 * smoothstep(0.25, 0.0, t)));
             // One light tone, one shade along an edge and on what hangs low; fine strands.
-            let base = mix(ink[1], ink[2], smoothstep(0.05, 0.45, t) * smoothstep(1.05, 0.75, t)); base = mix(base, ink[0], 0.80 * smoothstep(0.80, 0.97, abs(c)) + 0.45 * smoothstep(0.02, -0.09, path[i].y) * (1.0 - smoothstep(0.80, 0.97, abs(c)))); base = mix(base, ink[0], 0.35 * smoothstep(0.12, 0.0, t));
+            let base = mix(mix(ink[0], ink[1], 0.55), ink[1], smoothstep(0.02, 0.30, t)); base = mix(base, ink[2], 0.85 * smoothstep(0.30, 0.62, t));
+            // A hard band of shine across the lock, a shade along both edges, and the power of the fighter in the tip.
+            let up = fmax(q, 0.0); let band = 0.46 + 0.05 * c; base = mix(base, ink[3], 0.70 * smoothstep(0.060, 0.030, abs(t - band)) * smoothstep(0.60, 0.80, up));
+            base = mix(base, ink[4], smoothstep(0.62, 0.98, t)); base = mix(base, ink[0], 0.75 * smoothstep(0.78, 0.93, abs(c)) * smoothstep(1.0, 0.6, t) + 0.35 * smoothstep(0.02, -0.09, path[i].y) * smoothstep(0.93, 0.80, abs(c)));
             colors.push(shade(base, tone * (1.0 - 0.10 * (0.5 + 0.5 * cos(c * 9.0 + 1.0)) ** 2.0))); }
         rows.push(row); }
     o.rings(rows, "hair", #{ colors: colors });
@@ -114,7 +123,7 @@ fn lock(o, m, ink, source, tip, start, wide, layer, tone) {
 // ---------- Skin that shows ----------
 // The arms of the sheet are thicker than any body of `human`: biceps, triceps and forearm grow outward.
 fn bare(o, h, keep) { let arm = on_arm(h); let from = arm.from; let way = arm.way;
-    o.mesh(h.garment(keep, #{ gap: |p, region| { if !region.starts_with("arm") { return 0.0; } let t = dot(vec3(abs(p.x), p.y, p.z) - from, way); 0.017 * exp(-(((t - 0.30) / 0.13) ** 2.0)) + 0.009 * exp(-(((t - 0.62) / 0.12) ** 2.0)) + 0.006 * exp(-(((t - 0.08) / 0.10) ** 2.0)) }, thickness: 0, smooth: 4 }), "skin"); }
+    o.mesh(h.garment(keep, #{ gap: |p, region| { if !region.starts_with("arm") { return 0.0; } let t = dot(vec3(abs(p.x), p.y, p.z) - from, way); 0.011 * exp(-(((t - 0.30) / 0.13) ** 2.0)) + 0.006 * exp(-(((t - 0.62) / 0.12) ** 2.0)) + 0.006 * exp(-(((t - 0.08) / 0.10) ** 2.0)) }, thickness: 0, smooth: 4 }), "skin"); }
 fn neck(o, h, at, low_y, wide) { let z = h.joint("neck_01").z; let up = at.y - 0.050;
     o.grid(linspace(0, 1, 10).map(|t| { let k = smoothstep(0.0, 0.8, t); let flare = wide * (1.0 - smoothstep(0.0, 0.35, t)) ** 2.0; linspace(0, 360, 41).map(|d| { let a = radians(d); vec3(sin(a) * (lerp(0.070, 0.062, k) + flare), lerp(low_y - 0.020, up, t), lerp(z + 0.004, at.z - 0.036, k) + cos(a) * (lerp(0.070, 0.065, k) + flare * 0.4)) }) }), "skin", #{ away: [0, low_y + 0.05, at.z - 0.03] });
 }
@@ -123,20 +132,20 @@ fn on_arm(h) { let sh = h.rest_joint("upperarm_l"); let hand = h.rest_joint("han
 fn along(arm, p) { dot(vec3(abs(p.x), p.y, p.z) - arm.from, arm.way) }
 
 // ---------- Baggy trousers: sewn, much wider and longer than the leg, gathered at the cuff ----------
-const CUFF = 0.330;
+const CUFF = 0.385;
 fn side_name(s) { if s > 0 { "l" } else { "r" } }
 fn trousers(o, h, mat, tint) {
-    let t = sewing(h); let crotch = h.rest_cast([0, 0.4, 0.012], [0, 1, 0]).y; let waist = 0.880; let fork = crotch - 0.020; let split = 0.16;
+    let t = sewing(h); let crotch = h.rest_cast([0, 0.4, 0.012], [0, 1, 0]).y; let waist = 0.970; let fork = crotch - 0.020; let split = 0.16;
     for s in [-1, 1] { let k = if s > 0 { "_l" } else { "_r" };
         for q in [["front", 1], ["back", -1]] {
             let leg = |u, y| { let b = if q[1] > 0 { lerp(-90, 90, u) } else { lerp(270, 90, u) }; let p = h.rest_leg(side_name(s), b, y); vec3(s * fmax(s * p.x, 0.004), p.y, p.z) };
             let f = |u, v| { if v > split { return leg.call(u, lerp(fork, global::CUFF, (v - split) / (1.0 - split))); }
                 let y = lerp(waist, fork, v / split); let a = if q[1] > 0 { u * 90.0 } else { 180.0 - u * 90.0 }; let p = h.rest_trunk(s * a, fmax(y, crotch + 0.016)); lerp(vec3(p.x, y, p.z), leg.call(u, fork), smoothstep(crotch + 0.045, fork, y)) };
-            t.panel(q[0] + k, f, #{ grid: [15, 45], ease: [1.04, 1.36], lift: 0.03, taut: 1, room: |u, v| 0.008 + 0.070 * smoothstep(0.30, 0.80, v) * smoothstep(1.0, 0.90, v) * (0.80 + 0.20 * smoothstep(0.0, 0.35, if q[1] > 0 { u } else { u })) });
+            t.panel(q[0] + k, f, #{ grid: [15, 45], ease: [1.02, 1.10], lift: 0.02, taut: 3, room: |u, v| 0.008 + 0.040 * smoothstep(0.30, 0.80, v) * smoothstep(1.0, 0.90, v) * (0.80 + 0.20 * smoothstep(0.0, 0.35, if q[1] > 0 { u } else { u })) });
             t.pin(q[0] + k + ".top", #{}); t.pin(q[0] + k + ".bottom", #{}); }
         t.sew("front" + k + ".right", "back" + k + ".right"); t.sew("front" + k + ".left", [split, 1], "back" + k + ".left", [split, 1]); }
     for q in ["front", "back"] { t.sew(q + "_l.left", [0, split], q + "_r.left", [0, split]); }
-    let w = t.drape(#{ res: 0.015, sew: 50, settle: 110, bend: 0.12, gap: 0.012, friction: 0.5 });
+    let w = t.drape(#{ res: 0.015, sew: 50, settle: 80, bend: 0.55, gap: 0.010, friction: 0.5 });
     o.cloth(w, [], mat, #{ thickness: 0.003, color: |p, x, y, b| tint, lining: shade(tint, 0.92) }); w
 }
 
@@ -153,19 +162,28 @@ fn wrap(o, h, s, bone, from, to, turns, gap, mat, tint) { shell(o, h, s, bone, f
         for t in linspace(0, 1, 6) { rows.push(linspace(0, 360, 41).map(|a| { let q = h.skin_point(if bone == "arm" { h.rest_arm(s, a, lerp(a0, a1, t) + tilt * sin(radians(a + 40.0 * i))) } else { h.rest_leg(s, a, lerp(a0, a1, t) + tilt * sin(radians(a + 40.0 * i))) }); q.point + q.normal * (gap + 0.0045 * sin(PI() * (0.12 + 0.80 * t))) })); }
         o.sheet(rows, 0.002, mat, #{ away: (rows[2][0] + rows[2][20]) / 2.0, color: shade(tint, tone) }); }
 }
-// Sections from the heel to the toe: z, half width, top.
-const SOLE = [[-0.078, 0.022, 0.050], [-0.068, 0.042, 0.095], [-0.030, 0.052, 0.140], [0.010, 0.054, 0.138], [0.050, 0.056, 0.112], [0.095, 0.061, 0.086], [0.140, 0.058, 0.072], [0.178, 0.042, 0.056], [0.198, 0.018, 0.034]];
-fn shoe(o, h, s, turn, mat, tint, sole) {
-    let part = object("shoe"); let pts = catmull_rom(global::SOLE.map(|r| vec3(r[0], r[1], r[2])), 4);
-    for q in [[0, 0.0, 0.010, 0.0], [1, 0.005, 0.0, 0.020]] { let rows = pts.map(|p| { let lo = q[2]; let hi = if q[0] == 0 { p.z } else { q[3] }; let mid = (lo + hi) / 2.0; let tall = (hi - lo) / 2.0; linspace(0, 345, 24).map(|d| { let c = cos(radians(d)); let e = sin(radians(d)); let w = if e < 0.0 || q[0] == 1 { 0.45 } else { 0.90 }; vec3((p.y + q[1]) * sign(c) * abs(c) ** w, mid + tall * sign(e) * abs(e) ** w, p.x * (1.0 + q[1] * 5.0)) }) }); part.rings(rows, mat, #{ color: if q[0] == 0 { tint } else { sole } }); }
-    // Seam over the instep.
-    let arch = linspace(-75, 75, 15).map(|e| { let z = 0.082 + 0.012 * abs(sin(radians(e))); vec3(0.0605 * sin(radians(e)), 0.012 + 0.081 * abs(cos(radians(e))) ** 0.9, z) }); part.tube(arch, 0.0016, mat, #{ segs: 5, color: shade(tint, 0.45) });
-    let a = h.joint("foot_" + s); let k = if s == "l" { 1 } else { -1 }; o.add(part, #{ at: [a.x, 0, a.z], rot: [0, k * turn, 0], scale: 1.20 });
+// Boot foot: sections from the heel to the toe: z, half width, top. The sole, its welt and the toe cap are parts of their own.
+const SOLE = [[-0.066, 0.018, 0.060], [-0.058, 0.033, 0.105], [-0.026, 0.040, 0.142], [0.010, 0.040, 0.132], [0.050, 0.041, 0.098], [0.090, 0.046, 0.074], [0.130, 0.045, 0.062], [0.166, 0.033, 0.050], [0.190, 0.012, 0.032]];
+fn shoe(o, h, s, turn, look) {
+    let part = object("shoe"); let pts = catmull_rom(global::SOLE.map(|r| vec3(r[0], r[1], r[2])), 4); let lift = |z| 0.018 * smoothstep(0.050, -0.020, z) + 0.010 * smoothstep(0.13, 0.20, z);
+    let ring = |x, y0, y1, w, k| { let mid = (y0 + y1) / 2.0; let tall = (y1 - y0) / 2.0; linspace(0, 345, 24).map(|d| { let c = cos(radians(d)); let e = sin(radians(d)); let p = if e < 0.0 { 0.45 } else { k }; vec3(w * sign(c) * abs(c) ** p, mid + tall * sign(e) * abs(e) ** p, x) }) };
+    let colors = []; part.rings(pts.map(|p| { for q in 0..24 { colors.push(shade(look.boot, if p.x > 0.118 { 0.62 } else { 1.0 })); } ring.call(p.x, 0.014 + lift.call(p.x), p.z, p.y, 0.90) }), "boot", #{ colors: colors });
+    part.rings(pts.map(|p| ring.call(p.x * 1.03 + 0.001, if p.x < 0.005 { 0.0 } else { fmax(0.0, lift.call(p.x) - 0.004) }, 0.018 + lift.call(p.x), p.y + 0.005, 0.45)), "boot", #{ color: look.sole });
+    for q in [-1, 1] { part.tube(pts.map(|p| vec3(q * (p.y + 0.0055), 0.020 + lift.call(p.x), p.x * 1.03)), 0.0024, look.trim, #{ segs: 6 }); }
+    // Seam of the toe cap and a strap over the instep.
+    let cap = linspace(-88, 88, 15).map(|e| vec3(0.0465 * sin(radians(e)), 0.020 + 0.047 * abs(cos(radians(e))) ** 0.9, 0.118)); part.tube(cap, 0.0020, look.trim, #{ segs: 5 });
+    let arch = linspace(-80, 80, 15); part.strap(arch.map(|e| vec3(0.0435 * sin(radians(e)), 0.030 + 0.080 * abs(cos(radians(e))) ** 0.9, 0.050)), arch.map(|e| vec3(sin(radians(e)), cos(radians(e)), 0.35)), 0.024, 0.005, "boot", #{ color: look.sole });
+    part.plate([[0, 0.018], [0.012, 0], [0, -0.018], [-0.012, 0]], 0.006, look.trim, #{ bevel: 0.0015, at: [0, 0.114, 0.056], rot: [-62, 0, 0] });
+    let a = h.joint("foot_" + s); let k = if s == "l" { 1 } else { -1 }; o.add(part, #{ at: [a.x, 0, a.z], rot: [0, k * turn, 0], scale: 1.12 });
 }
+// Line of trim on a seam of the trousers.
+fn pipe(o, w, edge, r, mat) { let e = w.edge(edge, 0.004); o.tube(smooth_path(e.points, 4), r, mat, #{ segs: 6 }); }
+// Cut stone in a frame.
+fn gem(o, at, normal, w, tall, frame, stone) { let g = object("gem"); g.plate([[0, tall], [w, 0], [0, -tall], [-w, 0]], 0.008, frame, #{ bevel: 0.002 }); g.plate([[0, tall * 0.62], [w * 0.62, 0], [0, -tall * 0.62], [-w * 0.62, 0]], 0.013, stone, #{ bevel: 0.002 }); o.add(g, #{ at: at, rot: facing([0, 1, 0], normal) }); }
 
 // ---------- Waist ----------
 // Cloth that stands off the hips as an ellipse. a: 0 front, 90 left. y: height.
-fn around(h, a, y, out) { let r = radians(a); let t = clamp((1.03 - y) / 0.28, -0.2, 1.1); let c = h.joint("spine_01") + vec3(0, 0, 0.038); let w = lerp(0.148, 0.232, t) + out; let d = lerp(0.138, 0.172, smoothstep(0.0, 0.55, t)) + out; vec3(c.x + sin(r) * w, y, c.z + 0.006 + cos(r) * d) }
+fn around(h, a, y, out) { let r = radians(a); let t = clamp((1.03 - y) / 0.28, -0.2, 1.1); let c = h.joint("spine_01") + vec3(0, 0, 0.038); let w = lerp(0.148, 0.238, t) + out; let d = lerp(0.138, 0.200, smoothstep(0.0, 0.70, t)) + out; vec3(c.x + sin(r) * w, y + global::UP, c.z + 0.006 + cos(r) * d) }
 // Sash of three folds around the waist.
 fn sash(o, h, lo, hi, mat, tint, out) {
     for i in 0..3 { let y0 = lerp(lo, hi, i / 3.0) - 0.004; let y1 = lerp(lo, hi, (i + 1) / 3.0) + 0.004; let k = out + 0.004 * ((i * 2) % 3);
@@ -176,7 +194,7 @@ fn ribbon(o, path, wide, mat, tint, fold) { let p = catmull_rom(path.map(|q| vec
     let rows = []; for i in 0..=n { let t = i * 1.0 / n; let w = lerp(wide[0], wide[1], t); let d = normalize(p[fmin(i + 1, n).to_int()] - p[fmax(i - 1, 0).to_int()]); let side = normalize(cross(d, vec3(0, 0, 1))); rows.push(linspace(-1, 1, 9).map(|e| p[i] + side * (w * e) + vec3(0, if i == n { 0.030 * (e + 1.0) * 0.5 } else { 0.0 }, fold * sin(e * 4.0 + t * 5.0) * smoothstep(0.0, 0.5, t) + 0.004 * cos(e * 3.0)))); }
     o.sheet(rows, 0.003, mat, #{ along: [0, 0, 1], color: tint }); }
 // Points on the front or back of the trunk, by x and y as drawn.
-fn cast(h, x, y, side, lift) { let q = (); for k in 0..12 { try { q = h.skin_cast([x * (1.0 - 0.04 * k), y, side], [0, 0, -side]); } catch { q = (); } if q != () { break; } } q.point + q.normal * lift }
+fn cast(h, x, y, side, lift) { let q = (); for k in 0..12 { try { q = h.skin_cast([x * (1.0 - 0.04 * k), y + global::UP, side], [0, 0, -side]); } catch { q = (); } if q != () { break; } } q.point + q.normal * lift }
 fn band(o, h, center, normal, wide, gap, thick, mat) { let s = h.section(center, normal, 64); o.strap(s.points, s.normals, wide, thick, mat, #{ gap: gap, closed: true }); #{ points: s.points.map(|p| p), normals: s.normals } }
 fn rim(o, h, center, normal, gap, r, mat) { let s = h.section(center, normal, 72); let p = []; for i in 0..72 { p.push(s.points[i] + s.normals[i] * gap); } p.push(p[0]); o.tube(p, r, mat, #{ segs: 8 }); }
 // Chains that let the hair swing.

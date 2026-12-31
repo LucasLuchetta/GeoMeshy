@@ -28,7 +28,7 @@ fn mo_foot(at, steps, t) { let z = at; let y = 0.0; let pitch = 0.0; for s in st
 fn mo_play(q, t) {
     let get = |name, at, firm| if name in q { mo_num(q[name], at, firm) } else { 0.0 };
     let side = q.side; let d = get.call("path", t, true); let high = get.call("high", t, true); let tilt = get.call("tilt", t, true); let hip = get.call("hip", t, false); let air = clamp(get.call("air", t, true), 0.0, 1.0); let go_ = clamp(get.call("run", t, true), 0.0, 1.0);
-    let m = b::actor(t, q.from, if side > 0 { 0 } else { 180 }); m.wind = vec3(0.6, 0.5, 0.0); let breath = sin(t * 2.4 + q.from); let a = radians(tilt); let H = 0.95;
+    let m = b::actor(t, q.from, if side > 0 { 0 } else { 180 }); m.wind = vec3(0.6, 0.5, 0.0); let breath = sin(t * 2.4 + q.from); let a = radians(tilt); let H = 1.04;
     let stride = 2.6; let ph = d / stride; ph = ph - floor(ph); let two = ph * 6.2832;
     // Turns around the hips.
     let fwd = d - H * sin(a); m.move.root = vec3(0, high + H * (1.0 - cos(a)), q.from + side * fwd); if "x" in q { m.move.root.x = get.call("x", t, true); } m.turn.root = [tilt, if side > 0 { 0.0 } else { 180.0 }, 0.0];
@@ -55,7 +55,7 @@ fn mo_play(q, t) {
 fn mo_fall(q, at, way, high) {
     let d = mo_num(q.path, at, true); let add = |l, extra| l.filter(|k| k[0] <= at) + extra;
     q.path = add.call(q.path, [[at + 0.02, d], [at + 0.38, d - way * 0.62], [at + 0.66, d - way * 0.90], [at + 1.05, d - way]]);
-    q.high = [[at, 0.0], [at + 0.10, high * 0.55], [at + 0.24, high], [at + 0.40, high * 0.45 - 0.12], [at + 0.60, -0.81], [at + 0.70, -0.76], [at + 0.84, -0.82], [at + 1.2, -0.82]];
+    q.high = [[at, 0.0], [at + 0.10, high * 0.55], [at + 0.24, high], [at + 0.40, high * 0.45 - 0.13], [at + 0.60, -0.89], [at + 0.70, -0.84], [at + 0.84, -0.90], [at + 1.2, -0.90]];
     q.tilt = [[at, 0.0], [at + 0.24, -32.0], [at + 0.44, -68.0], [at + 0.64, -90.0], [at + 1.0, -90.0]]; q.air = [[at, 0.0], [at + 0.16, 1.0]];
     q.legs = [[at, [0.0, 0.27, 0.0, 0.0, -0.25, 0.0]], [at + 0.22, [0.10, 0.50, -5.0, 0.04, 0.22, 20.0]], [at + 0.48, [0.24, 0.52, 10.0, 0.16, 0.38, 20.0]], [at + 0.78, [0.10, 0.12, 24.0, 0.28, 0.10, 10.0]], [at + 1.15, [0.02, -0.02, 26.0, 0.30, -0.04, 4.0]]];
     q.bend = add.call(q.bend, [[at + 0.12, 34.0], [at + 0.42, 26.0], [at + 0.72, 4.0], [at + 1.1, 0.0]]); q.twist = add.call(q.twist, [[at + 0.35, 0.0], [at + 1.0, 4.0]]); q.hip = add.call(q.hip, [[at + 0.3, 0.0], [at + 1.0, 0.0]]);
