@@ -25,10 +25,12 @@ fn props() {
     for k in 0..PLANKS() { l.push(t_plank(k)); } l
 }
 fn build() { arena::place() + props() }
-fn build_skin() {
-    let pair = b::fighters(); let still = #{}; for n in arena::PLACES() { still[n] = "root"; } let free = #{}; for n in T_NAMES() { free[n] = [0, 0, 0]; }
-    pair + [human(#{ height: 1.7 }).puppet(arena::place() + props(), #{ materials: global::MATERIALS, hold: still, free: free, shapes: #{ cage: [cage(1.0)], shock: [b::wave_ring(6.0)], flash: [b::ball("flash", 3.0, "core", 26)] } })]
+// What the takes throw and break; with the clearing too, or alone.
+fn take_props(with_place) {
+    let set = if with_place { arena::place() } else { [] }; let still = #{}; if with_place { for n in arena::PLACES() { still[n] = "root"; } } let free = #{}; for n in T_NAMES() { free[n] = [0, 0, 0]; }
+    human(#{ height: 1.7 }).puppet(set + props(), #{ materials: global::MATERIALS, hold: still, free: free, shapes: #{ cage: [cage(1.0)], shock: [b::wave_ring(6.0)], flash: [b::ball("flash", 3.0, "core", 26)] } })
 }
+fn build_skin() { b::fighters() + [take_props(true)] }
 
 // ---------- Acting ----------
 fn SM(a, z, t) { smoothstep(a, z, t) }

@@ -107,4 +107,4 @@ fn fire_chains(p) { let h = p.human; let z = f::around(h, 0, 1.03, 0.036).z; let
 // The bones each piece may follow.
 fn fire_on() { #{ shirt: f::TRUNK, armor: ["pelvis", "spine"], guards: ["clavicle", "upperarm"], sash: ["pelvis", "spine_01"], legs: f::LEGS, wraps: ["lowerarm", "hand"] } }
 fn person() { fire_person(global::POSE) }
-fn build() { fire_person(POSE).objects }
+fn build() { fire_person(global::POSE).objects }

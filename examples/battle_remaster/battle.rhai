@@ -88,12 +88,13 @@ fn fighters() {
     let hot = b.human.puppet(b.objects + [torch("torch_l", l, 0.02), torch("torch_r", r, 0.02), aura(b.human, 0.02)], #{ materials: global::MATERIALS, hold: #{ head: "head", torch_l: "hand_l", torch_r: "hand_r", aura: "spine_02" }, on: fire::fire_on(), loose: fire::fire_chains(b), shapes: b.faces + #{ torch: [torch("torch_l", l, 1.0), torch("torch_r", r, 1.0)], aura: [aura(b.human, 1.0)] } });
     [cold, hot]
 }
-fn build_skin() {
-    let pair = fighters();
+// The place and all the magic, as a third actor.
+fn scenery() {
     let still = #{}; for n in arena::PLACES() { still[n] = "root"; } let free = #{}; for n in NAMES() { free[n] = [0, 0, 0]; }
     let world = human(#{ height: 1.7 }).puppet(arena::place() + cast_list(), #{ materials: global::MATERIALS, hold: still, free: free, shapes: #{ wall: [ice_wall("wall", 3, 1, 1.0)], fire_wide: [beam("ray_fire", 1.0, 0.2, "core", "heat")], fire_long: [beam("ray_fire", 0.03, LEN(), "core", "heat")], ice_wide: [beam("ray_ice", 1.0, 0.2, "chill", "cold")], ice_long: [beam("ray_ice", 0.03, LEN(), "chill", "cold")], shock: [wave_ring(6.0)], flash: [ball("flash", 3.0, "core", 26)], knot: [ball("knot", 1.0, "chill", 30)] } });
-    [pair[0], pair[1], world]
+    world
 }
+fn build_skin() { fighters() + [scenery()] }
 
 // ---------- Acting ----------
 fn HIDE() { vec3(0, -9, 0) }

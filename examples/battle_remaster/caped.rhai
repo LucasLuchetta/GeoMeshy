@@ -95,4 +95,4 @@ fn cape_chains(p) { let n = -1; p.lines.map(|l| { n += 1; #{ name: "cape_" + n, 
 // The skeleton is bound with open hands: in a closed fist fingers and palm touch, and would share bones.
 const BIND = POSE + #{ hand_l: #{ fingers: [0.10, -0.97, 0.12], palm: [-0.95, -0.05, 0.1], curl: 0.15, spread: 0.3 }, hand_r: #{ fingers: [-0.10, -0.97, 0.12], palm: [0.95, -0.05, 0.1], curl: 0.15, spread: 0.3 } };
 fn person() { ice_person(global::BIND) }
-fn build() { ice_person(POSE).objects }
+fn build() { ice_person(global::POSE).objects }
