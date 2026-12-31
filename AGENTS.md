@@ -1,6 +1,6 @@
 # GeoMeshy — agent entry point
 
-GeoMeshy is a local, code-driven toolkit that helps AI agents make better 3D. The Rust workspace is the geometry engine, and every model, characters included, is generated procedurally from code. Choose the smallest suitable workflow, not a new engine.
+GeoMeshy is a local, code-driven toolkit for AI agents to generate 3D faster and procedurally. The Rust workspace is the geometry engine, and every model, characters included, is generated procedurally from code. Choose the smallest suitable workflow, not a new engine.
 
 ## Asked for a character, or for anything from a reference picture?
 
