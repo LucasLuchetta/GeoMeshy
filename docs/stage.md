@@ -83,6 +83,9 @@ const FILM = #{ fps: 24, shots: [
 `stage` is laid over `STAGE` for this shot, and its numbers travel to those of `end`: camera, lamps, the
 reach of the cracks. `at` and `speed` read the clip; `ease: true` starts and stops gently.
 
+- `shutter: 180` next to `fps` blurs what moves, as a film camera does; 0, the default, is sharp and 360 is the most.
+  Each frame is then drawn `moments` times, 8 by default, and takes that much longer. Fast motion may need 16, or copies show.
+  Draft with `--shutter 0`; `--shutter 180` tries it without touching the script. The blur never crosses a cut.
 - Check stills first: `--at 0.5,2,3.5 --size 360x640 --ss 1`. Then the whole film at that size.
 - A folder as output gets PNG frames, `--from` and `--to` a part. MP4 needs `ffmpeg`.
 - A frame of 1080x1920 takes about 3.5 GB. `--jobs 1` draws one at a time when memory is short.
@@ -92,6 +95,6 @@ reach of the cracks. `at` and `speed` read the clip; `ease: true` starts and sto
 ## Limits
 
 - Lamps cast no shadows, and the floor mirrors only what is above it, once.
-- The film has no sound and no motion blur.
+- The film has no sound.
 - Fire casts no shadow, and fog does not dim it.
 - Library textures are not read. The floor is always flat.

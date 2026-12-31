@@ -314,11 +314,14 @@ struct Panel {
     reference: Image,
     figure: Vec<bool>,
     model: Image,
+    /// The model in one gray material: relief and planes without colors.
+    clay: Image,
     seen: Seen,
 }
 
 struct Scene<'a> {
     mesh: &'a Mesh,
+    clay: Mesh,
     style: Style,
 }
 
@@ -355,15 +358,16 @@ impl Panel {
         }
         let middle = d.at(0.5 * (region[0] + region[2]), 0.5 * (region[1] + region[3]), 0.0);
         let half = 0.5 * h as f64 / zoom * d.scale;
-        let model = render(s.mesh, &RenderOptions {
+        let shot = |mesh: &Mesh, style| render(mesh, &RenderOptions {
             view: (d.yaw, d.pitch),
             size: (w, h),
             frame: Some((middle, half)),
-            style: s.style,
+            style,
             bg: Some([1.0; 3]),
             line: 1.0,
             ..Default::default()
         });
+        let (model, clay) = (shot(s.mesh, s.style), shot(&s.clay, Style::Studio));
         // The same projection as the renderer, so silhouette and picture agree.
         let (r, (sp, cp)) = (d.right(), d.pitch.to_radians().sin_cos());
         let toward = Vec3::new(d.yaw.to_radians().sin(), 0.0, d.yaw.to_radians().cos());
@@ -372,7 +376,7 @@ impl Panel {
             let q = p - middle;
             (w as f64 / 2.0 + q.dot(r) * k, h as f64 / 2.0 - (q.y * cp + q.dot(toward) * sp) * k)
         });
-        Panel { corner: (region[0], region[1]), zoom, w, h, reference, figure, model, seen }
+        Panel { corner: (region[0], region[1]), zoom, w, h, reference, figure, model, clay, seen }
     }
     fn drawn(&self, i: usize) -> bool {
         self.seen.layer[i] != u16::MAX
@@ -455,6 +459,22 @@ impl Panel {
     fn row_of_four(&self, other: &[bool]) -> [Image; 4] {
         [self.reference.clone(), self.model.clone(), self.both(), self.silhouettes(other)]
     }
+    /// The reference without its colors, the clay, and the clay with the edge of the reference in
+    /// pink: what is still wrong here is shape.
+    fn row_of_clay(&self) -> [Image; 3] {
+        let mut gray = self.reference.clone();
+        for c in &mut gray.px {
+            *c = [c[0] * 0.299 + c[1] * 0.587 + c[2] * 0.114; 3];
+        }
+        let mut edged = self.clay.clone();
+        for i in (0..self.w * self.h).filter(|&i| self.figure[i]) {
+            let x = i % self.w;
+            if (x > 0 && !self.figure[i - 1]) || (x + 1 < self.w && !self.figure[i + 1]) || (i >= self.w && !self.figure[i - self.w]) || (i + self.w < self.w * self.h && !self.figure[i + self.w]) {
+                edged.px[i] = [0.92, 0.0, 0.62];
+            }
+        }
+        [gray, self.clay.clone(), edged]
+    }
     /// Scale around the feet and move to the right (meters) of the whole model that overlap best,
     /// and that overlap: tells a wrong calibration from wrong proportions.
     fn best_fit(&self, d: &Drawing) -> (f64, f64, f64) {
@@ -505,6 +525,12 @@ fn frame(im: &mut Image, a: (f64, f64), b: (f64, f64), color: [f64; 3]) {
     for (p, q) in [(a, (b.0, a.1)), ((b.0, a.1), b), (b, (a.0, b.1)), ((a.0, b.1), a)] {
         im.line(p, q, color, 2.0);
     }
+}
+/// Whether two colors differ in hue, which only a material can, or mostly in how light they are.
+fn cause(a: [f64; 3], b: [f64; 3]) -> &'static str {
+    let (la, lb) = ((a[0] + a[1] + a[2]) / 3.0, (b[0] + b[1] + b[2]) / 3.0);
+    let hue = (0..3).map(|c| ((a[c] - la) - (b[c] - lb)).powi(2)).sum::<f64>().sqrt();
+    if hue > 0.6 * 3f64.sqrt() * (la - lb).abs() { "another hue: material or part" } else { "lighter or darker: compare the clay, it may be shape or shadow" }
 }
 fn hex(c: [f64; 3]) -> String {
     c.iter().map(|x| format!("{:02x}", (x.clamp(0.0, 1.0) * 255.0).round() as u8)).collect()
@@ -586,7 +612,11 @@ pub fn compare(mesh: &Mesh, style: Style, reference: &Value, find: &dyn Fn(&str)
             }
         }
     }
-    let scene = Scene { mesh: &mesh, style };
+    let mut clay = mesh.clone();
+    clay.c.iter_mut().for_each(|c| *c = [0.72; 3]);
+    clay.glow.clear();
+    clay.painted.clear();
+    let scene = Scene { mesh: &mesh, clay, style };
     std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
     let save = |im: &Image, name: &str| -> Result<String> {
         let p = out.join(name);
@@ -691,7 +721,7 @@ pub fn compare(mesh: &Mesh, style: Style, reference: &Value, find: &dyn Fn(&str)
         let small = (size / 2).max(8);
         let inside: Vec<_> = windows(&p, other.clone(), small, 0.02).into_iter().map(|w| {
             let (mx, my) = p.meters(d, w.middle.0, w.middle.1);
-            (w.corner, json!({ "at": [round(mx, 3), round(my, 3)], "reference": hex(w.colors.0), "model": hex(w.colors.1), "area_cm2": round(w.area / (zoom * zoom) * d.scale * d.scale * 1e4, 1), "part": w.parts.first() }))
+            (w.corner, json!({ "at": [round(mx, 3), round(my, 3)], "reference": hex(w.colors.0), "model": hex(w.colors.1), "cause": cause(w.colors.0, w.colors.1), "area_cm2": round(w.area / (zoom * zoom) * d.scale * d.scale * 1e4, 1), "part": w.parts.first() }))
         }).collect();
 
         // Average color of the same places.
@@ -775,6 +805,14 @@ pub fn compare(mesh: &Mesh, style: Style, reference: &Value, find: &dyn Fn(&str)
         }
         let file = save(&sheet, &format!("{}.png", v.name.replace([',', ' '], "_")))?;
 
+        let mut sheet = Image::new(3 * p.w + 4 * GAP, HEAD + p.h + GAP, [1.0; 3]);
+        for (k, (im, title)) in p.row_of_clay().iter().zip(["reference in gray", "clay", "clay, reference edge in pink"]).enumerate() {
+            let x0 = GAP + k * (p.w + GAP);
+            sheet.paste(im, x0 as i64, HEAD as i64);
+            sheet.text(x0 as f64, 8.0, title, INK, 15.0, "la");
+        }
+        let clay = save(&sheet, &format!("{}_clay.png", v.name.replace([',', ' '], "_")))?;
+
         let mut zooms: Vec<(String, [f64; 3])> = r.details.iter().filter(|x| x.1 == v.name).map(|x| (x.0.clone(), x.2)).collect();
         zooms.extend(spots.iter().enumerate().map(|(n, ((x, y), _))| {
             let k = size as f64 / 2.0;
@@ -789,6 +827,7 @@ pub fn compare(mesh: &Mesh, style: Style, reference: &Value, find: &dyn Fn(&str)
         reports.push(json!({
             "view": v.name,
             "picture": file,
+            "clay": clay,
             "overlap": round(common / either, 3),
             "missing": round(count(&|a, b| a && !b) / count(&|a, _| a).max(1.0), 3),
             "extra": round(count(&|a, b| b && !a) / count(&|_, b| b).max(1.0), 3),
@@ -804,11 +843,11 @@ pub fn compare(mesh: &Mesh, style: Style, reference: &Value, find: &dyn Fn(&str)
     }
     let mut details = Vec::new();
     for (n, part) in closeups.chunks(4).enumerate() {
-        let mut sheet = Image::new(4 * 400 + 5 * GAP, part.len() * (400 + HEAD) + GAP, [1.0; 3]);
+        let mut sheet = Image::new(5 * 400 + 6 * GAP, part.len() * (400 + HEAD) + GAP, [1.0; 3]);
         for (k, (name, p, other)) in part.iter().enumerate() {
             let y0 = k * (400 + HEAD);
-            sheet.text(GAP as f64, y0 as f64 + 8.0, &format!("{name}: reference, model, both, silhouettes"), INK, 15.0, "la");
-            for (j, im) in p.row_of_four(other).iter().enumerate() {
+            sheet.text(GAP as f64, y0 as f64 + 8.0, &format!("{name}: reference, model, both, silhouettes, clay"), INK, 15.0, "la");
+            for (j, im) in p.row_of_four(other).iter().chain([&p.clay]).enumerate() {
                 sheet.paste(im, (GAP + j * (400 + GAP)) as i64, (y0 + HEAD) as i64);
             }
         }
@@ -883,6 +922,11 @@ mod tests {
         assert!((arm["reference"][1].as_f64().unwrap() - 0.5).abs() < 0.01 && (arm["model"][1].as_f64().unwrap() - 0.2).abs() < 0.01);
         assert_eq!(v["colors"][0]["part"], "post");
         assert!(dir.join("out/front.png").exists() && dir.join("out/details_1.png").exists());
+        // The clay has the shape of the model and none of its color.
+        let clay = Image::load(&dir.join("out/front_clay.png")).unwrap();
+        assert!(clay.px.iter().all(|c| (c[0] - c[1]).abs() < 0.04 || c[0] - c[1] > 0.3), "gray or the pink edge");
+        assert!(v["inside"][0]["cause"].as_str().unwrap().contains("hue"), "{v}");
+        assert!(cause([0.8, 0.6, 0.4], [0.5, 0.38, 0.25]).contains("clay") && cause([0.8, 0.2, 0.2], [0.2, 0.2, 0.8]).contains("hue"));
         // Inside the post the color is another one.
         assert!(v["inside"].as_array().unwrap().iter().all(|i| i["reference"].as_str().unwrap().starts_with("cc3") && i["part"] == "post") && v["inside"][0]["area_cm2"].as_f64().unwrap() > 20.0, "{v}");
         let red = prims::box_(0.4, 2.0, 0.4, [0.8, 0.2, 0.2]).move_by(0.0, 1.0, 0.0).named("post");

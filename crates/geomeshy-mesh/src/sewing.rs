@@ -5,6 +5,7 @@
 //! in space. [`Sewing::panel`] drafts that outline from the body itself: it flattens a
 //! lattice of body points while keeping its lengths, so neighbouring panels fit each other.
 use std::collections::{BTreeMap, HashMap};
+use std::sync::Arc;
 
 use crate::{spatial::Bvh, Mesh, Vec3};
 
@@ -196,8 +197,8 @@ pub struct Sewing {
     pieces: Vec<Piece>,
     seams: Vec<(Span, Span)>,
     pins: Vec<Pin>,
-    body: solve::Collider,
-    over: Vec<solve::Collider>,
+    body: Arc<solve::Collider>,
+    over: Vec<(Draped, Arc<solve::Collider>)>,
 }
 
 fn finite(p: Vec3) -> bool {
@@ -211,7 +212,7 @@ impl Sewing {
             pieces: Vec::new(),
             seams: Vec::new(),
             pins: Vec::new(),
-            body: solve::Collider::new(body, f64::MAX)?,
+            body: Arc::new(solve::Collider::new(body, f64::MAX)?),
             over: Vec::new(),
         })
     }
@@ -219,7 +220,7 @@ impl Sewing {
     /// Clothes already draped that these ones go over.
     pub fn wear_over(&mut self, worn: &Draped) -> Result<()> {
         // A sheet has no inside: only push out what is just behind it.
-        self.over.push(solve::Collider::new(&worn.surface(), 0.02)?);
+        self.over.push((worn.clone(), Arc::new(solve::Collider::new(&worn.surface(), 0.02)?)));
         Ok(())
     }
 
@@ -424,8 +425,11 @@ impl Sewing {
                 pins.insert(i, (at, p.release));
             }
         }
-        let colliders: Vec<_> = std::iter::once(&self.body).chain(&self.over).collect();
-        solve::run(cloth, &seams, &pins, &colliders, o)
+        let made = wear::Made { body: self.body.clone(), over: self.over.clone(), pins, options: o.clone() };
+        let all = 0..cloth.flat.len();
+        let rest = solve::run(&cloth, &seams, &made.pins, &solids(&made, &[], all.clone()), &[], 0.0, o)?;
+        let quality = rest.quality(all, &seams);
+        Ok(Draped::new(cloth, rest.p, rest.root, quality, made))
     }
 
     #[allow(clippy::type_complexity)]
@@ -551,6 +555,111 @@ impl Sewing {
         }
         Ok((cloth, pairs, spans))
     }
+}
+
+/// What stops the points of clothes, except layers that move with them.
+fn solids<'a>(made: &'a wear::Made, moving: &[Draped], stops: std::ops::Range<usize>) -> Vec<solve::Solid<'a>> {
+    let gap = made.options.gap;
+    // Over other clothes the distance counts from their surface.
+    let over = made.over.iter().filter(|w| !moving.iter().any(|m| m.is(&w.0))).map(|w| (&*w.1, gap.min(0.004)));
+    std::iter::once((&*made.body, gap)).chain(over).map(|(surface, gap)| solve::Solid { surface, gap, stops: stops.clone() }).collect()
+}
+
+/// Whether two layers still cut each other.
+fn crossed(all: &wear::Cloth, rest: &solve::Rest, layers: &[solve::Layer]) -> Result<bool> {
+    let sheets: Vec<Mesh> = layers
+        .iter()
+        .map(|l| {
+            let f = all.faces.iter().filter(|t| l.points.contains(&t[0])).map(|t| t.map(|i| (rest.root[i] - l.points.start) as u32));
+            Mesh::new(rest.p[l.points.clone()].to_vec(), f.filter(|t| t[0] != t[1] && t[1] != t[2] && t[2] != t[0]).collect(), [1.0; 3])
+        })
+        .collect();
+    for (i, a) in sheets.iter().enumerate() {
+        for b in &sheets[i + 1..] {
+            if a.crossings(b)? > 0 {
+                return Ok(true);
+            }
+        }
+    }
+    Ok(false)
+}
+
+#[derive(Clone, Debug)]
+pub struct LayerOptions {
+    /// Steps of 1/60 s together.
+    pub settle: usize,
+    pub substeps: usize,
+    /// Distance between two layers, meters.
+    pub gap: f64,
+}
+impl Default for LayerOptions {
+    fn default() -> Self {
+        LayerOptions { settle: 60, substeps: 10, gap: 0.004 }
+    }
+}
+
+/// Let finished clothes hang together, inner first: each pushes the other, so a coat presses the
+/// skirt below it and rests on it. Every one keeps its own body, pins and drape options.
+pub fn drape_layers(worn: &[Draped], o: &LayerOptions) -> Result<Vec<Draped>> {
+    if !(2..=8).contains(&worn.len()) || worn.iter().enumerate().any(|(i, a)| worn[..i].iter().any(|b| a.is(b))) {
+        return Err("drape_layers: give 2 to 8 different draped clothes, inner first".into());
+    }
+    if !(1..=2000).contains(&o.settle) || !(1..=60).contains(&o.substeps) || !(0.0005..=0.02).contains(&o.gap) {
+        return Err("drape_layers: settle 1 to 2000, substeps 1 to 60 and gap 0.0005 to 0.02 expected".into());
+    }
+    let mut all = wear::Cloth::default();
+    let (mut seams, mut pins, mut layers, mut still) = (Vec::new(), BTreeMap::new(), Vec::new(), Vec::new());
+    for w in worn {
+        let (from, piece, d) = (all.flat.len(), all.pieces.len(), &w.made.options);
+        all.flat.extend(&w.cloth.flat);
+        all.start.extend(&w.p);
+        all.home.extend(&w.cloth.home);
+        all.owner.extend(w.cloth.owner.iter().map(|i| i + piece));
+        all.piece.extend(w.cloth.piece.iter().map(|i| i + piece));
+        all.faces.extend(w.cloth.faces.iter().map(|t| t.map(|i| i + from)));
+        // Weight and stiffness of each drape go into its pieces.
+        all.pieces.extend(w.cloth.pieces.iter().map(|p| Piece { stiff: p.stiff * d.bend, pull: p.pull + Vec3::new(0.0, -d.gravity, 0.0), ..p.clone() }));
+        seams.extend(w.root.iter().enumerate().filter(|(i, r)| i != *r).map(|(i, r)| (i + from, r + from)));
+        pins.extend(w.made.pins.iter().filter(|p| !p.1 .1).map(|(i, p)| (i + from, *p)));
+        let points = from..all.flat.len();
+        still.extend(solids(&w.made, worn, points.clone()));
+        layers.push(solve::Layer { points, friction: d.friction });
+    }
+    if all.flat.len() > 60_000 {
+        return Err("drape_layers: more than 60 000 cloth points; raise res".into());
+    }
+    let options = DrapeOptions {
+        sew: 0,
+        settle: o.settle,
+        substeps: o.substeps,
+        gravity: 0.0,
+        bend: 1.0,
+        fold: worn.iter().any(|w| w.made.options.fold),
+        res: worn.iter().map(|w| w.made.options.res).fold(f64::MAX, f64::min),
+        ..Default::default()
+    };
+    let mut rest = solve::run(&all, &seams, &pins, &still, &layers, o.gap, &options)?;
+    // Contacts hold points, so two edges can still cross: short extra rounds until none does.
+    let few = DrapeOptions { settle: 5, ..options };
+    for _ in 0..8 {
+        if !crossed(&all, &rest, &layers)? {
+            break;
+        }
+        all.start = rest.p;
+        rest = solve::run(&all, &seams, &pins, &still, &layers, o.gap, &few)?;
+    }
+    let mut out: Vec<Draped> = Vec::new();
+    for (w, l) in worn.iter().zip(&layers) {
+        let part = l.points.clone();
+        let root = rest.root[part.clone()].iter().map(|r| r - part.start).collect();
+        // Clothes made over these later find the layers where they are now.
+        let over = w.made.over.iter().map(|(d, c)| match worn.iter().position(|x| x.is(d)).and_then(|i| out.get(i)) {
+            Some(moved) => Ok((moved.clone(), Arc::new(solve::Collider::new(&moved.surface(), 0.02)?))),
+            None => Ok((d.clone(), c.clone())),
+        }).collect::<Result<_>>()?;
+        out.push(Draped::new(w.cloth.clone(), rest.p[part.clone()].to_vec(), root, rest.quality(part, &seams), wear::Made { over, ..w.made.clone() }));
+    }
+    Ok(out)
 }
 
 pub(crate) fn bvh(m: &Mesh) -> Result<Bvh> {

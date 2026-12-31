@@ -1,5 +1,7 @@
 //! `geomeshy`: the GeoMeshy command line.
 
+mod proof;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -28,8 +30,10 @@ USAGE
   geomeshy stage <model.rhai> -o <file.png> [--size WxH] [--ss 1..4]
       Finished anime picture from const STAGE: lights, sky, wet floor, fog, sparks and bloom.
   geomeshy film <model.rhai> -o <file.mp4|DIR> [--size WxH] [--ss 1..4] [--from S] [--to S] [--at S,S,...] [--jobs N]
+                [--shutter 0..360] [--moments 2..64]
       Moving anime picture from const FILM and the clips of build_animations(). MP4 needs
       ffmpeg; a folder gets PNG frames; --at saves only those seconds as pictures.
+      --shutter 180 blurs what moves, --shutter 0 is sharp and fast; it wins over FILM.shutter.
   geomeshy beauty <model.geo|model.rhai> -o <file.png> [--yaw D] [--pitch D] [--size WxH] [--device cpu|gpu]
       PBR presentation shot via headless Chrome/Edge (GEOMESHY_BROWSER).
       Also takes a .glb, for example a baked one, and shows its textures.
@@ -47,9 +51,13 @@ USAGE
       Fast contact sheet without exports. --focus zooms on matching parts.
   geomeshy photo <model.geo|model.rhai> -o <file.png> [--yaw D] [--pitch D] [--size WxH] [--samples N]
                  [--zoom K] [--fov D] [--bg R,G,B] [--sun X,Y,Z] [--exposure K] [--object NAME] [--focus PART] [--no-floor]
-                 [--light day|studio] [--lens K]
+                 [--light day|studio] [--lens K] [--pass beauty|clay|both]
+                 [--hdri FILE.hdr] [--hdri-turn D] [--hdri-power K] [--hdri-shown]
       Presentation render on the CPU: soft shadows, sky light, metals, glow. --light studio is a dark
       set with soft boxes, a polished floor and the relief of materials; --lens 0.02 blurs the distance.
+      --pass clay draws the same view in one gray material, to tell a wrong shape from a wrong color;
+      both also saves <file>_clay.png. --hdri lights the model with a photographed surrounding
+      (Radiance .hdr) at an even brightness; --hdri-shown also puts it behind.
   geomeshy turntable <model.geo|model.rhai> -o <file.gif> [--frames N] [--seconds S] [photo options]
       Looping GIF of the model turning.
   geomeshy vary <model.rhai> -o <sheet.png> --set NAME=A,B,C|LOW..HIGH ... [--count N] [photo options]
@@ -68,6 +76,11 @@ USAGE
       Exact signatures of the script API, all of it or what matches TEXT.
   geomeshy check <file.glb>
       Read a GLB the way an engine would and list errors and warnings as JSON.
+  geomeshy prove <proof.json> <command> <model> -o <file|DIR> [its options]
+      Run build, render, look, photo, turntable, vary, stage, film, skin or bake and record the
+      SHA-256 of the sources and of every file it made.
+  geomeshy verify <proof.json>
+      Run it again elsewhere, from the same folder, and compare every byte. It runs the script.
   geomeshy materials [--query TEXT] [--category NAME] [--finish NAME] [--out SHEET.png]   native PBR materials
   geomeshy guide [NAME]
       Print a guide; without a name, list them. For a character start with `geomeshy guide character`.
@@ -190,7 +203,7 @@ fn cmd_build(a: &Args) -> Result<ExitCode, String> {
             .one("out")
             .map(PathBuf::from)
             .unwrap_or_else(|| default_out(path));
-        let store = geomeshy_project::Store::find(path);
+        let store = if std::env::var_os(proof::QUIET).is_some() { None } else { geomeshy_project::Store::find(path) };
         match tracked::build(tracked::begin(store.as_ref(), &actor, "build", Some(path)), path, &out) {
             Ok((_, rep)) => {
                 println!("{}", summary(path, &rep, &out));
@@ -344,15 +357,20 @@ fn cmd_stage(a: &Args) -> Result<ExitCode, String> {
 
 fn cmd_film(a: &Args) -> Result<ExitCode, String> {
     use std::io::Write;
-    a.check(&["out", "size", "ss", "from", "to", "at", "jobs"])?;
+    a.check(&["out", "size", "ss", "from", "to", "at", "jobs", "shutter", "moments"])?;
     let src = a.pos.first().ok_or("film: give a model file")?;
     let out = Path::new(a.one("out").ok_or("film: give -o <file.mp4> or a folder")?);
     let (skin, clips, meta) = geomeshy_lang::load_performance(Path::new(src))?;
     let none = json!({});
-    let film = geomeshy_render::film::Film::parse(
+    let mut film = geomeshy_render::film::Film::parse(
         meta.film.as_ref().ok_or("film: the model needs a const FILM; see docs/stage.md")?,
         meta.stage.as_ref().unwrap_or(&none),
     )?;
+    film.shutter = a.number("shutter", film.shutter)?;
+    film.moments = whole(a, "moments", film.moments)?;
+    if !(0.0..=360.0).contains(&film.shutter) || !(2..=64).contains(&film.moments) {
+        return Err("film: --shutter 0 to 360 degrees and --moments 2 to 64".into());
+    }
     for s in &film.shots {
         if !clips.iter().any(|c| c.name() == s.clip) {
             let names: Vec<_> = clips.iter().map(|c| c.name()).collect();
@@ -366,7 +384,8 @@ fn cmd_film(a: &Args) -> Result<ExitCode, String> {
     let forced = a.one("size").map(size).transpose()?;
     let second = |k: &str, d: f64| a.one(k).map_or(Ok(d), |x| x.parse::<f64>().map_err(|_| format!("--{k}: give seconds")));
     let smooth = geomeshy_render::Smooth::of(skin.mesh());
-    let draw = &|time: f64| -> Result<geomeshy_render::Image, String> {
+    let film = &film;
+    let moment = |time: f64| -> Result<geomeshy_render::Image, String> {
         let mut f = film.frame(time)?;
         f.stage.size = forced.unwrap_or(f.stage.size);
         let clip = clips.iter().find(|c| c.name() == f.shot.clip).expect("checked above");
@@ -377,6 +396,10 @@ fn cmd_film(a: &Args) -> Result<ExitCode, String> {
             im.px.iter_mut().flatten().for_each(|c| *c *= f.light);
         }
         Ok(im)
+    };
+    let draw = &|time: f64| {
+        let times = film.exposure(time);
+        geomeshy_render::film::blend(times.len(), |k| moment(times[k]))
     };
     let (from, to) = (second("from", 0.0)?.max(0.0), second("to", film.seconds())?.min(film.seconds()));
     // Whole frames share the processor, since parts of each frame use one thread. Large ones need
@@ -482,7 +505,7 @@ fn cmd_look(a: &Args) -> Result<ExitCode, String> {
     Ok(ExitCode::SUCCESS)
 }
 
-const PHOTO_FLAGS: [&str; 15] = ["light", "lens", "out", "yaw", "pitch", "size", "samples", "zoom", "fov", "bg", "sun", "exposure", "object", "focus", "no-floor"];
+const PHOTO_FLAGS: [&str; 20] = ["pass", "hdri", "hdri-turn", "hdri-power", "hdri-shown", "light", "lens", "out", "yaw", "pitch", "size", "samples", "zoom", "fov", "bg", "sun", "exposure", "object", "focus", "no-floor"];
 
 /// Camera, light and quality flags shared by `photo`, `turntable` and `vary`.
 fn photo_options(a: &Args, mut o: PhotoOptions) -> Result<PhotoOptions, String> {
@@ -505,6 +528,26 @@ fn photo_options(a: &Args, mut o: PhotoOptions) -> Result<PhotoOptions, String> 
             o.background = [0.17, 0.19, 0.23];
             o.samples = o.samples.max(a.number("samples", 160.0)? as usize);
         }
+    }
+    o.clay = match a.one("pass") {
+        None | Some("beauty" | "both") => false,
+        Some("clay") => true,
+        Some(_) => return Err("--pass: beauty, clay or both".into()),
+    };
+    match a.one("hdri") {
+        Some(file) => {
+            if a.has("sun") {
+                return Err("--sun: the light comes from --hdri; turn it with --hdri-turn".into());
+            }
+            o.hdri = Some(geomeshy_render::photo::Surrounding {
+                map: std::sync::Arc::new(geomeshy_render::photo::Hdri::load(Path::new(file))?),
+                turn: a.number("hdri-turn", 0.0)?,
+                power: a.number("hdri-power", 1.0)?.clamp(0.0, 100.0),
+                shown: a.has("hdri-shown"),
+            });
+        }
+        None if ["hdri-turn", "hdri-power", "hdri-shown"].iter().any(|k| a.has(k)) => return Err("--hdri-turn, --hdri-power and --hdri-shown need --hdri <file.hdr>".into()),
+        None => {}
     }
     if let Some(s) = a.one("size") {
         o.size = size(s)?;
@@ -542,6 +585,10 @@ fn cmd_photo(a: &Args, turn: bool) -> Result<ExitCode, String> {
     }
     let mut o = photo_options(a, o)?;
     let mut scene = photo_setup(a, &m, &mut o)?;
+    let both = a.one("pass") == Some("both");
+    if both && turn {
+        return Err("turntable: --pass beauty or clay; both is for photo".into());
+    }
     let bytes = if turn {
         let n = (a.number("frames", 36.0)? as usize).clamp(2, 240);
         let seconds = a.number("seconds", 4.0)?;
@@ -556,6 +603,12 @@ fn cmd_photo(a: &Args, turn: bool) -> Result<ExitCode, String> {
     };
     std::fs::write(out, bytes).map_err(|e| format!("{out}: {e}"))?;
     println!("{out}");
+    if both {
+        o.clay = true;
+        let file = format!("{}_clay.png", Path::new(out).with_extension("").display());
+        photo(&mut scene, &o)?.save(Path::new(&file)).map_err(|e| format!("{file}: {e}"))?;
+        println!("{file}");
+    }
     Ok(ExitCode::SUCCESS)
 }
 
@@ -689,6 +742,9 @@ fn cmd_vary(a: &Args) -> Result<ExitCode, String> {
     let out = a.one("out").ok_or("vary: give -o <file.png>")?;
     let count = a.one("count").map(|c| c.parse().map_err(|_| "--count: expected a whole number")).transpose()?;
     let sets = variants(&a.many("set"), count)?;
+    if a.one("pass") == Some("both") {
+        return Err("vary: --pass beauty or clay; both is for photo".into());
+    }
     let base = photo_options(a, PhotoOptions { size: (360, 360), samples: 12, ..Default::default() })?;
     let one = |values: &[(String, f64)]| {
         let m = geomeshy_lang::load_variant(path, Some(geomeshy_workflow::BUILD_LIMIT), values)?;
@@ -924,6 +980,14 @@ fn cmd_check(a: &Args) -> Result<ExitCode, String> {
     Ok(if r["ok"] == json!(true) { ExitCode::SUCCESS } else { ExitCode::FAILURE })
 }
 
+fn cmd_verify(a: &Args) -> Result<ExitCode, String> {
+    a.check(&[])?;
+    let [file] = a.pos.as_slice() else { return Err("verify: give one proof.json".into()) };
+    let r = proof::verify(file)?;
+    print_json(&r);
+    Ok(if r["ok"] == json!(true) { ExitCode::SUCCESS } else { ExitCode::FAILURE })
+}
+
 fn cmd_guide(a: &Args) -> Result<ExitCode, String> {
     a.check(&[])?;
     print!("{}", geomeshy_lang::guides::guide(&a.pos.join(" "))?);
@@ -1073,6 +1137,19 @@ fn main() -> ExitCode {
         .unwrap_or(ExitCode::FAILURE)
 }
 
+/// Options of a command that take no value.
+fn switches(cmd: &str) -> &'static [&'static str] {
+    match cmd {
+        "mcp" => &["allow-build"],
+        "skin" => &["smooth"],
+        "studio" => &["no-open"],
+        "project" => &["overwrite", "force", "body"],
+        "photo" | "turntable" | "vary" => &["no-floor", "hdri-shown"],
+        "bake" => &["remove-hidden", "ao-in-color"],
+        _ => &[],
+    }
+}
+
 fn run() -> ExitCode {
     let raw: Vec<String> = std::env::args().skip(1).collect();
     let Some(cmd) = raw.first().cloned() else {
@@ -1089,21 +1166,16 @@ fn run() -> ExitCode {
             println!("geomeshy {}", env!("CARGO_PKG_VERSION"));
             Ok(ExitCode::SUCCESS)
         }
+        "prove" if !rest.is_empty() && !rest.iter().any(|a| a == "--help" || a == "-h") => proof::prove(rest).map(|v| {
+            print_json(&v);
+            if v["checks"] == json!(true) { ExitCode::SUCCESS } else { ExitCode::FAILURE }
+        }),
         _ if rest.iter().any(|a| a == "--help" || a == "-h") => {
             print!("{HELP}");
             Ok(ExitCode::SUCCESS)
         }
         _ => {
-            let switches: &[&str] = match cmd.as_str() {
-                "mcp" => &["allow-build"],
-                "skin" => &["smooth"],
-                "studio" => &["no-open"],
-                "project" => &["overwrite", "force", "body"],
-                "photo" | "turntable" | "vary" => &["no-floor"],
-                "bake" => &["remove-hidden", "ao-in-color"],
-                _ => &[],
-            };
-            Args::parse(rest, switches).and_then(|a| match cmd.as_str() {
+            Args::parse(rest, switches(&cmd)).and_then(|a| match cmd.as_str() {
                 "build" => cmd_build(&a),
                 "eval" => cmd_eval(&a),
                 "skin" => cmd_skin(&a),
@@ -1127,6 +1199,7 @@ fn run() -> ExitCode {
                 "guide" => cmd_guide(&a),
                 "materials" => cmd_materials(&a),
                 "check" => cmd_check(&a),
+                "verify" => cmd_verify(&a),
                 "mcp" => cmd_mcp(&a),
                 "project" => cmd_project(&a),
                 "studio" => cmd_studio(&a),

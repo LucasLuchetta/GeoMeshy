@@ -2,7 +2,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use super::{mix2, weights, Piece, P2};
+use super::{mix2, solve::Collider, weights, DrapeOptions, Piece, P2};
 use crate::{Mesh, Vec3};
 
 type Result<T> = std::result::Result<T, String>;
@@ -33,11 +33,22 @@ impl std::ops::Deref for Draped {
     }
 }
 
+/// How clothes were draped, to go on from there.
+#[derive(Clone, Debug)]
+pub(crate) struct Made {
+    pub body: Arc<Collider>,
+    /// Clothes below, and their surface.
+    pub over: Vec<(Draped, Arc<Collider>)>,
+    pub pins: BTreeMap<usize, (Vec3, bool)>,
+    pub options: DrapeOptions,
+}
+
 #[derive(Debug)]
 pub struct Worn {
-    cloth: Cloth,
+    pub(crate) cloth: Cloth,
     pub(crate) p: Vec<Vec3>,
-    root: Vec<usize>,
+    pub(crate) root: Vec<usize>,
+    pub(crate) made: Made,
     normals: Vec<Vec3>,
     /// Largest and mean stretch, widest open seam (m), mean speed (m/s) at the end.
     pub quality: [f64; 4],
@@ -138,15 +149,21 @@ fn refine(p: &mut Vec<Vec3>, faces: &mut Vec<Face>) {
 }
 
 impl Draped {
-    pub(crate) fn new(cloth: Cloth, p: Vec<Vec3>, root: Vec<usize>, quality: [f64; 4]) -> Draped {
+    pub(crate) fn new(cloth: Cloth, p: Vec<Vec3>, root: Vec<usize>, quality: [f64; 4], made: Made) -> Draped {
         let n = normals(&p, cloth.faces.iter().map(|t| t.map(|i| root[i])));
         let normals = root.iter().map(|&r| n[r]).collect();
-        Draped(Arc::new(Worn { cloth, p, root, normals, quality }))
+        Draped(Arc::new(Worn { cloth, p, root, made, normals, quality }))
+    }
+}
+
+impl Draped {
+    /// The same finished cloth, not an equal one.
+    pub(crate) fn is(&self, other: &Draped) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
     }
 }
 
 impl Worn {
-
     pub fn vertex_count(&self) -> usize {
         self.p.len()
     }

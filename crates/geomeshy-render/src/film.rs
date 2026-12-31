@@ -1,5 +1,5 @@
 //! Shots of `const FILM`: which clip plays, and how the stage changes meanwhile.
-use crate::stage::Stage;
+use crate::{stage::Stage, Image};
 use serde_json::{json, Value};
 
 /// One continuous take.
@@ -18,6 +18,10 @@ pub struct Shot {
 
 pub struct Film {
     pub fps: f64,
+    /// Degrees of a full turn that the shutter stays open, 0 to 360. Film cameras use 180; 0 is sharp.
+    pub shutter: f64,
+    /// Moments drawn while it is open.
+    pub moments: usize,
     pub shots: Vec<Shot>,
 }
 
@@ -73,8 +77,10 @@ impl Film {
                 None => Ok(()),
             }
         };
-        known(film, "FILM", &["fps", "shots"])?;
+        known(film, "FILM", &["fps", "shots", "shutter", "moments"])?;
         let fps = film.get("fps").map_or(Some(24.0), Value::as_f64).filter(|x| (1.0..=60.0).contains(x)).ok_or("FILM.fps must be from 1 to 60")?;
+        let shutter = film.get("shutter").map_or(Some(0.0), Value::as_f64).filter(|x| (0.0..=360.0).contains(x)).ok_or("FILM.shutter must be from 0 to 360 degrees; 180 is usual, 0 is sharp")?;
+        let moments = film.get("moments").map_or(Some(8), Value::as_u64).filter(|x| (2..=64).contains(x)).ok_or("FILM.moments must be a whole number from 2 to 64")? as usize;
         let list = film.get("shots").and_then(Value::as_array).filter(|a| !a.is_empty()).ok_or("FILM.shots must be a list of shots")?;
         let mut shots = Vec::new();
         for (i, v) in list.iter().enumerate() {
@@ -103,11 +109,28 @@ impl Film {
             }
             shots.push(shot);
         }
-        Ok(Film { fps, shots })
+        Ok(Film { fps, shutter, moments, shots })
     }
 
     pub fn seconds(&self) -> f64 {
         self.shots.iter().map(|s| s.seconds).sum()
+    }
+
+    /// Seconds to draw and [`blend`] for the picture at `time`: one, or several while the
+    /// shutter is open. They never reach into the next shot.
+    pub fn exposure(&self, time: f64) -> Vec<f64> {
+        let open = self.shutter / 360.0 / self.fps;
+        if open <= 0.0 {
+            return vec![time];
+        }
+        let mut end = 0.0;
+        for s in &self.shots {
+            end += s.seconds;
+            if time < end - 1e-9 {
+                break;
+            }
+        }
+        (0..self.moments).map(|k| (time + open * (k as f64 + 0.5) / self.moments as f64).min(end - 1e-6).max(time.min(end))).collect()
     }
 
     /// The frame at a second of the film.
@@ -137,9 +160,51 @@ impl Film {
     }
 }
 
+/// Mean of pictures of the same size as light adds up, one at a time to keep memory small.
+pub fn blend(count: usize, mut draw: impl FnMut(usize) -> Result<Image, String>) -> Result<Image, String> {
+    let mut sum = draw(0)?;
+    if count < 2 {
+        return Ok(sum);
+    }
+    let light = |x: f64| if x > 0.04045 { ((x + 0.055) / 1.055).powf(2.4) } else { x / 12.92 };
+    sum.px.iter_mut().flatten().for_each(|x| *x = light(x.clamp(0.0, 1.0)));
+    for k in 1..count {
+        let im = draw(k)?;
+        if (im.w, im.h) != (sum.w, sum.h) {
+            return Err("film: moments of one frame need the same size".into());
+        }
+        sum.px.iter_mut().flatten().zip(im.px.iter().flatten()).for_each(|(s, x)| *s += light(x.clamp(0.0, 1.0)));
+    }
+    sum.px.iter_mut().flatten().for_each(|s| {
+        let x = *s / count as f64;
+        *s = if x > 0.0031308 { 1.055 * x.powf(1.0 / 2.4) - 0.055 } else { x * 12.92 };
+    });
+    Ok(sum)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_shutter_opens_inside_the_shot_and_light_adds_up() {
+        let film = |more: Value| {
+            let mut v = json!({ "fps": 10, "shots": [{ "clip": "a", "seconds": 1 }, { "clip": "b", "seconds": 1 }] });
+            more.as_object().unwrap().iter().for_each(|(k, x)| v[k] = x.clone());
+            Film::parse(&v, &json!({}))
+        };
+        assert_eq!(film(json!({})).unwrap().exposure(0.3), [0.3]);
+        let f = film(json!({ "shutter": 180, "moments": 4 })).unwrap();
+        let t = f.exposure(0.3);
+        assert!(t.len() == 4 && t[0] > 0.3 && t[3] < 0.35 && t.windows(2).all(|w| w[0] < w[1]), "{t:?}");
+        // The cut stays a cut, also with the shutter open over it.
+        assert!(f.exposure(0.98).iter().all(|&t| f.frame(t).unwrap().shot.clip == "a"));
+        assert!(f.exposure(1.0).iter().all(|&t| f.frame(t).unwrap().shot.clip == "b"));
+        assert!(film(json!({ "shutter": 400 })).err().unwrap().contains("shutter") && film(json!({ "moments": 1 })).is_err());
+        // Half of the time white is 50% of the light, brighter than the middle of the numbers.
+        let im = blend(2, |k| Ok(Image::new(2, 2, [k as f64; 3]))).unwrap();
+        assert!((im.px[0][0] - 0.735).abs() < 0.002, "{:?}", im.px[0]);
+    }
 
     #[test]
     fn shots_follow_each_other_and_move_the_stage() {

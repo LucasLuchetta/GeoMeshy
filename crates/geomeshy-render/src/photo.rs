@@ -11,6 +11,9 @@ use geomeshy_mesh::Mesh;
 
 use crate::Image;
 
+mod hdri;
+pub use hdri::Hdri;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct V(f32, f32, f32);
 
@@ -421,6 +424,22 @@ pub struct PhotoOptions {
     pub light: Light,
     /// Depth of field: lens opening as a part of the framed radius; 0 keeps everything sharp.
     pub lens: f64,
+    /// Same camera rays, one gray material: shows the shape without color, texture, metal or glow.
+    pub clay: bool,
+    /// Light the model with a photographed surrounding instead of `light` and `sun`.
+    pub hdri: Option<Surrounding>,
+}
+
+/// How a photo uses an [`Hdri`].
+#[derive(Clone, Debug)]
+pub struct Surrounding {
+    pub map: std::sync::Arc<Hdri>,
+    /// Degrees around the vertical.
+    pub turn: f64,
+    /// 1 lights the floor as much as [`Light::Day`] does, whatever the scale of the file.
+    pub power: f64,
+    /// Show the surrounding behind the model, without a floor.
+    pub shown: bool,
 }
 
 /// Lighting of a photo.
@@ -452,11 +471,21 @@ impl Default for PhotoOptions {
             exposure: 1.0,
             light: Light::Day,
             lens: 0.0,
+            clay: false,
+            hdri: None,
         }
     }
 }
 
 const SUN: V = V(3.1, 2.85, 2.45);
+
+/// Color of clay, linear.
+const CLAY: V = V(0.55, 0.55, 0.55);
+
+fn gray(c: V) -> V {
+    let l = c.dot(V(0.2126, 0.7152, 0.0722));
+    V(l, l, l)
+}
 
 /// Studio environment: cool sky, warm ground, two soft boxes for reflections.
 fn sky(d: V) -> V {
@@ -556,10 +585,40 @@ struct Tracer<'a> {
     /// Center of the picture and its radius.
     center: V,
     radius: f32,
+    clay: bool,
+    env: Option<Env<'a>>,
+    /// Light of the sky on a level floor, divided by pi.
+    floor_sky: V,
+}
+
+/// An [`Hdri`] in place: its brightness and its turn against the model.
+struct Env<'a> {
+    map: &'a Hdri,
+    k: f32,
+    turn: (f32, f32),
+    shown: bool,
+}
+
+impl Env<'_> {
+    fn to_map(&self, d: V) -> V {
+        let (c, s) = self.turn;
+        V(d.0 * c + d.2 * s, d.1, d.2 * c - d.0 * s)
+    }
+    fn to_model(&self, d: V) -> V {
+        let (c, s) = self.turn;
+        V(d.0 * c - d.2 * s, d.1, d.2 * c + d.0 * s)
+    }
 }
 
 impl Tracer<'_> {
+    fn shown(&self) -> Option<&Env<'_>> {
+        self.env.as_ref().filter(|e| e.shown)
+    }
+
     fn around(&self, d: V) -> V {
+        if let Some(e) = &self.env {
+            return e.map.soft(e.to_map(d)) * e.k;
+        }
         if !self.studio {
             return sky(d);
         }
@@ -569,6 +628,9 @@ impl Tracer<'_> {
 
     /// Backdrop behind everything in the studio: a soft pool of light.
     fn backdrop(&self, d: V) -> V {
+        if let Some(e) = self.shown() {
+            return e.map.whole(e.to_map(d)) * e.k;
+        }
         let (c, s) = self.turn;
         let q = V(d.0 * c - d.2 * s, d.1, d.0 * s + d.2 * c);
         let r = (q.0 * q.0 * 5.0 + (q.1 + 0.10).powi(2) * 9.0).min(4.0);
@@ -604,6 +666,10 @@ impl Tracer<'_> {
         let tilt = n.dot(d);
         if tilt > -0.02 {
             n = (n - d * (tilt + 0.02)).unit();
+        }
+        if self.clay {
+            let look = Look { roughness: 0.9, ..Default::default() };
+            return Surface { p: o + d * h.0, n, g, smooth: n, inside, color: CLAY, look };
         }
         let mut look = self.scene.looks[t.look as usize].clone();
         let tint = V(look.tint[0] as f32, look.tint[1] as f32, look.tint[2] as f32);
@@ -662,10 +728,28 @@ impl Tracer<'_> {
         }
     }
 
-    fn sun_light(&self, p: V, g: V, r: &mut Rand) -> (V, f32) {
-        let (t, s) = frame(self.sun);
-        let (q, a) = (r.f().sqrt() * if self.studio { 0.20 } else { 0.045 }, r.f() * std::f32::consts::TAU);
-        let l = (self.sun + t * (q * a.cos()) + s * (q * a.sin())).unit();
+    /// Direction of the main light, how much of it arrives and its color.
+    fn sun_light(&self, p: V, g: V, r: &mut Rand) -> (V, f32, V) {
+        let Some(e) = &self.env else {
+            let (t, s) = frame(self.sun);
+            let (q, a) = (r.f().sqrt() * if self.studio { 0.20 } else { 0.045 }, r.f() * std::f32::consts::TAU);
+            let l = (self.sun + t * (q * a.cos()) + s * (q * a.sin())).unit();
+            let (l, lit) = self.arrives(p, g, l);
+            return (l, lit, if self.studio { KEY } else { SUN });
+        };
+        let Some((l, c)) = e.map.aim(r) else {
+            return (g, 0.0, V::default());
+        };
+        let (l, lit) = self.arrives(p, g, e.to_model(l));
+        (l, lit, c * e.k)
+    }
+
+    /// Height of the main light above a floor.
+    fn sun_up(&self, l: V) -> f32 {
+        if self.env.is_some() { l.1.max(0.0) } else { self.sun.1 }
+    }
+
+    fn arrives(&self, p: V, g: V, l: V) -> (V, f32) {
         if self.studio && self.clear {
             // Clear bodies dim the light instead of stopping it.
             let (mut from, mut left) = (p + g * self.eps, if l.dot(g) > 0.0 { 1.0f32 } else { 0.0 });
@@ -703,8 +787,8 @@ impl Tracer<'_> {
                 if t > 0.0 && depth > 0 {
                     // Bounce off the floor, fading with distance like the backdrop.
                     let p = o + d * t;
-                    let lit = self.sun_light(p, V(0.0, 1.0, 0.0), r).1;
-                    let e = SUN * (lit * self.sun.1 / std::f32::consts::PI) + FLOOR_SKY * 0.8;
+                    let (l, lit, c) = self.sun_light(p, V(0.0, 1.0, 0.0), r);
+                    let e = c * (lit * self.sun_up(l) / std::f32::consts::PI) + self.floor_sky * 0.8;
                     return self.bg.mul(e) * 0.55;
                 }
             }
@@ -722,13 +806,13 @@ impl Tracer<'_> {
         let fres = if k <= 0.0 { 1.0 } else { 0.02 + 0.98 * (1.0 - facing).powi(5) };
         let mut out = V::default();
         if !s.inside {
-            let (l, lit) = self.sun_light(s.p, s.g, r);
+            let (l, lit, sun) = self.sun_light(s.p, s.g, r);
             let half = (l - d).unit();
             let a2 = (s.look.roughness as f32).max(0.12).powi(4);
             let nh = n.dot(half).max(0.0);
             let q = nh * nh * (a2 - 1.0) + 1.0;
             let f = 0.02 + 0.98 * (1.0 - l.dot(half).max(0.0)).powi(5);
-            out = KEY * (lit * f * n.dot(l).max(0.0) * (a2 / (4.0 * q * q * 0.3)).min(40.0) / std::f32::consts::PI);
+            out = sun * (lit * f * n.dot(l).max(0.0) * (a2 / (4.0 * q * q * 0.3)).min(40.0) / std::f32::consts::PI);
         }
         // Each crossing may end the path, so bubbles and drops cannot trap it.
         const GO: f32 = 0.95;
@@ -769,7 +853,7 @@ impl Tracer<'_> {
         let fres = f0 + (V(1.0, 1.0, 1.0) - f0) * ((1.0 - nv).powi(5) * (1.0 - rough * 0.7));
         let diffuse = s.color * (1.0 - metal);
         let mut out = V::default();
-        let (l, lit) = self.sun_light(s.p, s.g, r);
+        let (l, lit, sun) = self.sun_light(s.p, s.g, r);
         let nl = s.n.dot(l).max(0.0);
         if lit > 0.0 && nl > 0.0 {
             // GGX highlight; the clamp keeps mirror-like edges from sparkling.
@@ -778,11 +862,11 @@ impl Tracer<'_> {
             let nh = s.n.dot(half).max(0.0);
             let k = nh * nh * (a2 - 1.0) + 1.0;
             let spec = (a2 / (4.0 * k * k * (0.25 + nl.max(nv)))).min(4.0) / std::f32::consts::PI;
-            out = out + if self.studio { KEY } else { SUN }.mul(diffuse * (1.0 / std::f32::consts::PI) + fres * spec) * nl;
+            out = out + sun.mul(diffuse * (1.0 / std::f32::consts::PI) + fres * spec) * nl;
         }
         if depth == 0 {
             // Last bounce: assume an open sky, dimmed.
-            let open = if self.studio { V(0.16, 0.17, 0.20) } else { V(0.42, 0.46, 0.52) };
+            let open = if self.env.is_some() { self.floor_sky * 0.5 } else if self.studio { V(0.16, 0.17, 0.20) } else { V(0.42, 0.46, 0.52) };
             return out + (diffuse + fres * 0.6).mul(open);
         }
         let pick = fres.top() / (fres.top() + diffuse.top() + 1e-6);
@@ -875,25 +959,39 @@ pub fn photo(scene: &mut Scene, o: &PhotoOptions) -> Result<Image, String> {
         center = mid + right * ((far[0] - far[1]) / 2.0) + up * ((far[2] - far[3]) / 2.0);
     }
     let eye = center + back * (away / o.zoom as f32);
-    let floor = o.floor.then_some(lo.1);
+    let floor = (o.floor && !o.hdri.as_ref().is_some_and(|h| h.shown)).then_some(lo.1);
     let bg = linear(o.background);
     let bg = V(bg[0] as f32, bg[1] as f32, bg[2] as f32);
+    let sun = turn(V::of(o.sun).unit());
+    let env = o.hdri.as_ref().map(|h| {
+        // The light stays with the room while the model spins in it.
+        let a = ((o.spin + h.turn) as f32).to_radians();
+        let day = V::of(PhotoOptions::default().sun).unit().1;
+        Env { k: h.map.fit(SUN * (day / std::f32::consts::PI) + FLOOR_SKY) * h.power as f32, map: h.map.as_ref(), turn: (a.cos(), a.sin()), shown: h.shown }
+    });
+    let floor_sky = env.as_ref().map_or(FLOOR_SKY, |e| e.map.floor.0 * e.k);
     let tracer = Tracer {
         scene,
-        sun: turn(V::of(o.sun).unit()),
+        sun,
         floor,
         eps: (hi - lo).len() * 2e-5,
         bg,
         studio: o.light == Light::Studio,
-        clear: scene.looks.iter().any(|l| l.clear > 0.0),
+        clear: !o.clay && scene.looks.iter().any(|l| l.clear > 0.0),
         turn: (yaw.cos(), yaw.sin()),
         center,
         radius,
+        clay: o.clay,
+        env,
+        floor_sky,
     };
     let studio = tracer.studio;
     let bounces = if studio { 3 } else { 2 };
     let (focus, lens) = (away / o.zoom as f32, o.lens as f32 * radius);
-    let open = SUN * (tracer.sun.1 / std::f32::consts::PI) + FLOOR_SKY;
+    let open = match &tracer.env {
+        Some(e) => floor_sky + e.map.floor.1 * e.k,
+        None => SUN * (tracer.sun.1 / std::f32::consts::PI) + FLOOR_SKY,
+    };
     // The environment turns with the camera so reflections match the light.
     let mut px = vec![Guide::default(); w * h];
     let grid = (o.samples as f32).sqrt().ceil() as usize;
@@ -940,28 +1038,42 @@ pub fn photo(scene: &mut Scene, o: &PhotoOptions) -> Result<Image, String> {
                             }
                             light = V(c.0 / albedo.0, c.1 / albedo.1, c.2 / albedo.2);
                         } else {
-                            albedo = bg;
-                            cover = 0.0;
                             let t = floor.map_or(-1.0, |y| (y - eye.1) / d.1);
-                            if studio {
+                            if tracer.shown().is_some() {
+                                // The picture is its own color, so the filter does not smear it.
+                                albedo = tracer.backdrop(d);
+                                cover = 1.0;
+                                light = V(1.0, 1.0, 1.0);
+                                (normal, depth) = (V::default(), 1e6);
+                            } else if studio {
+                                albedo = bg;
+                                cover = 0.0;
                                 let c = if t > 0.0 { tracer.floor_light(eye, d, t, 2, r) } else { tracer.backdrop(d) };
                                 let c = c * (6.0 / c.top().max(6.0));
                                 light = V(c.0 / albedo.0.max(1e-3), c.1 / albedo.1.max(1e-3), c.2 / albedo.2.max(1e-3));
                                 (normal, depth) = if t > 0.0 { (V(0.0, 1.0, 0.0), t) } else { (V::default(), 1e6) };
                             } else if t > 0.0 {
+                                (albedo, cover) = (bg, 0.0);
                                 // Shadow catcher: how much light the model blocks here.
                                 let p = eye + d * t;
                                 let up = V(0.0, 1.0, 0.0);
-                                let lit = tracer.sun_light(p, up, r).1;
+                                let (l, lit, sun) = tracer.sun_light(p, up, r);
                                 let dir = cosine(up, r.f(), r.f());
-                                let e = SUN * (lit * tracer.sun.1 / std::f32::consts::PI)
+                                let direct = if tracer.env.is_some() {
+                                    // What is missing in the shadow, so an open floor has no grain.
+                                    open - floor_sky - sun * ((1.0 - lit) * tracer.sun_up(l) / std::f32::consts::PI)
+                                } else {
+                                    sun * (lit * tracer.sun.1 / std::f32::consts::PI)
+                                };
+                                let e = direct
                                     + match scene.hit(p + up * tracer.eps, dir, 1e30, false) {
-                                        None => FLOOR_SKY,
-                                        Some(h) => tracer.surface(p, dir, h, r).color.mul(FLOOR_SKY) * 0.35,
+                                        None => floor_sky,
+                                        Some(h) => tracer.surface(p, dir, h, r).color.mul(floor_sky) * 0.35,
                                     };
                                 light = V(e.0 / open.0, e.1 / open.1, e.2 / open.2);
                                 (normal, depth) = (up, t);
                             } else {
+                                (albedo, cover) = (bg, 0.0);
                                 light = V(1.0, 1.0, 1.0);
                                 (normal, depth) = (V::default(), 1e6);
                             }
@@ -1007,7 +1119,8 @@ pub fn photo(scene: &mut Scene, o: &PhotoOptions) -> Result<Image, String> {
         // take the unfiltered mean there.
         let split = (g.light.mul(g.albedo) - g.color).top().max((g.color - g.light.mul(g.albedo)).top());
         let edge = (split / g.color.top().max(1e-4) * 40.0 - 0.4).clamp(0.0, 1.0);
-        let c = light[i].mul(g.albedo).mix(g.color, edge);
+        let c = light[i].mul(g.albedo).mix(g.color, edge).max(V::default());
+        let c = if o.clay { gray(c) } else { c };
         // The backdrop keeps its exact color; only the model is tone mapped.
         if studio {
             let m = film(c * expose);
@@ -1199,6 +1312,54 @@ mod tests {
         assert_eq!(a, photo(&mut s, &o).unwrap());
         let p = a.get(32, 24);
         p[0] - p[2]
+    }
+
+    #[test]
+    fn clay_is_gray_and_only_knows_the_shape() {
+        let at = |light, color: Rgb, look: Look| {
+            let m = Mesh::join([
+                &prims::box_(1.0, 1.0, 1.0, color).move_by(0.0, 0.5, 0.0).named("box"),
+                &prims::sphere(0.4, 24, 16, color).move_by(0.0, 1.4, 0.0).named("ball").shade_smooth(),
+            ]);
+            let mut s = Scene::new();
+            s.add_mesh(&m, |_| Some(look.clone()));
+            photo(&mut s, &PhotoOptions { size: (72, 60), samples: 8, clay: true, light, ..Default::default() }).unwrap()
+        };
+        for light in [Light::Day, Light::Studio] {
+            let a = at(light, [0.8, 0.2, 0.2], Look::default());
+            assert!(a.px.iter().all(|p| p[0] == p[1] && p[1] == p[2]));
+            // Glass, glow and metal change nothing.
+            for look in [Look { clear: 0.9, ..Default::default() }, Look { glow: 2.0, metallic: 1.0, roughness: 0.1, ..Default::default() }] {
+                assert_eq!(a, at(light, [0.1, 0.9, 0.3], look));
+            }
+        }
+    }
+
+    #[test]
+    fn a_photographed_sun_lights_its_side_and_turns_with_the_room() {
+        let map = |sun| std::sync::Arc::new(Hdri::decode(&hdri::tests::map(60, sun, true)).unwrap());
+        let shot = |map: &std::sync::Arc<Hdri>, turn, spin, shown| {
+            let o = PhotoOptions { size: (96, 80), samples: 16, yaw: 0.0, pitch: -10.0, spin, hdri: Some(Surrounding { map: map.clone(), turn, power: 1.0, shown }), ..Default::default() };
+            photo(&mut scene(), &o).unwrap()
+        };
+        let side = |im: &Image| {
+            let sum = |xs: std::ops::Range<usize>| xs.flat_map(|x| (20..32).map(move |y| (x, y))).map(|(x, y)| im.get(x, y)[1]).sum::<f64>();
+            sum(40..47) - sum(49..56)
+        };
+        // Column 32 of 128 is -X, the left of a front view.
+        let left = map(Some((32, 20)));
+        let a = shot(&left, 0.0, 0.0, false);
+        assert_eq!(a, shot(&left, 0.0, 0.0, false));
+        assert!(side(&a) > 1.0, "{}", side(&a));
+        assert!(side(&shot(&left, 180.0, 0.0, false)) < -1.0);
+        // The box looks the same after a half turn and the light has not moved.
+        assert!(side(&shot(&left, 0.0, 180.0, false)) > 1.0);
+        // An open floor and backdrop keep their color.
+        let c = a.get(2, 77);
+        assert!((0..3).all(|k| (c[k] - 0.84).abs() < 0.06), "{c:?}");
+        // Shown, the surrounding fills the picture.
+        let b = shot(&map(None), 0.0, 0.0, true);
+        assert!((b.get(1, 1)[0] - b.get(94, 78)[0]).abs() < 0.02 && (b.get(1, 1)[0] - b.get(1, 1)[2]).abs() < 0.02);
     }
 
     #[test]

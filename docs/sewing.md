@@ -48,6 +48,7 @@ character keep the functions and change the measures.
 | `t.sew("a.right", "b.left")` | Joins two edges. With parts: `t.sew("a.top", [0, 0.5], "b.top", [1, 0.5])`; reverse a part to turn it |
 | `t.pin(edge, #{ part, path, release })` | Holds an edge where it is, or on `path`. `release` lets go after sewing |
 | `t.wear_over(draped)` | Makes finished clothes solid for this one |
+| `drape_layers([under, over], #{ settle, gap })` | Lets finished clothes hang together, inner first, and push each other |
 | `t.pattern()` | Flat outlines, `[#{ name, loops }]` |
 
 Panel options: `grid`, `room` (space from the skin, number or `|u, v|`), `ease` (extra cloth, number
@@ -70,9 +71,24 @@ Structured parts such as a corset or a collar want `bend: 1`, `gravity: 0` and f
 - `drape_quality()` reports `max_stretch`, `mean_stretch`, `open_seam` and `speed`. Seams should
   close to about a millimeter. `max_stretch` above 1.6 usually means a seam joined backwards or a piece too small, and a high `speed` means that it needs more `settle`.
 
+## Layers that push each other
+
+With `wear_over` the upper layer yields and the lower one stays as it was. That is enough for a belt or a
+scarf. When a coat has to press the skirt below it, let both hang together afterwards:
+
+```rhai
+let both = drape_layers([skirt, coat], #{ settle: 60, gap: 0.005 });
+if layer_crossings(both[0], both[1]) > 0 { print("still cut each other"); }
+```
+
+- It takes 2 to 8 draped clothes, inner first, and returns them in that order. Use the new ones for `cloth`, `at` and `edge`.
+- Each keeps its body, pins, stiffness and weight. `gap` is the distance between layers, 0.004: more than the `thickness` of the inner one.
+- `layer_crossings(under, over)` counts pairs of triangles that cut each other. 0 is clean.
+- Example: [layered clothes](../examples/layered_clothes/layered_clothes.rhai), from 1181 pairs to 0.
+
 ## Limits
 
-- Layers collide one way: the upper one yields and the lower one stays.
+- `drape_layers` tells the outer side of a layer by its normals, so crumpled cloth on the floor or folded over itself may stay tangled. Check `layer_crossings`.
 - The drape is made for one pose. [`puppet`](human.md#bring-it-to-life) moves it with the body and swings
   loose pieces, but does not fold it again.
 - A stripe or line in `color` or `band` narrower than `res` turns into a zigzag. Draw it wider, use `refine: 1`, or lay a `tube` along `trace`.

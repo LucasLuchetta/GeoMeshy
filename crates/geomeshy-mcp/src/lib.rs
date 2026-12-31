@@ -164,7 +164,7 @@ impl Server {
             t.extend([
                 tool("preview_model", "Run a model and see it: returns a PNG contact sheet plus size, triangle and topology numbers. Exports nothing. Give `source` (.rhai text) or `model` (workspace path). `views`: front, side, back, three_quarter, top, game or \"YAW,PITCH\". `focus` zooms on parts whose name contains the text. Errors show the line and the accepted signatures.",
                     json!({"source": s, "model": s, "views": list, "focus": s, "size": {"type": "integer", "minimum": 128, "maximum": 1024}}), &[]),
-                tool("compare_reference", "Compare a .rhai model with the pictures of its `const REFERENCE` at the same scale: side by side, overlaid, silhouettes, height lines and close-ups of the largest differences, listed in meters. Also gives the overlap of the previous call. Call it after every part of a character (docs/likeness.md).",
+                tool("compare_reference", "Compare a .rhai model with the pictures of its `const REFERENCE` at the same scale: side by side, overlaid, silhouettes, height lines, the model in gray clay (shape without color) and close-ups of the largest differences, listed in meters. Also gives the overlap of the previous call. Call it after every part of a character (docs/likeness.md).",
                     json!({"model": s, "out": s, "view": s}), &["model"]),
                 tool("build_model", "Build a .geo or .rhai file and write GLB, OBJ, STL, viewer, sheet and report into `out` (default: `out` next to the model). Returns the sheet and the report. `note`: one line on what changed, shown in the history of GeoMeshy Studio. If the reply says `kept_aside`, the user locked parts that this build changed.",
                     json!({"model": s, "out": s, "note": s}), &["model"]),
@@ -325,8 +325,8 @@ impl Server {
                     None => geomeshy_workflow::default_out(&model).join("likeness"),
                 };
                 let mut rep = geomeshy_workflow::likeness(&model, Some(&self.root), &out, a.get("view").and_then(Value::as_str))?;
-                let files = rep["views"].as_array().into_iter().flatten().map(|v| &v["picture"]).chain(rep["details"].as_array().into_iter().flatten());
-                let images = files.filter_map(Value::as_str).take(6).map(|p| Ok(json!(geomeshy_export::base64(&std::fs::read(p).map_err(|e| e.to_string())?)))).collect::<Result<Vec<_>, String>>()?;
+                let files = rep["views"].as_array().into_iter().flatten().flat_map(|v| [&v["picture"], &v["clay"]]).chain(rep["details"].as_array().into_iter().flatten());
+                let images = files.filter_map(Value::as_str).take(8).map(|p| Ok(json!(geomeshy_export::base64(&std::fs::read(p).map_err(|e| e.to_string())?)))).collect::<Result<Vec<_>, String>>()?;
                 rep[IMAGE] = json!(images);
                 Ok(rep)
             }

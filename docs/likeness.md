@@ -40,9 +40,11 @@ in meters, so what you measure and what you compare never drift apart.
 
 - `front.png`, and one for each view: reference, model, both with the edge of the model in pink, and silhouettes. Red
   is missing in the model, blue is extra, yellow has another color. Boxes 1 to 3 mark the largest differences of shape, A to C of color.
-- `details_1.png` and on: the same four pictures for each close-up, then for boxes 1 to 3.
+- `front_clay.png`: the reference in gray, the model in one gray material, and that clay with the edge of the reference in
+  pink. It has no color or texture, so what is wrong here is shape.
+- `details_1.png` and on: the same four pictures and the clay for each close-up, then for boxes 1 to 3.
 - On the terminal, for each view: `overlap` (1 is identical) and `overlap_before` of the last run in that folder;
-  `differences` with place, direction, size and nearest parts; `inside`, places inside both silhouettes with another color; `colors` that are furthest off; `widths` of both at each
+  `differences` with place, direction, size and nearest parts; `inside`, places inside both silhouettes with another color, and the likely `cause`; `colors` that are furthest off; `widths` of both at each
   level as `[left end, right end, filled]`.
 
 ## Read it in this order
@@ -53,7 +55,10 @@ in meters, so what you measure and what you compare never drift apart.
    wrong width; red and blue stripes side by side are a part in the wrong place.
 3. **Yellow** and `inside`. The outline does not know skin from hair, so a neck as wide as the ponytail behind it costs nothing in
    `overlap`. Here it shows, as do a hem at the wrong height or a missing strap. A cast shadow can show too: compare the two colors.
-4. **Close-ups**, by eye. Overlap does not see a face, a crooked finger, a fold or a material. A figure can reach 0.9
+4. **Clay, before you change a color.** `cause` says whether a place has another hue, which only a material or a part in
+   the wrong place can give, or is just lighter or darker. In that case look at the clay: if the fold, plane or hollow of
+   the drawing is missing there too, fix the shape. If the clay is right, fix the material.
+5. **Close-ups**, by eye. Overlap does not see a face, a crooked finger, a fold or a material. A figure can reach 0.9
    and still look wrong.
 
 Lines of the sheet that touch the figure count as `missing`, and so does background that hair or an arm encloses. Look before you believe it.

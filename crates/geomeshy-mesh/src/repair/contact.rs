@@ -108,6 +108,22 @@ fn boundary(m:&Mesh,index:usize,r:&[u32])->BoundaryInfo{
     BoundaryInfo{index,vertices:p.len(),perimeter,diameter:(hi-lo).length(),max_planarity_error:error}
 }
 impl Mesh{
+    /// Pairs of faces, one of each mesh, that cut each other. Conservative like
+    /// [`Mesh::self_intersections`]; a mesh wholly inside the other cuts nothing.
+    pub fn crossings(&self,other:&Mesh)->Result<usize,String>{
+        if [self,other].iter().any(|m|m.f.is_empty()||m.f.len()>200_000){return Err("crossings: 1 to 200k faces in each mesh required".into());}
+        let list=|m:&Mesh|->Vec<Tri>{
+            let mut t:Vec<_>=(0..m.f.len()).filter(|&i|face_valid(m,m.f[i],0.)).map(|i|tri(m,i)).collect();
+            t.sort_by(|a,b|a.lo.y.total_cmp(&b.lo.y));t
+        };
+        let (a,b)=(list(self),list(other));
+        let tall=b.iter().map(|t|t.hi.y-t.lo.y).fold(0.,f64::max);
+        Ok(a.iter().map(|t|{
+            let from=b.partition_point(|q|q.lo.y<t.lo.y-tall);
+            b[from..].iter().take_while(|q|q.lo.y<=t.hi.y).filter(|q|
+                !(0..3).any(|k|t.hi.to_array()[k]<q.lo.to_array()[k]||q.hi.to_array()[k]<t.lo.to_array()[k])&&contact(t,q,0.).is_some()).count()
+        }).sum())
+    }
     /// Detect contacts between faces sharing NO vertex index. This
     /// includes disconnected overlapping shells and coplanar duplicates,
     /// but skips all topologically adjacent pairs even if they overlap

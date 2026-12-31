@@ -219,7 +219,8 @@ and behind the body. **Tight** ones are `panel`s drafted on the body, with a sea
 ```
 
 Half the girth of the body plus 1 to 3 cm is the width of a piece at that height; a skirt needs a third more at its hem. Sew the
-inner layer first and give it to the next with `wear_over`. Leave out what is hidden: a layer that is not there cannot poke through.
+inner layer first and give it to the next with `wear_over`. Leave out what is hidden: a layer that is not there cannot poke through. If two still
+cut each other, let them hang together with [`drape_layers`](sewing.md#layers-that-push-each-other).
 
 ```rhai
 // What the tunic hides is left out: layers that are not there cannot poke through.

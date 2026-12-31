@@ -2027,7 +2027,7 @@ struct Tailor {
 // Clothes from flat pattern pieces: draft or draw them, sew their edges, drape them.
 fn register_sewing(e: &mut Engine) {
     use geomeshy_human::Human;
-    use geomeshy_mesh::sewing::{Draped, DrapeOptions, PieceOptions, Sewing, Spot, P2};
+    use geomeshy_mesh::sewing::{drape_layers, Draped, DrapeOptions, LayerOptions, PieceOptions, Sewing, Spot, P2};
     fn pair(v: &Dynamic) -> Res<P2> {
         let a = v.read_lock::<Array>().ok_or("sewing: expected [a, b]")?;
         if a.len() != 2 {
@@ -2171,6 +2171,22 @@ fn register_sewing(e: &mut Engine) {
         }
         serr(s.table.drape(&d))
     });
+    // Clothes that hang together, inner first, and push each other: returns them in the same order.
+    e.register_fn("drape_layers", |worn: Array, o: Map| -> Res<Array> {
+        let worn = worn.into_iter().map(|w| w.try_cast::<Draped>().ok_or_else(|| "drape_layers: expected a list of draped clothes".into())).collect::<Res<Vec<_>>>()?;
+        let mut d = LayerOptions::default();
+        for (k, v) in &o {
+            match k.as_str() {
+                "settle" => d.settle = count(v, "settle")?,
+                "substeps" => d.substeps = count(v, "substeps")?,
+                "gap" => d.gap = num(v)?,
+                other => return err(format!("drape_layers: unknown option '{other}'; use settle, substeps or gap")),
+            }
+        }
+        Ok(serr(drape_layers(&worn, &d))?.into_iter().map(Dynamic::from).collect())
+    });
+    // How many pairs of triangles of two clothes cut each other; 0 is clean.
+    e.register_fn("layer_crossings", |under: Draped, over: Draped| -> Res<INT> { Ok(serr(under.surface().crossings(&over.surface()))? as INT) });
     // Draped place of a pattern point: #{ point, normal }. a, b are (u, v) on a panel, (x, y) on a piece.
     e.register_fn("at", |d: &mut Draped, piece: &str, a: Dynamic, b: Dynamic, lift: Dynamic| -> Res<Map> {
         Ok(spot(serr(d.at(piece, [num(&a)?, num(&b)?], num(&lift)?))?))
