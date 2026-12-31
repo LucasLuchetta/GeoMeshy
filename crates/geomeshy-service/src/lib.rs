@@ -504,8 +504,16 @@ impl Service {
             false => Some(json!({"part": point["part"].as_str().map(|s| s.chars().take(400).collect::<String>()), "position": place("position")?, "normal": place("normal")?})),
         };
         let picture = p["picture"].as_str().map(|b| unbase64(b).filter(|b| b.starts_with(b"\x89PNG\r\n")).ok_or("picture: not a PNG")).transpose()?;
+        let reference = match p["reference"].as_str() {
+            Some(b) => {
+                let bytes = unbase64(b).ok_or("reference: not base64")?;
+                let kind = picture_kind(&bytes).ok_or("choose a PNG or a JPEG picture")?;
+                Some((bytes, kind))
+            }
+            None => None,
+        };
         let parts = p["parts"].as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect();
-        Ok(s.ask(NewRequest { text: text(p, "text")?.into(), version: p["version"].as_str().map(String::from), file: p["file"].as_str().map(String::from), parts, point, picture, to: p["to"].as_str().map(String::from) })?)
+        Ok(s.ask(NewRequest { text: text(p, "text")?.into(), version: p["version"].as_str().map(String::from), file: p["file"].as_str().map(String::from), parts, point, picture, reference, to: p["to"].as_str().map(String::from) })?)
     }
 
     fn build(&self, p: &Value) -> Answer<Value> {

@@ -85,7 +85,10 @@ impl Server {
             if !r["file"].is_null() {
                 rules.push("The user is looking at `file`, a model of another program that GeoMeshy cannot edit; the picture shows it. Use it as a visual reference for a new model and never change the file.");
             }
-            return Ok(json!({"request": r["id"], "text": r["text"], "file": r["file"], "parts": r["parts"], "point": r["point"], "rules": rules}));
+            if !r["reference"].is_null() {
+                rules.push("`reference` is a picture the user gave, attached here and kept in the workspace. Make the new model from it: read_guide `character` first (it covers anything made from a picture), measure the picture, and declare it in the model with const REFERENCE; `image` is the path from the folder of the model file to the picture. Do not move or change the picture. Build one part at a time and correct what compare_reference shows before you finish. What the picture does not show, such as the back, is your choice: say so in the reply.");
+            }
+            return Ok(json!({"request": r["id"], "text": r["text"], "reference": r["reference"], "file": r["file"], "parts": r["parts"], "point": r["point"], "rules": rules}));
         }
         let (asset, v) = (store.asset(id("asset"))?, store.version(id("version"))?);
         let source = store.object(v["source"].as_str().unwrap_or_default())?;
@@ -171,7 +174,7 @@ impl Server {
                 tool("duplicate_model", "Make an independent copy of a model that is tracked as a project asset, to try an alternative without touching the original. Copies the current version, or `version`, to a new model file and returns its path; edit and build that file. Locked parts stay locked in the copy.", json!({"model": s, "version": s, "name": s}), &["model"]),
                 tool("export_model", "Write a version kept by GeoMeshy Studio for a destination, after checking it. `profile`: glb, gltf, obj, stl, godot (collision included as a -colonly node), unity or unreal (LODs and collision as separate files). `folder` is inside the workspace, default exports/<model>/<profile>. Nothing is written when a check fails (`state: failed`) or when files would be replaced (`state: conflict`); ask the user before setting `overwrite`.",
                     json!({"model": s, "profile": {"type": "string", "enum": deliver::PROFILES}, "version": s, "folder": s, "overwrite": {"type": "boolean"}}), &["model", "profile"]),
-                tool("next_request", "Take the next change the user asked for in GeoMeshy Studio: their words, the model and version they were looking at, the selected parts, the exact spot they pointed to, locked parts, adjustable values, and a picture of their screen. Without `model` they ask for something new. Returns `request: null` when there is none. `wait_seconds` (up to 45) waits for one: when the user asks you to attend the Studio, call it in a loop. Do the work, build_model, look at the result, then call finish_request.",
+                tool("next_request", "Take the next change the user asked for in GeoMeshy Studio: their words, the model and version they were looking at, the selected parts, the exact spot they pointed to, locked parts, adjustable values, and a picture of their screen. Without `model` they ask for something new; `reference` is then the picture to make it from, if they gave one. Returns `request: null` when there is none. `wait_seconds` (up to 45) waits for one: when the user asks you to attend the Studio, call it in a loop. Do the work, build_model, look at the result, then call finish_request.",
                     json!({"wait_seconds": {"type": "integer", "minimum": 0, "maximum": 45}}), &[]),
                 tool("finish_request", "Close a request taken with next_request. `reply` is shown to the user: say what changed, in their language. The last version you built is attached. Set `declined` when it cannot be done, and say why.",
                     json!({"request": s, "reply": s, "declined": {"type": "boolean"}}), &["request", "reply"]),
@@ -523,7 +526,11 @@ impl Server {
                             Some(Value::Array(a)) => a,
                             i => i.into_iter().collect(),
                         };
-                        content.extend(images.into_iter().map(|d| json!({"type": "image", "data": d, "mimeType": "image/png"})));
+                        content.extend(images.into_iter().map(|d| {
+                            // How the base64 of every JPEG starts.
+                            let kind = if d.as_str().is_some_and(|d| d.starts_with("/9j/")) { "image/jpeg" } else { "image/png" };
+                            json!({"type": "image", "data": d, "mimeType": kind})
+                        }));
                         json!({"content": content, "structuredContent": if v.is_object() { v } else { json!({"result": v}) }, "isError": false})
                     }
                     Err(e) => json!({"content": [{"type": "text", "text": e}], "isError": true}),
@@ -785,7 +792,7 @@ mod tests {
         let msg = |name: &str, args: Value| srv.handle(&json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})).unwrap()["result"].clone();
         assert!(msg("next_request", json!({}))["structuredContent"]["request"].is_null());
         store
-            .ask(geomeshy_project::NewRequest { text: "Mais robusto".into(), version: Some(id.into()), file: None, parts: vec!["body".into()], point: None, picture: Some(b"png".to_vec()), to: None })
+            .ask(geomeshy_project::NewRequest { text: "Mais robusto".into(), version: Some(id.into()), file: None, parts: vec!["body".into()], point: None, picture: Some(b"png".to_vec()), reference: None, to: None })
             .unwrap();
         assert!(msg("project_status", json!({}))["structuredContent"]["studio_requests"].is_string());
         let r = msg("next_request", json!({"wait_seconds": 1}));
@@ -795,6 +802,13 @@ mod tests {
         assert!(msg("project_status", json!({}))["structuredContent"]["studio_requests"].is_null());
         let done = msg("finish_request", json!({"request": got["request"], "reply": "Não dá", "declined": true}));
         assert_eq!(done["structuredContent"]["state"], json!("declined"));
+        // From a picture alone: the agent sees it, and knows where it is.
+        let new = geomeshy_project::NewRequest { text: "Isto".into(), version: None, file: None, parts: vec![], point: None, picture: None, reference: Some((b"\xFF\xD8\xFF\xE0".to_vec(), "jpg")), to: None };
+        store.ask(new).unwrap();
+        let r = msg("next_request", json!({}));
+        let got = &r["structuredContent"];
+        assert_eq!((&got["reference"], &r["content"][1]["mimeType"]), (&json!("references/reference.jpg"), &json!("image/jpeg")));
+        assert!(got["rules"].to_string().contains("compare_reference"));
         let ro = Server::new(&d, false).unwrap();
         assert!(ro.call("next_request", &json!({})).is_err());
         drop(srv);

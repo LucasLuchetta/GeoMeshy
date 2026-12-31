@@ -209,6 +209,26 @@ fn build() {
     await page.locator(".chat .answer", { hasText: "Next step." }).waitFor();
     await page.locator(".chat .latest").click();
   });
+  await step("something new is asked for with only a picture", async () => {
+    const bar = page.locator(".chat");
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==", "base64");
+    const input = bar.locator("input[type=file]");
+    await input.setInputFiles({ name: "chair.png", mimeType: "image/png", buffer: png });
+    await bar.getByText("chair.png").waitFor();
+    await shot("from-picture");
+    await bar.getByRole("button", { name: "Remove the picture" }).click();
+    assert(await bar.getByRole("button", { name: "Send", exact: true }).isDisabled(), "nothing to send");
+    await input.setInputFiles({ name: "chair.png", mimeType: "image/png", buffer: png });
+    await bar.getByText("chair.png").waitFor();
+    await bar.getByRole("button", { name: "Send", exact: true }).click();
+    const r = await claude.tool("next_request", { wait_seconds: 5 });
+    const q = r.structuredContent;
+    assert.deepEqual([q.text, q.model, q.reference, q.rules.length], ["Make a new model from this reference picture.", undefined, "references/reference.png", 2]);
+    assert.equal(r.content[1].data, png.toString("base64"), "the agent sees the picture");
+    assert(fs.readFileSync(path.join(work, q.reference)).equals(png));
+    await claude.tool("finish_request", { request: q.request, reply: "Seen." });
+    await bar.locator(".answer", { hasText: "Seen." }).waitFor();
+  });
   await step("an agent build becomes a version", async () => {
     fs.writeFileSync(path.join(work, "crate.rhai"), crate(0.1));
     const r = await claude.tool("build_model", { model: "crate.rhai" });

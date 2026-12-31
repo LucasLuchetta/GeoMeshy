@@ -28,7 +28,7 @@ export function useCharacter(project: string, version: string | null, onError: (
 }
 
 /** A picture of the project, as an element that can be drawn. */
-async function load(data: Blob): Promise<HTMLImageElement> {
+export async function load(data: Blob): Promise<HTMLImageElement> {
   const url = URL.createObjectURL(data);
   try {
     const i = new Image();
@@ -116,7 +116,7 @@ type Mark = "top" | "floor" | "center";
 type Marks = Record<Mark, number | null>;
 const MARKS: Mark[] = ["top", "floor", "center"];
 
-function base64(b: ArrayBuffer): string {
+export function base64(b: ArrayBuffer): string {
   const u = new Uint8Array(b);
   let s = "";
   for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
