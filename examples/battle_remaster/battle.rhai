@@ -10,7 +10,7 @@ import "arena" as arena;
 const TITLE = "Fire against ice";
 const STYLE = "anime";
 const GLOW = #{
-    ice:    #{ color: 0xffffff, roughness: 0.15 },
+    ice:    #{ color: 0xffffff, painted: true },
     frost:  #{ color: 0x9af4ff, glow: 1.0 },
     cold:   #{ color: 0x4fc8f4, glow: 1.0 },
     chill:  #{ color: 0xe8fdff, glow: 1.0 },
@@ -25,25 +25,37 @@ fn V(p) { vec3(p) }
 // ---------- Things of magic. Each is built small for the rest state and full as a shape ----------
 // k scales a whole part about its own origin, so it can grow.
 fn grown(name, k, make) { let o = object(name); let q = object("part"); make.call(q); o.add(q, #{ scale: k }); o }
+// One crystal: uneven sides, a shoulder at its own height for each edge, the point off the middle. Deep blue at the foot, white at the point,
+// each face in its own tone, and light along the edges.
+fn prism(o, at, dir, w, h, seed) {
+    let r = rng(seed); let n = 5 + seed % 2; let v = []; let f = []; let c = []; let ev = []; let ef = []; let z = normalize(dir); let x = normalize(cross(z, vec3(0.31, 0.1, 0.94))); let y = cross(z, x); let P = |a, q, t| V(at) + (x * cos(a) + y * sin(a)) * (w * q) + z * (h * t);
+    let foot = []; let ring = []; for k in 0..n { let a = 6.2832 * (k + r.range(-0.24, 0.24)) / n; let q = r.range(0.80, 1.12); foot.push(P.call(a, q * 0.72, -0.10)); ring.push(P.call(a + 0.10, q, r.range(0.56, 0.80))); } let tip = P.call(r.range(0, 6.28), 0.22, 1.0);
+    for k in 0..n { let j = (k + 1) % n; let tone = [0.62, 1.18, 0.80, 1.38, 0.70, 1.05][(k + seed) % 6]; let i = v.len(); v.push(foot[k]); v.push(foot[j]); v.push(ring[j]); v.push(ring[k]); f.push([i, i + 1, i + 2, i + 3]); let low = shade([0.02, 0.13, 0.52], tone); let mid = shade([0.10, 0.52, 0.92], tone); c.push(low); c.push(low); c.push(mid); c.push(mid);
+        v.push(ring[k]); v.push(ring[j]); v.push(tip); f.push([i + 4, i + 5, i + 6]); let up = shade([0.26, 0.72, 0.98], 0.75 + 0.35 * tone); c.push(up); c.push(up); c.push([0.80, 0.98, 1.0]);
+        // A line of light on each edge.
+        for q in [[foot[k], ring[k], 0.25, 1.0], [ring[k], tip, 1.0, 0.4]] { let along = normalize(q[1] - q[0]); let out = normalize((q[0] + q[1]) * 0.5 - (V(at) + z * dot((q[0] + q[1]) * 0.5 - V(at), z))); let s = normalize(cross(along, out)) * (w * 0.045); let m = ev.len(); let e = out * (w * 0.02); ev.push(q[0] + e - s * q[2]); ev.push(q[0] + e + s * q[2]); ev.push(q[1] + e + s * q[3]); ev.push(q[1] + e - s * q[3]); ef.push([m, m + 1, m + 2, m + 3]); } }
+    o.raw(v, f, "ice", #{ colors: c }); o.raw(ev, ef, "frost", #{});
+}
 fn ice_wall(name, seed, side, k) {
     grown(name, k, |o| { let r = rng(seed);
         for n in 0..46 { let u = r.range(-1.0, 1.0); let row = n % 3; let x = u * 1.25; let z = side * (0.34 * row + r.range(-0.12, 0.12));
             let h = (0.75 + 0.75 * row) * r.range(0.65, 1.15) * (1.0 - 0.38 * u * u); let d = normalize(vec3(u * 0.55 + r.range(-0.18, 0.18), 1.0, side * (0.25 + 0.30 * row + r.range(-0.15, 0.2))));
             let w = h * r.range(0.105, 0.15); let turn = facing(d, [r.range(-1, 1), 0.1, 1]); let tone = r.range(0.0, 1.0);
             let body = mix([0.16, 0.72, 0.86], [0.55, 0.95, 1.0], tone);
-            o.lathe([[w * 0.55, -0.15], [w, h * 0.30], [w * 0.86, h * 0.66], [0, h]], "ice", #{ segs: 6, at: [x, 0, z], rot: turn, flat: true, colors: [shade(body, 0.75), body, mix(body, [0.85, 1.0, 1.0], 0.45), [0.95, 1.0, 1.0]] });
-            // White heart that shows on one side, as the bright pixels did.
-            if n % 2 == 0 { o.lathe([[0, h * 0.05], [w * 0.42, h * 0.32], [w * 0.30, h * 0.70], [0, h * 0.93]], "frost", #{ segs: 4, at: V([x, 0, z]) + vec3(w * 0.62, 0, -side * w * 0.3), rot: turn }); } }
+            prism(o, [x, 0, z], d, w, h, seed * 100 + n); }
         for n in 0..34 { let a = r.range(0, 6.28); let d = r.range(0.7, 1.7); let h = r.range(0.10, 0.34); let out = vec3(cos(a) * d, 0, side * abs(sin(a)) * d * 0.8 - side * 0.2);
             o.lathe([[h * 0.16, -0.05], [h * 0.2, h * 0.3], [0, h]], "ice", #{ segs: 5, at: out, rot: facing(normalize(vec3(cos(a) * 0.5, 1, side * 0.5)), [0, 0, 1]), flat: true, color: [0.62, 0.95, 1.0] }); } })
 }
-fn shard(name, seed) { let o = object(name); let r = rng(seed); let s = r.range(0.07, 0.22); o.lathe([[0, -s], [s * r.range(0.5, 0.8), -s * 0.2], [s * r.range(0.35, 0.6), s * 0.5], [0, s * 1.25]], "ice", #{ segs: 5, flat: true, color: mix([0.25, 0.78, 0.90], [0.75, 0.98, 1.0], r.f()), rot: [r.range(0, 90), r.range(0, 90), 0] }); o }
+fn shard(name, seed) { let o = object(name); let r = rng(seed); let s = r.range(0.07, 0.20); let d = normalize(vec3(r.range(-1, 1), r.range(-1, 1), r.range(-1, 1))); prism(o, d * (-s), d, s * r.range(0.35, 0.6), s * 2.0, seed); o }
 fn SHARDS() { 60 }
 fn egg(o, at, w, h) { o.lathe([[0, 0], [w * 0.7, h * 0.08], [w, h * 0.30], [w * 0.55, h * 0.70], [0, h]], "flame", #{ segs: 12, at: at }); }
 fn landed(k) { let o = object("landed_" + k); for i in 0..3 { egg(o, [0.42 * (i - 1), 0, 0.16 * sin(i * 3.0 + k)], 0.18, if i == 1 { 0.80 } else { 0.5 }); } o }
 fn wave_ring(k) { let o = object("shock"); let rows = [[1.0, 0.0], [0.992, 0.12], [0.980, 0.03], [0.972, 0.0]].map(|q| linspace(0, 360, 61).map(|a| vec3(sin(radians(a)) * q[0] * k, q[1] * (0.25 + 0.75 * k / 6.0) * (1.0 + 0.35 * sin(radians(a * 13.0))), cos(radians(a)) * q[0] * k))); o.grid(rows, "ring", #{ along: [0, 1, 0] }); o }
 fn ball(name, k, mat, spikes) { grown(name, k, |o| { o.lathe(linspace(-90, 90, 17).map(|e| [cos(radians(e)), sin(radians(e))]), mat, #{ segs: 28 });
     for n in 0..spikes { let y = 1.0 - 2.0 * (n + 0.5) / spikes; let q = (1.0 - y * y) ** 0.5; let a = 2.39996 * n; let d = vec3(q * cos(a), y, q * sin(a)); o.lathe([[0.16, 0], [0, 0.45 + 0.5 * abs(sin(n * 2.7))]], mat, #{ segs: 5, at: d * 0.93, rot: facing(d, [0.1, 0.2, 1]) }); } }) }
+// Star of a blow: a small white heart and long thin rays of uneven length.
+fn star(name, k) { grown(name, k, |o| { o.lathe(linspace(-90, 90, 13).map(|e| [0.20 * cos(radians(e)), 0.20 * sin(radians(e))]), "core", #{ segs: 18 });
+    for n in 0..30 { let y = 1.0 - 2.0 * (n + 0.5) / 30.0; let q = (1.0 - y * y) ** 0.5; let a = 2.39996 * n; let d = vec3(q * cos(a), y, q * sin(a)); o.lathe([[0.050, 0], [0.022, 0.4], [0, 0.45 + 1.25 * abs(sin(n * 2.7)) ** 3.0]], "core", #{ segs: 4, at: d * 0.14, rot: facing(d, [0.1, 0.2, 1]) }); } }) }
 fn boom() { let o = object("boom"); let r = rng(8); for k in 0..7 { let a = 0.9 * k; let d = if k == 0 { 0.0 } else { r.range(1.2, 1.9) }; egg(o, [cos(a) * d, 0, sin(a) * d], if k == 0 { 1.35 } else { 0.80 }, if k == 0 { 4.4 } else { r.range(1.8, 3.0) }); } o }
 
 
@@ -59,8 +71,8 @@ fn beam(name, wide, long, inner, outer) {
 fn arc() { let o = object("arc"); let rows = linspace(-1, 1, 41).map(|q| { let e = radians(105.0 * q); let w = 0.26 * (1.0 - q * q) * (0.45 + 0.55 * smoothstep(-1.0, 0.5, q)); let d = vec3(sin(e), 0, cos(e)); [0, 1, 2, 3, 4, 5].map(|k| { let a = 6.283 * k / 6.0; d * (1.35 - w * (0.5 - 0.5 * cos(a))) + vec3(0, 0.018 * sin(a), 0) }) }); o.rings(rows, "chill"); o }
 // Small cluster for the row of spikes that runs over the ground.
 fn spike(name, seed) { let o = object(name); let r = rng(seed);
-    for n in 0..9 { let a = n * 0.7; let d = if n == 0 { 0.0 } else { r.range(0.12, 0.34) }; let h = if n == 0 { 1.25 } else { r.range(0.45, 0.95) }; let w = h * r.range(0.11, 0.15); let body = mix([0.16, 0.66, 0.84], [0.55, 0.93, 1.0], r.f());
-        o.lathe([[w * 0.6, -0.1], [w, h * 0.3], [w * 0.8, h * 0.66], [0, h]], "ice", #{ segs: 6, flat: true, at: [cos(a) * d, 0, sin(a) * d], rot: facing(normalize(vec3(cos(a) * d * 1.3, 1.0, sin(a) * d * 0.8 + 0.42)), [0, 0.1, 1]), colors: [shade(body, 0.7), body, mix(body, [0.85, 1, 1], 0.45), [0.95, 1, 1]] }); } o }
+    for n in 0..9 { let a = n * 0.7; let d = if n == 0 { 0.0 } else { r.range(0.12, 0.34) }; let h = if n == 0 { 1.25 } else { r.range(0.45, 0.95) }; let w = h * r.range(0.11, 0.15); 
+        prism(o, [cos(a) * d, 0, sin(a) * d], vec3(cos(a) * d * 1.3, 1.0, sin(a) * d * 0.8 + 0.42), w * 1.1, h, seed * 20 + n); } o }
 
 // ---------- What each fighter carries ----------
 // k: 0.02 hidden inside the fist, 1 full.
@@ -74,7 +86,7 @@ fn aura(h, k) { let o = object("aura"); for q in [["spine_03", 0.0, 0.0, 0.26, 0
 fn SPIKES() { 8 }
 fn TRAIL() { 11 }
 fn cast_list() {
-    let list = [ice_wall("wall", 3, 1, 0.02), beam("ray_fire", 0.03, 0.2, "core", "heat"), beam("ray_ice", 0.03, 0.2, "chill", "cold"), wave_ring(0.1), ball("flash", 0.05, "core", 26), ball("knot", 0.05, "chill", 30), ball("comet", 0.17, "frost", 18), arc(), boom()];
+    let list = [ice_wall("wall", 3, 1, 0.02), beam("ray_fire", 0.03, 0.2, "core", "heat"), beam("ray_ice", 0.03, 0.2, "chill", "cold"), wave_ring(0.1), star("flash", 0.05), ball("knot", 0.05, "chill", 30), ball("comet", 0.17, "frost", 18), arc(), boom()];
     for k in 0..SHARDS() { list.push(shard("shard_" + k, 100 + k)); } for k in 0..SPIKES() { list.push(spike("spike_" + k, 60 + k)); } for k in 0..TRAIL() { let o = object("trail_" + k); egg(o, [0.10 * sin(k * 2.1), 0, 0], 0.20, 0.55 + 0.25 * abs(sin(k * 1.7))); list.push(o); }
     for k in 0..4 { list.push(landed(k)); } list
 }
@@ -91,7 +103,7 @@ fn fighters() {
 // The place and all the magic, as a third actor.
 fn scenery() {
     let still = #{}; for n in arena::PLACES() { still[n] = "root"; } let free = #{}; for n in NAMES() { free[n] = [0, 0, 0]; }
-    let world = human(#{ height: 1.7 }).puppet(arena::place() + cast_list(), #{ materials: global::MATERIALS, hold: still, free: free, shapes: #{ wall: [ice_wall("wall", 3, 1, 1.0)], fire_wide: [beam("ray_fire", 1.0, 0.2, "core", "heat")], fire_long: [beam("ray_fire", 0.03, LEN(), "core", "heat")], ice_wide: [beam("ray_ice", 1.0, 0.2, "chill", "cold")], ice_long: [beam("ray_ice", 0.03, LEN(), "chill", "cold")], shock: [wave_ring(6.0)], flash: [ball("flash", 3.0, "core", 26)], knot: [ball("knot", 1.0, "chill", 30)] } });
+    let world = human(#{ height: 1.7 }).puppet(arena::place() + cast_list(), #{ materials: global::MATERIALS, hold: still, free: free, shapes: #{ wall: [ice_wall("wall", 3, 1, 1.0)], fire_wide: [beam("ray_fire", 1.0, 0.2, "core", "heat")], fire_long: [beam("ray_fire", 0.03, LEN(), "core", "heat")], ice_wide: [beam("ray_ice", 1.0, 0.2, "chill", "cold")], ice_long: [beam("ray_ice", 0.03, LEN(), "chill", "cold")], shock: [wave_ring(6.0)], flash: [star("flash", 3.0)], knot: [ball("knot", 1.0, "chill", 30)] } });
     world
 }
 fn build_skin() { fighters() + [scenery()] }

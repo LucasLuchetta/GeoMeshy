@@ -13,22 +13,22 @@ fn PLANKS() { 18 }
 fn T_NAMES() { let l = ["crate", "boulder", "cage", "shock", "flash", "bolt"]; for k in 0..b::SHARDS() { l.push("shard_" + k); } for k in 0..CRYSTALS() { l.push("ridge_" + k); } for k in 0..FLAMES() { l.push("trail_" + k); } for k in 0..PLANKS() { l.push("plank_" + k); } l }
 // Crystals that close around a man of 1.75 m: tall behind him and at the sides, low in front, so he shows.
 fn cage(k) { b::grown("cage", k, |o| { let r = rng(41); for n in 0..34 { let a = 6.283 * n / 34.0 * 2.0 + r.range(-0.1, 0.1); let row = if n < 17 { 0 } else { 1 }; let front = smoothstep(0.1, 0.9, cos(a)); let d = [0.36, 0.52][row]; let h = lerp([2.05, 1.45][row], [0.80, 0.55][row], front) * r.range(0.85, 1.12); let w = h * 0.09 + 0.06; let body = mix([0.16, 0.66, 0.84], [0.55, 0.93, 1.0], r.f());
-    let up = normalize(vec3(cos(a) * lerp(-0.10, 0.22, front), 1.0, sin(a) * [-0.08, 0.20][row])); o.lathe([[w * 0.7, -0.15], [w, h * 0.35], [w * 0.8, h * 0.72], [0, h]], "ice", #{ segs: 6, flat: true, at: [cos(a) * d, 0, sin(a) * d * 1.15], rot: facing(up, [0, 0.1, 1]), colors: [shade(body, 0.7), body, mix(body, [0.85, 1, 1], 0.45), [0.95, 1, 1]] }); } }) }
-fn boulder() { let o = object("boulder"); let rows = []; let colors = []; for e in linspace(-88, 88, 21) { let row = []; for a in linspace(0, 360, 37) { let d = vec3(cos(radians(e)) * sin(radians(a)), sin(radians(e)), cos(radians(e)) * cos(radians(a))); let k = 1.2; for n in 0..22 { let y = 1.0 - 2.0 * (n + 0.5) / 22.0; let q = (1.0 - y * y) ** 0.5; let t = dot(d, vec3(q * cos(2.4 * n), y, q * sin(2.4 * n))); if t > 0.05 { k = fmin(k, (0.90 + 0.06 * sin(n * 4.1)) / t); } } row.push(d * (0.66 * k)); colors.push(mix(shade([0.60, 0.56, 0.42], 0.8 + 0.4 * noise3(d * 4.0, 3)), [0.42, 0.52, 0.20], smoothstep(0.6, 0.95, d.y + 0.5 * (noise3(d * 3.0, 7) - 0.4)))); } rows.push(row); } o.grid(rows, "stone", #{ away: [0, 0, 0], colors: colors }); o }
+    let up = vec3(cos(a) * lerp(-0.10, 0.22, front), 1.0, sin(a) * [-0.08, 0.20][row]); b::prism(o, [cos(a) * d, 0, sin(a) * d * 1.15], up, w, h, 900 + n); } }) }
+fn boulder() { let o = object("boulder"); let rows = []; let colors = []; for e in linspace(-88, 88, 49) { let row = []; for a in linspace(0, 360, 81) { let d = vec3(cos(radians(e)) * sin(radians(a)), sin(radians(e)), cos(radians(e)) * cos(radians(a))); let k = 1.2; let side = 0; for n in 0..22 { let y = 1.0 - 2.0 * (n + 0.5) / 22.0; let q = (1.0 - y * y) ** 0.5; let t = dot(d, vec3(q * cos(2.4 * n), y, q * sin(2.4 * n))); if t > 0.05 { let far = (0.90 + 0.06 * sin(n * 4.1)) / t; if far < k { k = far; side = n; } } } row.push(d * (0.66 * k)); colors.push(shade(mix([0.50, 0.37, 0.19], [0.70, 0.57, 0.32], abs(sin(side * 5.3))), 0.94 + 0.12 * noise3(d * 9.0, 3))); } rows.push(row); } o.grid(rows, "stone", #{ away: [0, 0, 0], colors: colors }); o }
 fn t_plank(k) { let o = object("plank_" + k); let r = rng(500 + k); o.box([0, 0, 0], [r.range(0.09, 0.20), r.range(0.35, 1.0), 0.035], "wood", #{ bevel: 0.005, color: shade([0.55, 0.36, 0.18], r.range(0.75, 1.15)) }); o }
 fn props() {
     let c = object("crate"); let q = object("part"); arena::crate(q); c.add(q, #{ scale: 1.65 }); let bolt = object("bolt"); bolt.add(b::spike("part", 5), #{ scale: 0.42, rot: [-90, 0, 0] });
-    let l = [c, boulder(), cage(0.02), b::wave_ring(0.1), b::ball("flash", 0.05, "core", 26), bolt];
+    let l = [c, boulder(), cage(0.02), b::wave_ring(0.1), b::star("flash", 0.05), bolt];
     for k in 0..b::SHARDS() { l.push(b::shard("shard_" + k, 100 + k)); }
     for k in 0..CRYSTALS() { let o = object("ridge_" + k); o.add(b::spike("part", 60 + k), #{ scale: 0.75 + 0.22 * k, rot: [6.0 + 2.6 * k, k * 7 - 20, 0] }); l.push(o); }
-    for k in 0..FLAMES() { let o = object("trail_" + k); b::egg(o, [0.10 * sin(k * 2.1), 0, 0], 0.30, 0.78 + 0.34 * abs(sin(k * 1.7))); l.push(o); }
+    for k in 0..FLAMES() { let o = object("trail_" + k); b::egg(o, [0.20 * sin(k * 2.1), 0, 0.10 * sin(k * 4.7)], 0.17 + 0.15 * abs(sin(k * 1.3)), 0.38 + 0.70 * abs(sin(k * 2.3))); l.push(o); }
     for k in 0..PLANKS() { l.push(t_plank(k)); } l
 }
 fn build() { arena::place() + props() }
 // What the takes throw and break; with the clearing too, or alone.
 fn take_props(with_place) {
     let set = if with_place { arena::place() } else { [] }; let still = #{}; if with_place { for n in arena::PLACES() { still[n] = "root"; } } let free = #{}; for n in T_NAMES() { free[n] = [0, 0, 0]; }
-    human(#{ height: 1.7 }).puppet(set + props(), #{ materials: global::MATERIALS, hold: still, free: free, shapes: #{ cage: [cage(1.0)], shock: [b::wave_ring(6.0)], flash: [b::ball("flash", 3.0, "core", 26)] } })
+    human(#{ height: 1.7 }).puppet(set + props(), #{ materials: global::MATERIALS, hold: still, free: free, shapes: #{ cage: [cage(1.0)], shock: [b::wave_ring(6.0)], flash: [b::star("flash", 3.0)] } })
 }
 fn build_skin() { b::fighters() + [take_props(true)] }
 
@@ -64,7 +64,7 @@ fn build_animations(actors) { let snow = actors[0]; let ember = actors[1]; let p
     ], [
         ember.perform("crate", 2.8, 24, |t| { let toss = SM(0.20, 0.32, t); let runs = t > 0.86 && t < 1.70; let m = who(t, DASH_Z(t), 0); m.move.root.x = 0.28 * SM(0.9, 1.1, t);
             if runs { m = b::run(m, t, 17.0); } else { m = b::stance(m, t, 0.10 + 0.55 * toss * SM(0.7, 0.5, t) + 0.8 * SM(0.60, 0.80, t) * SM(1.9, 1.65, t), 26); m = b::act(m, t, [[0.0, hoist()], [0.20, throw_end(), 0.11], [0.55, "burst", 0.18], [1.70, "wind"], [1.85, "rest", 0.35]]); m = b::plus(m, "spine_01", vec3(18, 0, 0) * (toss * SM(0.7, 0.45, t)) - vec3(8, 0, 0) * (1.0 - toss)); }
-            m.face.aura = 2.0 * SM(0.62, 0.86, t) * SM(2.1, 1.65, t); m.face.torch = SM(0.58, 0.75, t) * SM(2.6, 2.0, t); m.face.shout = SM(0.18, 0.24, t) * SM(0.5, 0.4, t) + SM(0.65, 0.75, t) * SM(1.8, 1.5, t); m }),
+            m.face.aura = 1.15 * SM(0.62, 0.86, t) * SM(2.1, 1.65, t); m.face.torch = SM(0.58, 0.75, t) * SM(2.6, 2.0, t); m.face.shout = SM(0.18, 0.24, t) * SM(0.5, 0.4, t) + SM(0.65, 0.75, t) * SM(1.8, 1.5, t); m }),
         // The cold stops him in the middle of his guard.
         ember.perform("freeze", 2.8, 24, |t| { let s = fmin(t, 0.42); let m = b::stance(who(s, 1.45, 180), s, 0.20 + 0.25 * SM(0.25, 0.42, s), -26); m = b::act(m, s, [[0.0, "rest"], [0.26, "cross", 0.16]]); m.face.torch = 0.7 * SM(0.40, 0.30, t); m.face.shout = SM(0.28, 0.38, t); if t > 0.42 && t < 1.12 { m.wind = vec3(0, 0, 0); } if t > 1.12 { m = knocked(m, t - 1.12, 1.45, 1.6, 0.85); } m }),
         ember.perform("ridge", 2.4, 24, |t| { let k = since_flight(t, 0.56, 0.76); let air = SM(0.0, 0.12, k) * SM(1.0, 0.90, k); let m = b::stance(who(t, -3.4 - 1.7 * k, 0), t, 0.2 + 0.75 * SM(0.42, 0.60, t) * SM(0.70, 0.62, t) + 0.8 * SM(1.26, 1.34, t) * SM(1.75, 1.45, t), 26); m = b::act(m, t, [[0.0, "rest"], [0.60, [[0.75, 0.10, 0.10], [0.45, 0.55, 0.45], [0.3, 0.7, 0.5], [-0.6, 0, 0.3], 0.5, [-0.75, 0.10, 0.10], [-0.45, 0.55, 0.45], [-0.3, 0.7, 0.5], [0.6, 0, 0.3], 0.5], 0.16], [1.28, "rest", 0.3]]);

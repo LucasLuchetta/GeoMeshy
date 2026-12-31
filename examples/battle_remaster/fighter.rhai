@@ -187,4 +187,4 @@ fn hair_chains(p) {
 export const TRUNK = ["pelvis", "spine", "neck", "clavicle", "upperarm"];
 export const LEGS = ["pelvis", "thigh", "calf", "foot", "ball"];
 // Rows of bones around the hips for a skirt that ends at height low; the thighs push them away.
-fn hem_chains(h, name, angles, low) { angles.map(|a| #{ name: name + "_" + a, from: "pelvis", path: [1.0, 0.92, 0.84, low].map(|y| around(h, a, y, 0.012)), stiff: 700, drag: 28, hang: 0.30, wind: 0.5 }) }
+fn hem_chains(h, name, angles, low) { angles.map(|a| #{ name: name + "_" + a, from: "pelvis", path: [1.0, 0.92, 0.84, low].map(|y| around(h, a, y, 0.012)), stiff: 2000, drag: 45, hang: 0.30, wind: 0.5 }) }
