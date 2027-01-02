@@ -151,15 +151,16 @@ pub fn compare_reports(before: &Value, after: &Value, scope: &Scope) -> crate::R
         let (a, b) = (&old[*name], &new[*name]);
         if SAME_KEYS.iter().all(|k| a.get(*k) == b.get(*k)) {
             unchanged.push(*name);
-            continue;
+        } else {
+            changed.push(*name);
+            if allowed.as_ref().is_some_and(|al| !al.contains(name)) {
+                errors.push(json!({"part": name, "code": "outside_edit_scope"}));
+            }
+            if num(b, "triangles") < num(a, "triangles") * scope.min_triangle_ratio {
+                warnings.push(json!({"part": name, "code": "triangle_loss", "before": a["triangles"], "after": b["triangles"]}));
+            }
         }
-        changed.push(*name);
-        if allowed.as_ref().is_some_and(|al| !al.contains(name)) {
-            errors.push(json!({"part": name, "code": "outside_edit_scope"}));
-        }
-        if num(b, "triangles") < num(a, "triangles") * scope.min_triangle_ratio {
-            warnings.push(json!({"part": name, "code": "triangle_loss", "before": a["triangles"], "after": b["triangles"]}));
-        }
+        // Topology metrics can change below the fingerprint's position precision.
         for m in METRICS {
             if num(b, m) > num(a, m) {
                 warnings.push(json!({"part": name, "code": format!("{m}_increased"), "before": a[m], "after": b[m]}));
@@ -247,6 +248,39 @@ mod tests {
             compare_reports(&a, &b, &scope(&["nose"], &["eye"])).unwrap()["ok"],
             json!(true)
         );
+    }
+
+    #[test]
+    fn comparison_detects_a_newly_degenerate_face_at_the_same_fingerprint() {
+        let thin = |height| {
+            Mesh::new(
+                vec![
+                    Vec3::new(0.0, 0.0, 0.0),
+                    Vec3::new(1.0, 0.0, 0.0),
+                    Vec3::new(0.5, height, 0.0),
+                ],
+                vec![[0, 1, 2]],
+                [0.8; 3],
+            )
+            .named("sheet")
+        };
+        let before = component_report(&thin(3e-10));
+        let after = component_report(&thin(1e-10));
+        assert_eq!(
+            before["components"]["sheet"]["fingerprint"],
+            after["components"]["sheet"]["fingerprint"],
+        );
+        assert_eq!(before["components"]["sheet"]["degenerate_tris"], json!(0));
+        assert_eq!(after["components"]["sheet"]["degenerate_tris"], json!(1));
+        let diff = compare_reports(&before, &after, &Scope::default()).unwrap();
+        assert_eq!(
+            diff["warnings"],
+            json!([{"part": "sheet", "code": "degenerate_tris_increased", "before": 0, "after": 1}]),
+        );
+        assert_eq!(diff["unchanged"], json!(["sheet"]));
+        assert_eq!(diff["ok"], json!(true));
+        let control = compare_reports(&after, &before, &Scope::default()).unwrap();
+        assert_eq!(control["warnings"], json!([]));
     }
 
     #[test]
